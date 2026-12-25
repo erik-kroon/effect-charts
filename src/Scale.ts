@@ -253,13 +253,8 @@ export type Every = "year" | "month" | "week" | "day" | "hour" | "minute" | "sec
 
 const lengths = { second, minute, hour, day, week: 7 * day, month: 30.4 * day, year: 365.25 * day }
 
-/** Whether a time is the start of a day on a clock. */
-const isMidnight = (at: number): boolean => at % day === 0
-
 /** The times between two rows where a row should have been. A row may come up to half a step late. */
 export const missingBetween = (from: number, to: number, every: Every, most: number, zone?: Zone): ReadonlyArray<number> => {
-  // Days that begin at midnight in UTC are days there, also in a chart whose clock shows another zone.
-  if (zone !== undefined && isMidnight(from) && isMidnight(to) && !isMidnight(zone.toLocal(from))) return missingBetween(from, to, every, most)
   const length = typeof every === "number" ? every : lengths[every]
   const isMonths = every === "month" || every === "year"
   // A day with summer time can have 23 or 25 hours, so days are counted in the calendar.

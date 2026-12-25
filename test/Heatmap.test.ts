@@ -135,4 +135,16 @@ layer(TestHost.layer(), { buildPerTest: true })("a heatmap", (it) => {
       yield* play.expect(Locator.tag("table")).toHaveText("Errorsab07No data1No data9")
       yield* play.expect(Locator.className("ec-notes")).toHaveText("Incident: 1 – 1")
     }))
+
+  it.effect("has a key that says what a cell with no colour is, and one with lines", () =>
+    Effect.gen(function*() {
+      const of = (...values: ReadonlyArray<number | null>) => Grid.make(values, { column: (_, i) => `c${i}`, row: () => "A", value: (value) => value })
+      const key = Locator.className("ec-ramp")
+      const some = yield* HtmlPlay.make(Heatmap, { grid: of(0, 3, null), label: "some" })
+      yield* some.expect(key).toHaveText("03No data")
+      yield* some.expect(Locator.inside(key, Locator.className("ec-nought"))).toExist()
+      const all = yield* HtmlPlay.make(Heatmap, { grid: of(1, 3), label: "all" })
+      yield* all.expect(key).toHaveText("13")
+      yield* all.expect(Locator.inside(key, Locator.className("ec-nought"))).toBeAbsent()
+    }))
 })

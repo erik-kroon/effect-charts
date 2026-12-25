@@ -325,6 +325,7 @@ const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, S
 /** Makes what a spec says, or tells what is wrong with it. */
 export const make = (spec: Spec): Result.Result<Drawing, SpecError> => {
   const { locale = "en", title } = spec
+  if (!Array.isArray(spec.rows)) return fail("rows", "Expected a list of rows. Use Spec.decode for what comes from outside: it says all that is wrong")
   if (!isLocale(locale)) return fail("locale", `"${locale}" is not the name of a language`)
   if (spec.type === "chart") return Result.map(chartOf(spec, locale), (chart) => ({ type: "chart", title, chart }))
   const format = formatOf(locale, spec)

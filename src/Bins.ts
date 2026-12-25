@@ -46,7 +46,10 @@ const counted = (all: Float64Array, edges: ReadonlyArray<number>, isGiven: boole
 /** The bins of some values, from the lowest to the highest, with round ends. A bin with no value in it is there with a count of zero. */
 export const of = (values: ArrayLike<number>, options: Options = {}): ReadonlyArray<Bin> => {
   const all = Float64Array.from(values).filter(Number.isFinite).sort()
-  if (options.edges !== undefined) return counted(all, options.edges, true)
+  if (options.edges !== undefined) {
+    if (options.edges.some((edge, i, edges) => i > 0 && !(edge > edges[i - 1]!))) throw new RangeError("Bins.of: edges have to go up")
+    return counted(all, options.edges, true)
+  }
   const [low, high] = [all.find((value) => options.isInTens !== true || value > 0), all[all.length - 1]]
   if (low === undefined || high === undefined) return []
   if (options.isInTens === true) {

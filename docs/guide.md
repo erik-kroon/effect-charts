@@ -16,7 +16,7 @@ result of a query, and keep it in the Model or give it as a prop. It is compared
 
 | Where a row stands | Write |
 | --- | --- |
-| At a time | `Chart.time((row) => row.at)`: milliseconds, a `Date` or a `DateTime`. Not text: `"2026-1-1"` is another time on another computer |
+| At a time | `Chart.time((row) => row.at)`: milliseconds, a `Date` or a `DateTime`. Rows that are all at midnight in UTC, as `new Date("2026-12-01")` is, are dates: the same day in every zone. Not text: `"2026-1-1"` is another time on another computer |
 | At a number | `Chart.number((row) => row.size)` |
 | At a name | `Chart.category((row) => row.country)` |
 
@@ -44,7 +44,11 @@ Each has a `name` that no other mark has, and `y`. Areas or bars with the same `
 others are compared with, such as a budget or last year. After eight marks the colours come again, with other dashes. More than about
 ten lines say little: `Shares.make` can add up the smallest.
 
-`color` is any CSS colour, or `"critical"`, `"warning"` or `"good"` for the ones of the theme that mean this.
+`color` is any CSS colour, or `"critical"`, `"warning"` or `"good"` for the ones of the theme that mean this. The colours that marks get by
+themselves are told apart beside each other, also with a common colour blindness, and beside one of these three they are only the ones that
+cannot be taken for it. Some of your own have no such promise.
+
+In a stack of areas, a very small part looks like a line over all of it. Bars show such a part as what it is.
 
 Beside its marks a chart can have what they are read against:
 
@@ -60,7 +64,8 @@ Chart.make(rows, {
 })
 ```
 
-The name of a limit stands beside its line, where it hides the least. The names of periods and events are in the box of what is read, in the
+A limit is always on the scale, and an event or a period is where its time is, also between two rows. Their times are what a row can have:
+milliseconds, a `Date` or a `DateTime`. The name of a limit stands beside its line, where it hides the least. The names of periods and events are in the box of what is read, in the
 words of a screen reader, in the table, and over an image.
 
 ## Values and their words
@@ -69,13 +74,22 @@ words of a screen reader, in the table, and over an image.
 
 | | |
 | --- | --- |
-| `format: Format.duration("en")` | How values are written. Also `bytes`, `percent`, `money`, `number`, or your own function |
+| `format: Format.duration("en")` | How values are written: see below. Without it, they are numbers in full |
 | `name: "Requests per second"` | What the numbers are. It stands over the scale |
 | `zero: false` | For a line that never comes near zero. Bars and areas always have it |
 | `include: [1]` | Values that the scale always has. It still grows past them |
 | `domain: [0, 1]` | The exact ends. Marks are cut there |
 | `step: 1` | For things that are counted, or the scale may show half a request |
 | `scale: Log.log` | Each step is ten times the one before. Zero has no place there: it is read out, and not drawn. A `Chart.band` from zero goes on below the plot |
+
+| Format | Takes | Writes |
+| --- | --- | --- |
+| `Format.number(locale, " req/s")` | any number | 45,200 req/s |
+| `Format.short(locale, " req/s")` | any number | 45.2K req/s, also in the box and the table |
+| `Format.percent(locale)` | a part of one: 0.25 | 25% |
+| `Format.money(locale, "SEK")` | an amount in that currency | 499,001 kr |
+| `Format.duration(locale)` | milliseconds | 1.5s |
+| `Format.bytes(locale)`, `Format.bytes(locale, "second")` | bytes. Each step is 1,024, as computers count, so 1,000,000,000 is 954 MB | 1.75 GB |
 
 A tick and a limit are written exactly, and what is read is as short as people like it: 1.75 GB, and not 1.8 beside a line at 1.75. For an
 amount that has to be exact, give the mark its own words: `text: (row) => row.amountText`.
@@ -97,13 +111,25 @@ Keep them in one place, and spread them in each chart:
 export const swedish = {
   locale: "sv-SE",
   zone: Zone.make("Europe/Stockholm"),
-  words: { missing: "Uppgift saknas", empty: "Inget att visa", all: "Visa allt", table: "Visa som tabell", total: "Summa", more: (count: number) => `${count} till` }
+  words: {
+    missing: "Uppgift saknas",
+    empty: "Inget att visa",
+    all: "Visa allt",
+    table: "Visa som tabell",
+    total: "Summa",
+    other: "Övrigt",
+    more: (count: number) => `${count} till`,
+    first: "Första",
+    last: "Sista",
+    lowest: "Lägsta",
+    highest: "Högsta"
+  }
 }
 
 Chart.make(rows, { ...swedish, x, marks })
 ```
 
-[Words.ts](../src/Words.ts) lists all of them. Without a `zone`, times are in UTC, and the box of what is read says so.
+These are all of them. The ones that you leave out are English. Without a `zone`, times are in UTC, and the box of what is read says so.
 `Zone.ofThisComputer()` is the zone of the reader. On a page from a server it is the zone of the server first, so ask people for theirs, or
 take it from their account.
 
@@ -131,7 +157,7 @@ Figure(h, {
 | Event | When |
 | --- | --- |
 | `Read: { row, x }` | Another row is read, or none. `row` is its index in your rows |
-| `Pressed: { row, x, name }` | A click or Enter, or a tap on the row that is read. The first tap of a finger only reads, since a finger has no other way to. `name` is the mark under the pointer, or `null` |
+| `Pressed: { row, x, name }` | A click or Enter, or a tap on the row that is read. The first tap of a finger only reads, since a finger has no other way to. `name` is the mark under the pointer, or `null`. `x` is a number, and for a time it is in milliseconds |
 | `Zoomed: { window }` | Another part of x was chosen: `{ from, to }`, or `null` for all of it. Once, at the end of a drag or a turn of the wheel |
 
 `effect/ui` wants a handler for every event when `onEmit` is a record, so a function is shorter here.
@@ -141,6 +167,9 @@ A `Heatmap` tells the same with `cell: { row, column, x }`, a `Pie` with `name` 
 ```ts
 Ranking(h, shares, "Largest customers", { onPress: ({ name }) => Message.OpenedCustomer({ name }) })
 ```
+
+A zoom stays when new rows come, as long as some of them are in it, so live data does not throw a person out. When someone picks another range,
+give the group or the figure another `key`, such as the name of the range, and all of the new one is there.
 
 To decide yourself what is in view or what is read, give `window` or `reading`. The chart then only tells what a person wants, and shows
 what you give it.
@@ -344,13 +373,19 @@ Chart.make(Bins.of(durations, { isInTens: true }), {
 `Shares.make(rows, { name, value })` is for a `Ranking` and a `Pie`. `most: 6` lists five and the sum of the rest, `inOrder: true` keeps the order of
 your rows, and `words: { other: "The rest" }` names the sum.
 
+A cell that is not among the rows is one that nobody knows, and so is one of `null`: it has slanted lines, and is never taken for zero.
+`rows` and `columns` say which names there are and in which order, such as the hours of a day. Without them, it is the order of the data. As a
+prop, a grid has the schema `Grid.GridSchema`, shares have `Shares.SharesSchema`, and a chart has `Chart.ChartSchema`. `Shares.make` takes a
+`format` too.
+
 In a heatmap, zero has no colour, what is above it is blue and what is below is orange. `Bins.of(values)` without options makes even bins, for
 `Chart.number((bin) => bin.from, { to: (bin) => bin.to })`. With `edges` of your own that are not even, a wide bin has more in it only because it is
 wide. Draw how many there are for each unit then: `y: (bin) => bin.count / (bin.to - bin.from)`.
 
 ## Images
 
-`Svg.chart(chart, { title })` is a picture as text, with nothing else in it: also `Svg.pie`, `Svg.ranking` and `Svg.heatmap`. It has the names of
+`Svg.chart(chart, { title })` is a picture as text, with nothing else in it: also `Svg.pie`, `Svg.ranking` and `Svg.heatmap`. When its words
+need more room than the `height` that you give, it is higher. It has the names of
 incidents and releases over the plot, and the values on bars and cells where they fit, since nobody can point at an image.
 
 Most chats and mail programs show no SVG. [resvg](https://github.com/thx/resvg-js) makes a PNG of it. This was tested with 2.6.2:

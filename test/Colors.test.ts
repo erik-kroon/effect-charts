@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
-import { Svg } from "../src/index.ts"
+import { Chart, Svg } from "../src/index.ts"
 import { dotOf, hatchingOpacity } from "../src/internal/style.ts"
 
 const css = readFileSync(new URL("../src/charts.css", import.meta.url), "utf8")
@@ -41,5 +41,44 @@ describe("the colours", () => {
     for (const [theme, colors] of [[0, Svg.light], [1, Svg.dark]] as const) {
       assert.deepStrictEqual([colors.surface, colors.ink, colors.quiet, ...colors.tones].map(rgbOf), [surface, ink, quiet, ...tones].map((each) => each[theme]!))
     }
+  })
+
+  // How two colours differ for an eye, in OKLab times 100, for usual sight and for the two most common colour blindnesses (Machado, 2009).
+  const sights = [
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+    [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]]
+  ]
+  const placeOf = (rgb: Rgb, sight: ReadonlyArray<ReadonlyArray<number>>) => {
+    const line = rgb.map((each) => (each / 255 <= 0.04045 ? each / 255 / 12.92 : ((each / 255 + 0.055) / 1.055) ** 2.4))
+    const [r, g, b] = sight.map((row) => Math.max(0, Math.min(1, row[0]! * line[0]! + row[1]! * line[1]! + row[2]! * line[2]!))) as [number, number, number]
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
+  }
+  /** The least difference between two tones, in both themes and for all three. */
+  const apart = (one: number, other: number) =>
+    Math.min(...[0, 1].flatMap((theme) => sights.map((sight) => {
+      const [a, b] = [placeOf(tones[one - 1]![theme]!, sight), placeOf(tones[other - 1]![theme]!, sight)]
+      return 100 * Math.hypot(...a.map((each, i) => each - b[i]!))
+    })))
+  const tonesOf = (...colors: ReadonlyArray<string | undefined>) =>
+    Chart.make([1], { x: Chart.number((at) => at), marks: colors.map((color, k) => Chart.line({ name: `m${k}`, y: () => 1, ...(color !== undefined && { color }) })) }).series.map(({ round, tone }) => [tone, round])
+
+  it("are far apart where they stand beside each other", () => {
+    for (let tone = 2; tone <= 8; tone++) assert.isAtLeast(apart(tone - 1, tone), 10, `${tone - 1} and ${tone}`)
+    assert.deepStrictEqual(tonesOf(...Array.from({ length: 10 }, () => undefined)).slice(-3), [[8, 0], [1, 1], [2, 1]])
+  })
+
+  it("that marks get by themselves are not near one that means something, and still far from each other", () => {
+    const own = tonesOf(undefined, "critical", undefined, undefined, "warning", undefined, undefined).filter((_, i) => i !== 1 && i !== 4)
+    assert.deepStrictEqual(own, [[1, 0], [3, 0], [7, 0], [5, 0], [1, 1]])
+    for (const [i, [tone]] of own.slice(0, 4).entries()) {
+      if (i > 0) assert.isAtLeast(apart(own[i - 1]![0]!, tone!), 10)
+      for (const named of [4, 6, 8]) assert.isAtLeast(apart(tone!, named), 7, `${tone} beside ${named}`)
+    }
+    // A colour of your own means nothing here.
+    assert.deepStrictEqual(tonesOf("#123456", undefined).map(([tone]) => tone), [1, 2])
   })
 })

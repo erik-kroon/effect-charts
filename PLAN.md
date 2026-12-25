@@ -246,12 +246,12 @@ sums, the last value in the legend, your words in one place, and [a guide](docs/
 
 | What | Result |
 | --- | --- |
-| Tests | 333, and 71 checks in a browser |
-| Planted mistakes | 263, and each is found |
+| Tests | 354, and 84 checks in a browser |
+| Planted mistakes | 293, and each is found |
 | Effect 4.2.1 and a policy that refuses styles | Works now: nothing in the page has a style |
 | One cursor on a page of 20 charts | 1.0 ms of work for each move, and 95 of 100 moves under 1.4 ms by the clock. Charts out of sight draw nothing |
 | One cursor on 20 charts that can all be seen | 2.7 to 2.9 ms of work, with painting |
-| Size | **Over the limits** of 18 and 15 KiB: 25.1 for a finished chart and 20.4 for the behaviour alone. The limits wait for a person |
+| Size | **Over the limits** of 18 and 15 KiB: 26.3 for a finished chart with every mark and 19.8 for the behaviour alone, as esbuild counts it. The limits wait for a person |
 
 Two others then did the same with the result. One built with it again, and found 12 things that had to change. The other tried to break it
 again, and found 26 faults, smaller than the first ones. These are fixed too, each with a test:
@@ -297,19 +297,68 @@ are fixed, each with a test:
 
 New: `until`, up to when rows should have come, so that data that stopped is missing and not only at its end.
 
-**Against others**, with [bench/rivals](bench/rivals): each library draws the same lines with both scales, and shows the values under the
-pointer. The numbers are milliseconds that the main thread of Chrome worked, with painting. The Mac was busy, so all of them are high, and
-only the order between them means something. A page that opens for the first time is measured, so effect/ui is in our numbers: 4.7 ms.
+**A fourth person** found 12 faults, half of them in images, and gave the reason not to use this in America: a row for 1 December said 30
+November there. All are fixed, each with a test, and four laws are new: a date is the same day in every zone, a scale is one that something
+in view needs, and no words are on each other or outside in 400 random images, in two sizes of letters.
 
-| ms | effect-charts | uPlot 1.6 | Chart.js 4.6 | TanStack 1.6 | ECharts 6.1 | Recharts 3.11 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 20 charts of 3 x 145 values appear | 39 | **18** | 30 | 25 | 72 | 106 |
-| 1 chart of 3 x 100,000 values appears | 26 | **14** | 24 | 291 | 137 | 561 |
-| 1 chart, one move of the pointer | 0.75 | **0.49** | 0.82 | 1.78 | 1.47 | 1.33 |
-| 20 linked charts, one move of the pointer | 3.9 | **1.8** | - | - | 10.1 | 6.1 |
+| It did | It does |
+| --- | --- |
+| West of Greenwich, a date was the day before | Rows at midnight in UTC are dates, the same day in every zone |
+| A bar just out of view made all the others flat | Only what can be seen makes the scale |
+| Pieces with an own look were black on black beside our style sheet | The look belongs to what stands in a figure |
+| Images had amounts over names, values over other words, and no incidents over a heatmap | Every word has room, or the image is higher |
+| An image of a heatmap with 57,600 cells took 15 seconds | It takes less than one hundredth of one |
+| One second tap on live data only read again | A tap at the same place is a press, whatever row is there by then |
 
-uPlot is the fastest. It draws on a canvas, so it has no elements that CSS, a server, a test or a screen reader could use. Of the libraries
-with elements, this one is the fastest with large data and with the pointer, and TanStack is the fastest to show many small charts.
+## The scoreboard
+
+This is to be better than every other library at everything that a person can measure or feel. Each row where it is not is work, unless what
+the other does for it is something that we will not do.
+
+**Speed**, with [bench/rivals](bench/rivals): each library draws the same lines with both scales, and shows the values under the pointer. The
+numbers are milliseconds that the main thread of Chrome worked, with painting, on a Mac that did much else, so only the order between them
+means something. Until the evening of 25 December 2026 ours were too high: React was built for production, and Effect UI was not.
+
+| ms | effect-charts | uPlot 1.6 | Chart.js 4.6 | TanStack 1.6 |
+| --- | --- | --- | --- | --- |
+| 20 charts of 3 x 145 values appear | 26.5 | **14.8** | 28.7 | 22.6 |
+| The same, on a page that has a chart already | 14.3 | **8.3** | 18.4 | 16.0 |
+| 1 chart of 3 x 10,000 values appears | 15.3 | **7.5** | 13.1 | 43.2 |
+| 1 chart of 3 x 100,000 values appears | 18.3 | **11.2** | 22.8 | 294.7 |
+| 1 chart, one move of the pointer | 0.66 | **0.49** | 0.98 | 1.09 |
+| 20 linked charts, one move of the pointer | 3.7 | **2.7** | - | - |
+
+ECharts and Recharts are slower than all of these, by two to twenty times. uPlot is first because it draws on a canvas. We do not copy that:
+a canvas has nothing that CSS, a server, a test or a screen reader could use. Second is TanStack Charts for 20 charts on a page that has
+started nothing yet, by a little: that is open.
+
+**Size** of the same job with gzip, as Vite bundles it, without what the app has anyway: `node bench/rivals/sizes.mjs`. Our style sheet is 3.1
+KiB more, and that of uPlot 0.7.
+
+| | KiB of JavaScript |
+| --- | --- |
+| uPlot | **21.1** |
+| effect-charts, a chart of lines | 23.2 |
+| effect-charts, with every mark | 25.1 |
+| TanStack Charts | 33.5 |
+| Chart.js | 58.3 |
+| Recharts, without React | 109.4 |
+| ECharts | 170.1 |
+
+uPlot is a tenth smaller. It has no keys, no words for a screen reader, no table, no box and no server, and those are what is left in ours. Each mark
+brings its own code, so bars and stacks are only in an app that has them. esbuild keeps all of `Chart` when it comes from the index, and Vite
+does not.
+
+**Agents** with only the README and the guide, on their first try. One fresh agent wrote five charts before it compiled anything: a dashboard of
+four linked charts, cash with a forecast in Swedish, a histogram beside a heatmap, an own look, and images on a server.
+
+| | |
+| --- | --- |
+| Compiled at the first run | 5 of 5 |
+| Right at the first look | 2 of 5, two with small faults, and one wrong |
+| Why | One fault of the library with own elements at the edge, one lost focus, two names or colours that misled, and gaps in the guide |
+
+All of it is changed. The same five have not been written with another library, so this is no comparison yet, and it is one agent.
 
 Still not done, or not known: a real phone, a screen reader, the examples inside Maple, and charts of more than a few hundred marks.
 

@@ -1,9 +1,10 @@
 import { assert, describe, it, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
+import { UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Draw, Figure, Follow, Followed, Format, Grid, PlotEvents, PlotGroup, Scene, Zone } from "../src/index.ts"
+import { Bins, Chart, Draw, Figure, Follow, Followed, Format, Grid, Heatmap, PlotEvents, PlotGroup, Scene, Zone } from "../src/index.ts"
 import { placesOf } from "./places.ts"
 
 // What a third person who tried to break it found: most of it was not where things stand, but what the words say.
@@ -50,6 +51,42 @@ describe("a row that did not come", () => {
     assert.deepStrictEqual(missing.fields.map(({ from, width }) => Math.round(from + width)), [100])
     const bins = Chart.make(rows, { x: Chart.time((at) => at, { every: "hour", until: 6.6 * hour, to: (at) => at + hour }), marks: [Chart.bar({ name: "A", y: () => 1 })] })
     assert.deepStrictEqual(Array.from(bins.ends!, (end) => end / hour), [1, 2, 3, 4, 5, 6, 6.6])
+  })
+})
+
+describe("dates", () => {
+  const dates = ["2026-12-01", "2026-12-02", "2026-12-03"]
+  const of = (name: string, about: Partial<Chart.Options<string>> = {}, options: Chart.TimeOptions<string> = {}) =>
+    Chart.make(dates, { x: Chart.time((at) => new Date(at), options), zone: Zone.make(name), marks: [Chart.bar({ name: "Orders", y: () => 1 })], ...about })
+
+  it("are the same day for a person in New York, in Stockholm and in Auckland", () => {
+    for (const name of ["America/New_York", "Europe/Stockholm", "Pacific/Auckland"]) {
+      for (const options of [{}, { every: "day" }] as const) assert.deepStrictEqual([0, 1, 2].map((at) => of(name, {}, options).textAt(at)), ["Dec 1, 2026", "Dec 2, 2026", "Dec 3, 2026"])
+    }
+    const months = Chart.make(["2026-01", "2026-02"], { x: Chart.time((at) => new Date(at), { every: "month" }), zone: Zone.make("America/New_York"), marks: [Chart.bar({ name: "A", y: () => 1 })] })
+    assert.strictEqual(months.textAt(0), "January 2026")
+  })
+
+  it("have what happened at the day that it was there, and not in Greenwich", () => {
+    // Eight in the evening of the 2nd in New York is the 3rd in Greenwich.
+    const evening = new Date("2026-12-03T01:00:00Z")
+    assert.deepStrictEqual(saidBy(of("America/New_York", { events: [{ name: "Release", at: evening }] })), ["", "Release", ""])
+    // A period from a date to a time is as it was given.
+    assert.deepStrictEqual(saidBy(of("America/New_York", { periods: [{ name: "Sale", from: new Date("2026-12-02"), to: new Date("2026-12-02T02:00:00Z") }] })), ["", "Sale", ""])
+  })
+
+  it("are moments when they come more often than each day", () => {
+    const hours = Chart.make([0, 1, 2], { x: Chart.time((i) => Date.UTC(2026, 11, 1, i), { every: "hour" }), zone: Zone.make("America/New_York"), marks: [Chart.line({ name: "A", y: () => 1 })] })
+    assert.strictEqual(hours.textAt(0), "Nov 30, 2026, 7:00 PM")
+  })
+})
+
+describe("a bar that is out of view", () => {
+  it("does not make the scale, or a start for the keys", () => {
+    const chart = Chart.make(Array.from({ length: 30 }, (_, i) => i), { x: Chart.time((i) => i * day), marks: [Chart.bar({ name: "Orders", y: (i) => (i === 10 ? 900 : 10 + i) })] })
+    const scene = Scene.make(chart, size, { from: 3 * day, to: 9.7 * day })
+    assert.isAtMost(scene.to, 25)
+    assert.deepStrictEqual([Scene.inView(scene), Scene.latestIn(chart, Scene.inView(scene))], [[3, 10], 9])
   })
 })
 
@@ -137,6 +174,37 @@ describe("the words of a chart", () => {
   })
 })
 
+describe("what is given wrong", () => {
+  const of = (about: Partial<Chart.Options<number>>, options: Chart.TimeOptions<number> = {}, first = Date.UTC(2026, 0, 1)) =>
+    Chart.make([first, first + day], { x: Chart.time((at) => at, options), marks: [Chart.line({ name: "A", y: () => 1 })], ...about })
+
+  it("is refused with words that say what to do", () => {
+    assert.throws(() => of({}, { until: 5 }), /say with every how often/)
+    assert.throws(() => Chart.make([1_767_225_600, 1_767_225_660], { x: Chart.time((at) => at), marks: [] }), /Are they in seconds/)
+    assert.throws(() => Bins.of([1, 2], { edges: [5, 1] }), /edges have to go up/)
+    // The second week of 1970 is a week too.
+    assert.strictEqual(of({}, {}, 12 * day).textAt(0), "Jan 13, 1970")
+  })
+
+  it("is counted when it is one wrong date among many", () => {
+    assert.strictEqual(of({ events: [{ name: "Release", at: new Date("nothing") }, { name: "Other", at: Date.UTC(2026, 0, 1) }] }).skipped, 1)
+    // An incident that ends before it starts is one odd row in a database, and no reason for a page to break.
+    assert.strictEqual(of({ periods: [{ name: "Sale", from: 5, to: 1 }] }).skipped, 1)
+  })
+})
+
+describe("the ninth bar", () => {
+  it("has an edge in its full colour, and the same sample beside its name", () =>
+    Effect.gen(function*() {
+      const chart = Chart.make([1], { x: Chart.number((at) => at), marks: Array.from({ length: 9 }, (_, k) => Chart.bar<number>({ name: `m${k}`, y: () => k + 1 })) })
+      const { html } = yield* HtmlServer.renderToHtml(Figure, { chart, label: "A" }, { budget: 0 })
+      const faint = html.match(/<(?:path|rect)[^>]*fill-opacity="0.6"[^>]*>/g)!
+      // The bar, and its sample in the legend.
+      assert.strictEqual(faint.length, 2)
+      for (const each of faint) assert.include(each, 'stroke="currentColor"')
+    }).pipe(Effect.runPromise))
+})
+
 describe("a part of nothing in a stack", () => {
   it("has no line on the part under it, and is there again where it is something", () => {
     const of = (values: ReadonlyArray<number>) =>
@@ -212,6 +280,50 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
       yield* tap(0.6)
       const read = (x: number) => PlotEvents.Read({ row: x, x })
       assert.deepStrictEqual(play.root.emitted, [read(3), read(6), PlotEvents.Pressed({ row: 6, x: 6, name: "A" })])
+    }))
+
+  it.effect("a finger on live data presses with its second tap, also when another row is there by then", () =>
+    Effect.gen(function*() {
+      const all: Array<string> = []
+      const Message = UiSchema.TaggedEnum({ Ticked: {}, Heard: { tag: Schema.String } })
+      const Live = Html.component({ name: "Live", model: Schema.Number, message: Message }).make({
+        init: () => 0,
+        update: ($, message) => (message._tag === "Ticked" ? $.model + 1 : (all.push(message.tag), $.model)),
+        view: (h, from) => h.div.children(h.button.class("tick").on("click", Message.Ticked()).children("Tick"), Figure(h, { props: { chart: of(from, from + 100), label: "live", zoom: true }, onEmit: ({ _tag }) => Message.Heard({ tag: _tag }) }))
+      })
+      const play = yield* HtmlPlay.make(Live, {})
+      const tap = Effect.andThen(play.mounted(Follow, Followed.Moved({ across: 0.5, down: 0.5 })), play.mounted(Follow, Followed.Pressed({ across: 0.5, down: 0.5, isTouch: true })))
+      yield* tap
+      yield* play.click(Locator.className("tick"))
+      yield* tap
+      assert.deepStrictEqual(all, ["Read", "Read", "Pressed"])
+      // The keys stay where they were when their row is gone, and do not go to the other end.
+      yield* play.mounted(Follow, Followed.Left())
+      yield* play.focus(plotOf("live"))
+      yield* play.keydown(plotOf("live"), "Home")
+      // Without a click, which would take the focus.
+      for (let i = 0; i < 3; i++) yield* play.fire(Locator.className("tick"), "click")
+      yield* play.keydown(plotOf("live"), "ArrowRight")
+      yield* play.expect(plotOf("live")).toHaveAttribute("aria-valuetext", "5, A: 5")
+      // A zoom that the data has left is told, so an app that keeps it is not wrong.
+      all.length = 0
+      yield* play.mounted(Follow, Followed.Dragged({ from: 0, to: 0.03 }))
+      yield* play.mounted(Follow, Followed.Dropped())
+      for (let i = 0; i < 12; i++) yield* play.click(Locator.className("tick"))
+      yield* play.mounted(Follow, Followed.Unzoomed())
+      assert.deepStrictEqual(all.filter((tag) => tag === "Zoomed"), ["Zoomed", "Zoomed"])
+    }))
+
+  it.effect("the first tap on another row of a heatmap only reads, also in the same column", () =>
+    Effect.gen(function*() {
+      const cells = [0, 1, 2].flatMap((at) => ["a", "b"].map((row) => ({ at, row })))
+      const grid = Grid.make(cells, { column: Chart.number(({ at }) => at), row: ({ row }) => row, value: () => 1 })
+      const play = yield* HtmlPlay.make(Heatmap, { grid, label: "map" })
+      const tap = (down: number) => Effect.andThen(play.mounted(Follow, Followed.Moved({ across: 0.5, down })), play.mounted(Follow, Followed.Pressed({ across: 0.5, down, isTouch: true })))
+      yield* tap(0.2)
+      yield* tap(0.8)
+      yield* tap(0.8)
+      assert.deepStrictEqual(play.root.emitted.map(({ _tag }) => _tag), ["Read", "Read", "Pressed"])
     }))
 
   it.effect("a press gives the focus, and does not begin to read at the last row", () =>

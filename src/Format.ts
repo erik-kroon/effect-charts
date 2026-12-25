@@ -7,7 +7,7 @@
  *
  * A function `(value) => string` is a format too, wherever one is taken.
  */
-import { numberFormat, numberTexts, stepOf } from "./Scale.ts"
+import { numberFormat, numberText, numberTexts, stepOf } from "./Scale.ts"
 
 /** How exactly a value is written. */
 export interface Exactness {
@@ -80,8 +80,14 @@ const inUnits = (locale: string, units: ReadonlyArray<Unit>, unitDisplay: "narro
   }
 }
 
-/** A number with something after it, such as " req/s". */
+/** A number in full, as a chart with no format writes it, with something after it such as " req/s". */
 export const number = (locale: string, after = ""): Format => ({
+  write: (value, exactness) => numberText(locale, exactness?.fine === 0 ? 1e-12 : exactness?.fine)(value) + after,
+  ticks: (values) => numberTexts(values, locale).map((text) => text + after)
+})
+
+/** A number that is short from 1,000 on, also where it is read: 45.2K. */
+export const short = (locale: string, after = ""): Format => ({
   write: (value, exactness) =>
     numberFormat(locale, { maximumSignificantDigits: digits(value, 3, exactness?.fine), ...(Math.abs(value) >= 1000 && { notation: "compact" }) }).format(value) + after,
   ticks: (values) => numberTexts(values, locale).map((text) => text + after)

@@ -13,6 +13,8 @@ import * as UiSchema from "effect/ui/UiSchema"
 export const Followed = UiSchema.TaggedEnum({
   /** `letters` is how large its letters are, against the usual 12 pixels. */
   Resized: { width: Schema.Number, height: Schema.Number, letters: Schema.optionalKey(Schema.Number) },
+  /** It has no size when it comes into the page, as in a tab that is not shown. */
+  Unsized: {},
   /** Whether it can be seen, or is nearly on the screen. Until this is told, it can. */
   Seen: { isSeen: Schema.Boolean },
   /**
@@ -32,6 +34,8 @@ export const Followed = UiSchema.TaggedEnum({
   Wheeled: { across: Schema.Number, by: Schema.Number, sideways: Schema.Number },
   /** The wheel has been still for a moment. */
   Rested: {},
+  /** All of it is in view again, and only a part was before. */
+  Unzoomed: {},
   PressedTwice: {},
   /** A click or a tap, and not the end of a drag. */
   Pressed: { across: Schema.Number, down: Schema.Number, isTouch: Schema.optionalKey(Schema.Boolean) }
@@ -49,14 +53,24 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
   const stopping = new AbortController()
   const { signal } = stopping
 
+  /** Its size, once for each new one. An element that is not shown has none. */
+  let size = ""
+  const measure = (width: number, height: number) => {
+    const letters = Math.round(parseFloat(page!.getComputedStyle(node).fontSize) / 0.12) / 100
+    const next = `${width} ${height} ${letters}`
+    if (width === 0 || height === 0 || next === size) return
+    size = next
+    tell(Followed.Resized({ width, height, ...(letters > 0 && letters !== 1 && { letters }) }))
+  }
   const observer = page?.ResizeObserver === undefined
     ? undefined
-    : new page.ResizeObserver(([entry]) => {
-      const { height, width } = entry!.contentRect
-      if (width === 0 || height === 0) return
-      const letters = Math.round(parseFloat(page.getComputedStyle(node).fontSize) / 0.12) / 100
-      tell(Followed.Resized({ width, height, ...(letters > 0 && letters !== 1 && { letters }) }))
-    })
+    : new page.ResizeObserver(([entry]) => measure(entry!.contentRect.width, entry!.contentRect.height))
+  if (page?.getComputedStyle !== undefined) {
+    // Before the first paint, so that a chart is never seen in another size than its own.
+    const { height, width } = node.getBoundingClientRect()
+    if (width === 0 || height === 0) tell(Followed.Unsized())
+    else measure(width, height)
+  }
   observer?.observe(node)
   const seeing = page?.IntersectionObserver === undefined
     ? undefined
@@ -267,6 +281,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
   }, { passive: false })
 
   return {
+    unzoomed: () => tell(Followed.Unzoomed()),
     /** What is under the pointer has moved, and the pointer has not. */
     again: () => {
       // The browser may zoom the whole page with two fingers, where the chart does not take them.
@@ -290,23 +305,30 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
  * Follows an element. A finger reads while it moves sideways, and the page still scrolls when it moves up or down. With `zoom`,
  * a drag with the mouse, two fingers, and the wheel with Control or Command are told as well.
  *
+ * `resets` counts how often a button of a group showed all again. The one that a person was at last then takes the focus.
+ *
  * `from` and `to` say what is in view. When they change, a pointer that stands still is told again, since it is now at another place.
  */
 export const Follow = Mount.makeStream(
   "effect-charts/Follow",
-  { args: { zoom: Schema.Boolean, isZoomed: Schema.optionalKey(Schema.Boolean), from: Schema.optionalKey(Schema.Number), to: Schema.optionalKey(Schema.Number) } },
+  {
+    args: { zoom: Schema.Boolean, isZoomed: Schema.optionalKey(Schema.Boolean), from: Schema.optionalKey(Schema.Number), to: Schema.optionalKey(Schema.Number), resets: Schema.optionalKey(Schema.Number), isLast: Schema.optionalKey(Schema.Boolean) },
+    beforeCommit: true
+  },
   (element, first, args) =>
     Stream.callback<Followed>((queue) =>
       Effect.gen(function*() {
-        let { isZoomed = false, zoom } = first
-        const { again } = yield* Effect.acquireRelease(
+        let { isZoomed = false, resets = 0, zoom } = first
+        const { again, unzoomed } = yield* Effect.acquireRelease(
           Effect.sync(() => listen(element as HTMLElement, () => zoom, () => isZoomed, (followed) => Queue.offerUnsafe(queue, followed))),
           ({ stop }) => Effect.sync(stop)
         )
         again()
         yield* Stream.runForEach(args, (next) =>
           Effect.sync(() => {
-            ;({ isZoomed = false, zoom } = next)
+            if (isZoomed && next.isZoomed !== true) unzoomed()
+            if ((next.resets ?? 0) > resets && next.isLast === true) (element as HTMLElement).focus({ preventScroll: true })
+            ;({ isZoomed = false, resets = 0, zoom } = next)
             again()
           })).pipe(Effect.forkScoped)
       })

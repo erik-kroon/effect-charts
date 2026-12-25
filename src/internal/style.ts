@@ -11,6 +11,22 @@ const meanings: Readonly<Record<string, number>> = { critical: 8, warning: 4, go
 
 export const toneOf = (color: string | undefined): number | undefined => (color === undefined ? undefined : meanings[color])
 
+/**
+ * The colours that marks get by themselves beside one that means something. The others are too near to those: nobody can tell the second
+ * colour from "critical", and with a colour blindness that is common not from "warning" either. In this order, neighbours are far apart.
+ */
+const besideMeanings = [1, 3, 7, 5]
+
+/** Which colour each mark has by itself, from 1 to 8, and how many times all of them were used before it. */
+export const tonesFor = (colors: ReadonlyArray<string | undefined>): ReadonlyArray<{ readonly tone: number; readonly round: number }> => {
+  if (colors.every((color) => toneOf(color) === undefined)) return colors.map((_, i) => ({ tone: (i % 8) + 1, round: Math.floor(i / 8) }))
+  let own = 0
+  return colors.map((color) => {
+    const at = color === undefined ? own++ : 0
+    return { tone: besideMeanings[at % besideMeanings.length]!, round: Math.floor(at / besideMeanings.length) }
+  })
+}
+
 /** A colour of the theme, or the one that was given. `color` is for a page with no style sheet: the sheet knows `data-tone`. */
 export const colored = (color: string | undefined, tone?: number, round = 0) => {
   const found = tone ?? toneOf(color)
@@ -34,6 +50,13 @@ export const thicknessOf = ({ kind, width }: Series, isDense: boolean): number =
 /** How much of its colour a field has. An estimated bar is nearly empty, with an edge that can be seen as well as a settled one. */
 export const strengthOf = ({ kind, round, stack }: Series, isEstimate: boolean): number =>
   kind === "bar" ? (isEstimate ? 0.2 : round > 0 ? 0.6 : 1) : kind === "band" ? 0.2 : (stack === undefined ? 0.12 : 0.35) * (isEstimate ? 0.45 : 1)
+
+/** Whether a bar is so faint that it needs an edge in its full colour, or nobody could see how high it is. */
+export const hasEdge = (series: Series, isEstimate: boolean): boolean => series.kind === "bar" && strengthOf(series, isEstimate) < 1
+
+/** The same in a small sample. A part of a stack is faint only because the ones under it can be seen through it. */
+export const sampleStrengthOf = (series: Series, isEstimate: boolean): number =>
+  series.kind === "bar" || series.kind === "band" ? strengthOf(series, isEstimate) : isEstimate ? 0.2 : 1
 
 /** The size of a dot. Of very many, smaller ones show more. */
 export const dotOf = (isEstimate: boolean, isDense: boolean) => ({ width: isEstimate || isDense ? 3.5 : 6, opacity: 0.9 })

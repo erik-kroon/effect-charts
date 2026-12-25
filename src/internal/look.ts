@@ -25,7 +25,9 @@ export const Report = Schema.Struct({
   ...passing,
   kind: KindSchema,
   /** All of x that it has. */
-  whole: WindowSchema
+  whole: WindowSchema,
+  /** The highest turn that it has had, also when nobody reads any more. */
+  acted: Schema.Number
 })
 export type Report = typeof Report.Type
 
@@ -37,7 +39,10 @@ export const Shared = Schema.Struct({
   /** The part of x that a person or the app chose, or `null` for all of it. */
   window: Schema.NullOr(WindowSchema),
   /** From the first place of any plot to the last. */
-  whole: Schema.NullOr(WindowSchema)
+  whole: Schema.NullOr(WindowSchema),
+  /** The turn of the plot that a person was at last, and how often all of x was shown again with a button of the group. */
+  acted: Schema.Number,
+  resets: Schema.Number
 })
 export type Shared = typeof Shared.Type
 

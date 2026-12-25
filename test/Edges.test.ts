@@ -45,6 +45,9 @@ describe("bars", () => {
   it("lose no high value in the last row, which stands on the edge itself", () => {
     const chart = Chart.make(Array.from({ length: 5000 }, (_, i) => i), { x: Chart.number((i) => i, { domain: [0, 4999] }), marks: [Chart.bar({ name: "A", y: (i) => (i === 4999 ? 100 : 1) })] })
     assert.isBelow(Math.min(...placesOf(layersOf(chart)[0]!.area).map(([, y]) => y)), 30)
+    // It counts for the scale too, and the ones of 1 are low beside it.
+    assert.strictEqual(Scene.make(chart, size).to, 100)
+    assert.strictEqual(piecesOf(layersOf(chart)[0]!.area).filter(({ top }) => top < 200).length, 1)
   })
 })
 
@@ -125,6 +128,18 @@ describe("rows that are parts of x", () => {
   it("have to end at a time that is one", () => {
     for (const to of [Infinity, start * 1e6, NaN]) {
       assert.throws(() => Chart.make([0], { x: Chart.time(() => start, { to: () => to }), marks: [Chart.bar({ name: "A", y: () => 1 })] }), RangeError)
+    }
+  })
+})
+
+describe("a row that nobody knows, at the same place as the last one", () => {
+  it("is not lost to the last digit of a number", () => {
+    for (let count = 3; count < 400; count++) {
+      for (const step of [0.1, 0.7, 1 / 3, 1.01]) {
+        const xs = [...Array.from({ length: count }, (_, i) => i * step), (count - 1) * step]
+        const chart = Chart.make(xs, { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (_, i) => (i === count ? null : 1) })] })
+        assert.isTrue(Scene.make(chart, { width: 390, height: 100 }).missing.fields.some(({ from, width }) => from + width > 99.9), `${count} rows of ${step}`)
+      }
     }
   })
 })
@@ -229,7 +244,7 @@ describe("the words of a chart", () => {
 
   it("do not say that a very small part is no part", () => {
     const { all } = Shares.make([["A", 99_994], ["B", 6]] as const, { name: ([name]) => name, value: ([, value]) => value })
-    assert.deepStrictEqual(all.map(({ partText }) => partText), ["100%", "0.006%"])
+    assert.deepStrictEqual(all.map(({ partText }) => partText), ["99.9%", "0.006%"])
   })
 })
 
@@ -239,7 +254,7 @@ describe("the colours of a heatmap", () => {
     return [ramp[0], ramp[ramp.length - 1], ramp.length]
   }
   it("are listed from the one of the lowest value to the one of the highest", () => {
-    assert.deepStrictEqual([rampFor(-1, 12), rampFor(-12, 3), rampFor(5, 10), rampFor(-10, -5), rampFor(0), rampFor(-4, 0)], [[-1, 12, 13], [-12, 3, 15], [1, 12, 12], [-12, -1, 12], [1, 1, 1], [-12, -1, 12]])
+    assert.deepStrictEqual([rampFor(-1, 12), rampFor(-12, 3), rampFor(5, 10), rampFor(-10, -5), rampFor(0), rampFor(-4, 0)], [[-1, 12, 14], [-12, 3, 16], [1, 12, 12], [-12, -1, 12], [0, 0, 1], [-12, 0, 13]])
   })
 })
 

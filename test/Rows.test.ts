@@ -135,7 +135,8 @@ describe("formats", () => {
     assert.deepStrictEqual(write(Format.duration("en"), 0, 0.25, 960, 1500, 90_000, 7_200_000, 172_800_000), ["0ms", "250μs", "960ms", "1.5s", "1.5m", "2h", "2d"])
     assert.deepStrictEqual(write(Format.percent("en"), 0.25, 1, 0.004), ["25%", "100%", "0.4%"])
     assert.deepStrictEqual(write(Format.money("en-US", "USD"), 200, 199.5), ["$200", "$199.50"])
-    assert.deepStrictEqual(write(Format.number("en", " req/s"), 12.345, 45_200), ["12.3 req/s", "45.2K req/s"])
+    assert.deepStrictEqual(write(Format.number("en", " req/s"), 12.345, 45_200), ["12.35 req/s", "45,200 req/s"])
+    assert.deepStrictEqual(write(Format.short("en", " req/s"), 12.345, 45_200), ["12.3 req/s", "45.2K req/s"])
   })
 
   it("write as many digits as one has to see", () => {

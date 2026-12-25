@@ -99,20 +99,22 @@ export const Pie = Html.component({
     // What was read can be gone from new data.
     const read = slices.some(({ share }) => share.name === model.read) ? model.read : null
     const position = Math.max(0, slices.findIndex(({ share }) => share.name === read))
-    const said = slices[position]!.share
-    const middle = read === null ? { name: words.total, text: shares.totalText } : said
+    const said = slices[position]?.share
+    const all = { name: words.total, text: shares.totalText }
+    const middle = read === null || said === undefined ? all : said
     const inside = inHole(holeOf(true), middle.text, middle.name)
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]
     const tone = ({ color, tone }: Share) => (color === undefined ? { "data-tone": String(tone) } : { color })
     return h.div.class("ec-figure ec-pie").children(
       h.div.class("ec-round").attrs({
         role: "slider",
-        tabindex: "0",
+        // Amounts that are all zero have no slices to go through.
+        tabindex: said === undefined ? undefined : "0",
         "aria-label": label,
-        "aria-valuemin": "1",
+        "aria-valuemin": said === undefined ? "0" : "1",
         "aria-valuemax": String(slices.length),
-        "aria-valuenow": String(position + 1),
-        "aria-valuetext": `${said.name}: ${said.text}, ${said.partText}`
+        "aria-valuenow": said === undefined ? "0" : String(position + 1),
+        "aria-valuetext": said === undefined ? `${all.name}: ${all.text}` : `${said.name}: ${said.text}, ${said.partText}`
       })
         .onMount(Follow({ zoom: false }).pipe(Mount.map((followed) => PieMessage.FollowedPie({ followed }))))
         .on("focus", PieMessage.FocusedPie())
@@ -125,6 +127,7 @@ export const Pie = Html.component({
         )
         .children(
           h.svg.attrs({ viewBox: `0 0 ${wide} ${wide}`, width: "100%", height: "100%", "aria-hidden": "true" }).children(
+            said === undefined && h.circle.class("ec-nought").attrs({ cx: "50%", cy: "50%", r: String(wide / 2 - 5), fill: "none", stroke: "currentColor", "stroke-opacity": "0.3", "stroke-width": "2" }),
             ...slices.map(({ d, share }) =>
               h.path.key(share.name).class("ec-slice")
                 .attrs({ ...tone(share), d, "data-share": share.name, "data-faded": read !== null && read !== share.name ? "" : undefined })
@@ -142,8 +145,9 @@ export const Pie = Html.component({
         h.tbody.children(
           shares.all.map((share) =>
             h.tr.key(share.name).attrs({ "data-near": read === share.name ? "" : undefined })
-              .on("pointerenter", PieMessage.PointedAtName({ name: share.name }))
-              .on("pointerleave", PieMessage.PointedAtName({ name: null }))
+              // A finger has left as soon as it is lifted, so what it read stays until it taps the same name again.
+              .on("pointerenter", ({ pointerType }) => PieMessage.PointedAtName({ name: pointerType === "touch" && read === share.name ? null : share.name }))
+              .on("pointerleave", ({ pointerType }) => (pointerType === "touch" ? undefined : PieMessage.PointedAtName({ name: null })))
               .children(
                 h.th.attr("scope", "row").children(
                   h.svg.class("ec-sample").attrs({ ...tone(share), width: "10", height: "10", "aria-hidden": "true" })

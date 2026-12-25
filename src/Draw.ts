@@ -20,7 +20,7 @@
 import type { Html } from "effect/ui/html"
 import type { Chart, Series } from "./Chart.ts"
 import { entriesOf } from "./internal/labels.ts"
-import { colored, dashOf, dotOf, hatchingOpacity, sampleDashOf, strengthOf, thicknessOf } from "./internal/style.ts"
+import { colored, dashOf, dotOf, hasEdge, hatchingOpacity, sampleDashOf, sampleStrengthOf, strengthOf, thicknessOf } from "./internal/style.ts"
 import { widthOf } from "./Scale.ts"
 import type { Item, Layer, Marked, Reading, Scene } from "./Scene.ts"
 import { highest, latestIn, limitText } from "./Scene.ts"
@@ -50,7 +50,7 @@ const layer = <M>(h: Html.H<M>, { area, estimate, isDense, line, points, series 
     return d !== "" &&
       h.path.key(`${name} ${isEstimate}`).class(name).attrs({
         ...(name === fill
-          ? { fill: "currentColor", "fill-opacity": String(strengthOf(series, isEstimate)), ...(isBar && isEstimate && { stroke: "currentColor", "vector-effect": "non-scaling-stroke" }) }
+          ? { fill: "currentColor", "fill-opacity": String(strengthOf(series, isEstimate)), ...(hasEdge(series, isEstimate) && { stroke: "currentColor", "vector-effect": "non-scaling-stroke" }) }
           : {
             ...pen,
             "stroke-linecap": "round",
@@ -195,8 +195,9 @@ export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
 export const xAxis = <M>(h: Html.H<M>, { chart, xTicks }: { readonly chart?: Pick<Chart, "kind">; readonly xTicks: Scene["xTicks"] }) =>
   h.svg.key("x").class("ec-axis").attrs({ width: "100%", height: chart?.kind === "time" ? "2.75em" : "1.6em", overflow: "visible", "aria-hidden": "true" })
     .children(
-      h.g.key("notches").attrs({ stroke: "currentColor", "stroke-opacity": "0.6" }).children(
-        xTicks.map(({ place, value }) => h.line.key(String(value)).class("ec-notch").attrs({ x1: at(place), x2: at(place), y2: "4" }))
+      // One path for all of them, stretched over the width of the plot, since a page can have thousands.
+      h.svg.key("notches").attrs({ viewBox: "0 0 100 4", preserveAspectRatio: "none", width: "100%", height: "4", overflow: "visible" }).children(
+        h.path.class("ec-notch").attrs({ d: xTicks.map(({ place }) => `M${place} 0v4`).join(""), stroke: "currentColor", "stroke-opacity": "0.6", "vector-effect": "non-scaling-stroke" })
       ),
       words(h, "middle").children(xTicks.flatMap(({ middle, text, under, value }) => [
         h.svgText.key(String(value)).class("ec-tick").attrs({ x: at(middle), y: "1.35em" }).children(text),
@@ -223,7 +224,7 @@ export const sample = <M>(h: Html.H<M>, series: Series, isEstimate = false) =>
         height: "9",
         rx: "2",
         fill: "currentColor",
-        "fill-opacity": isEstimate || series.kind === "band" ? "0.2" : undefined,
+        "fill-opacity": String(sampleStrengthOf(series, isEstimate)),
         // Its edge says that it is the same colour, where the field is faint.
         stroke: "currentColor"
       })

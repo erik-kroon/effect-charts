@@ -40,7 +40,8 @@ describe("shares", () => {
   it.prop("always add up", [Amounts], ([values]) => {
     const shares = of(values.map((value, i) => [`n${i}`, value]))
     assert.isAtMost(shares.all.length, 8)
-    if (shares.isEmpty) return
+    // Amounts that are all zero have no parts to add up.
+    if (shares.total === 0) return
     assert.closeTo(shares.all.reduce((all, { part }) => all + part, 0), 1, 1e-9)
     assert.deepStrictEqual(shares.all.flatMap(({ rows }) => rows).sort((one, other) => one - other), values.map((_, i) => i))
     for (const hole of [0, 0.62]) {
@@ -122,9 +123,18 @@ layer(TestHost.layer(), { buildPerTest: true })("a pie", (it) => {
 
   it.effect("says that there is nothing when there is nothing", () =>
     Effect.gen(function*() {
-      const play = yield* HtmlPlay.make(Pie, { shares: of([["A", 0]], { words: { empty: "Nobody came" } }), label: "Visits" })
+      const play = yield* HtmlPlay.make(Pie, { shares: of([["A", null]], { words: { empty: "Nobody came" } }), label: "Visits" })
       yield* play.expect(pie).toBeAbsent()
       yield* play.expect(Locator.className("ec-nothing")).toHaveText("Nobody came")
+    }))
+
+  it.effect("of amounts that are all zero says that they are, and has nothing to go through", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Pie, { shares: of([["A", 0], ["B", 0]]), label: "Visits", hole: true })
+      yield* play.expect(pie).toHaveAttribute("aria-valuetext", "Total: 0")
+      yield* play.expect(Locator.className("ec-nought")).toExist()
+      yield* play.expect(Locator.className("ec-amount")).toHaveText("0")
+      yield* play.expect(Locator.tag("tr")).toHaveCount(2)
     }))
 })
 

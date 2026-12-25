@@ -508,6 +508,12 @@ await check("every image can be read by a browser, and has its words inside", as
   assert.deepEqual(await page.evaluate(() => window.page.images()), [])
 })
 
+await check("no words are on each other or outside in 400 images with everything in them", async (page) => {
+  const first = Number(process.env.SEED ?? 1) * 1000
+  const wrong = await page.evaluate((first) => window.page.wrongImages(first, 400), first)
+  assert.deepEqual(wrong.slice(0, Number(process.env.MOST ?? 15)), [], `${wrong.length} in all`)
+})
+
 await check("a pie is read under the mouse, by its names, and by its keys", async (page) => {
   await kind(page, "Visits by browser")
   const round = page.locator(".ec-round")
@@ -707,6 +713,109 @@ for (const size of ["100%", "200%"]) {
     assert.ok(width <= hole, `${width} in a hole of ${hole}`)
   }, { width: 375, touch: true })
 }
+
+for (const down of [0, 60, 120, 200]) {
+  await check(`all of the lines of a box are on the screen, ${down} pixels down the page`, async (page) => {
+    await page.evaluate((down) => window.page.busy(down), down)
+    const plot = page.locator(".ec-plot")
+    await plot.waitFor()
+    await page.waitForTimeout(150)
+    const box = await plot.boundingBox()
+    await page.touchscreen.tap(box.x + box.width * 0.62, box.y + 60)
+    await page.locator(".ec-reading").waitFor()
+    assert.equal(await page.locator(".ec-happened").count(), 4)
+    const { y } = await page.locator(".ec-reading").boundingBox()
+    assert.ok(y >= 0, `it starts ${y} over the screen`)
+  }, { width: 375, touch: true })
+}
+
+await check("a finger reads the names of a pie, and what it read stays until it taps it again", async (page) => {
+  await page.evaluate(() => window.page.large())
+  const amount = page.locator(".ec-amount")
+  await amount.waitFor()
+  const all = await amount.textContent()
+  const name = page.locator(".ec-names th").first()
+  await name.tap()
+  await soon(async () => assert.notEqual(await amount.textContent(), all))
+  await page.waitForTimeout(100)
+  assert.notEqual(await amount.textContent(), all)
+  await name.tap()
+  await soon(async () => assert.equal(await amount.textContent(), all))
+}, { width: 375, touch: true })
+
+await check("what is read is never under the button that shows all", async (page) => {
+  const { box } = await pair(page)
+  await hands(page)(["pointerdown", 1, 0.2], ["pointermove", 1, 0.5], ["pointerup", 1, 0.5])
+  const button = page.getByRole("button", { name: "Show all" }).first()
+  await button.waitFor()
+  for (const across of [0.9, 0.95, 0.995]) {
+    await page.mouse.move(box.x + box.width * across, box.y + 60)
+    await page.waitForTimeout(60)
+    const [one, other] = [await page.locator(".ec-reading").boundingBox(), await button.boundingBox()]
+    assert.ok(one.x + one.width <= other.x || one.x >= other.x + other.width || one.y >= other.y + other.height, JSON.stringify([one, other]))
+  }
+})
+
+await check("an element of your own over a place stays inside the plot, with all of its words", async (page, plot) => {
+  await page.evaluate(() => window.page.ownBox())
+  await plot.waitFor()
+  await page.waitForTimeout(100)
+  const box = await plot.boundingBox()
+  for (const across of [0.01, 0.2, 0.5, 0.8, 0.99]) {
+    await page.mouse.move(box.x + box.width * across, box.y + 60)
+    await page.waitForTimeout(60)
+    const mine = await page.locator(".mine-box").evaluate((node) => ({ ...node.getBoundingClientRect().toJSON(), words: node.scrollWidth, room: node.clientWidth }))
+    assert.ok(mine.left >= box.x - 1 && mine.right <= box.x + box.width + 1 && mine.words <= mine.room + 1, `${across}: ${JSON.stringify(mine)}`)
+  }
+})
+
+await check("the button of a group gives the focus to the chart that a person was at", async (page) => {
+  await page.evaluate(() => window.page.oneButton())
+  const second = page.locator(".ec-plot").nth(1)
+  await second.waitFor()
+  await second.focus()
+  await page.keyboard.press("+")
+  const button = page.locator(".all")
+  await button.waitFor()
+  await button.focus()
+  await page.keyboard.press("Enter")
+  await soon(async () => assert.equal(await page.locator(".all").count(), 0))
+  await soon(async () => assert.ok(await second.evaluate((node) => node === document.activeElement)))
+})
+
+await check("a chart is right in the first frame that a person sees", async (page) => {
+  const seen = await page.evaluate(() => window.page.first())
+  assert.equal(new Set(seen).size, 1, seen.join("; "))
+  assert.ok(!seen[0].startsWith("0 0 640 240") && / 3 \d+$/.test(seen[0]), seen[0])
+})
+
+await check("a chart in a tab that is not shown has its marks, and its size when it is", async (page) => {
+  await page.evaluate(() => window.page.tab())
+  await page.locator(".ec-marks").waitFor({ state: "attached" })
+  await page.waitForTimeout(100)
+  assert.equal(await page.locator(".ec-mark path").count(), 3)
+  await page.evaluate(() => window.page.showTab())
+  const box = await page.locator(".ec-plot").boundingBox()
+  await soon(async () => assert.equal(await page.locator(".ec-marks").getAttribute("viewBox"), `0 0 ${Math.round(box.width)} ${Math.round(box.height)}`))
+})
+
+await check("what follows the pointer is in a layer of its own", async (page, plot) => {
+  await mount(page, "latency")
+  await plot.hover()
+  const over = page.locator(".ec-over")
+  await over.waitFor()
+  assert.equal(await over.evaluate((node) => getComputedStyle(node).willChange), "transform")
+  assert.equal(await page.locator(".ec-over .ec-cursor").count(), 1)
+  assert.equal(await page.locator(".ec-over .ec-mark").count(), 0)
+})
+
+await check("pieces with an own look beside our style sheet keep it", async (page) => {
+  await page.evaluate(() => window.page.bare())
+  const grid = page.locator(".ec-grid").first()
+  await grid.waitFor({ state: "attached" })
+  const look = await grid.evaluate((node) => [getComputedStyle(node).strokeOpacity, getComputedStyle(node).stroke === getComputedStyle(document.body).color])
+  assert.deepEqual(look, ["0.12", true])
+})
 
 await check("the first tap reads the row under the finger, and the second presses it", async (page, plot) => {
   await page.evaluate(() => window.page.pressed())

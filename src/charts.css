@@ -40,14 +40,6 @@
     line-height: 1.4;
   }
 
-  .ec-plot { border-radius: 2px; outline: none; -webkit-tap-highlight-color: transparent; }
-  .ec-plot:focus-visible {
-    outline: 2px solid var(--ec-1);
-    outline-offset: 6px;
-  }
-
-  /* The marks. How strong and how thick they are stands in their attributes, which any rule here goes before. */
-
   .ec-figure [data-tone="0"] { color: var(--ec-quiet); }
   .ec-figure [data-tone="1"] { color: var(--ec-1); }
   .ec-figure [data-tone="2"] { color: var(--ec-2); }
@@ -61,181 +53,199 @@
   .ec-figure [data-tone="warning"] { color: var(--ec-warning); }
   .ec-figure [data-tone="good"] { color: var(--ec-good); }
 
-  .ec-missing, .ec-hatching { color: var(--ec-quiet); }
-  .ec-mark { transition: opacity 120ms ease; }
-  .ec-mark[data-faded] { opacity: 0.25; }
-
-  /* The scales */
-
-  .ec-grid { stroke: var(--ec-hairline); stroke-opacity: 1; shape-rendering: crispEdges; }
-  .ec-zero, .ec-notch { stroke: var(--ec-quiet); stroke-opacity: 0.6; shape-rendering: crispEdges; }
-  .ec-words { font-size: 1em; }
-  .ec-tick { fill: var(--ec-quiet); font-size: 1em; font-variant-numeric: tabular-nums; }
-  .ec-unit { margin: 0; color: var(--ec-quiet); }
-
-  /* What is read */
-
-  .ec-cursor { stroke: var(--ec-quiet); stroke-opacity: 0.7; shape-rendering: crispEdges; }
-  .ec-band { fill: var(--ec-quiet); }
-  .ec-dot { stroke: var(--ec-surface); }
-  .ec-dot[data-estimate] { fill: var(--ec-surface); stroke: currentColor; }
-
-  .ec-reading, .ec-chip {
-    box-sizing: border-box;
-    /* Under the marks of what happened. */
-    margin: 0.625rem 0.75rem 0;
-    border-radius: 0.5rem;
-    background: var(--ec-surface);
-    box-shadow:
-      0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.14)),
-      0 4px 14px rgb(0 0 0 / 0.1);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-  .ec-reading { padding: 0.5rem 0.625rem; }
-
-  .ec-row { margin: 0; color: var(--ec-quiet); }
-  .ec-items { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.125rem 0.5rem; align-items: baseline; margin-top: 0.125rem; }
-  .ec-item { display: contents; }
-  .ec-item .ec-sample { align-self: center; }
-  .ec-item span, .ec-total span { color: var(--ec-quiet); }
-  .ec-item b, .ec-total b { font-size: 0.8125rem; font-weight: 600; text-align: end; white-space: nowrap; }
-  .ec-item[data-missing] b { color: var(--ec-quiet); font-weight: 400; }
-  .ec-item[data-near] span { color: var(--ec-ink); }
-  .ec-total { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0.25rem 0 0; padding-top: 0.25rem; border-top: 1px solid var(--ec-hairline); }
-  .ec-happened { margin: 0.25rem 0 0; }
-  .ec-name { color: var(--ec-ink); }
-
-  /* A chart that is read together with another one says only what is new. */
-  .ec-chip { display: flex; gap: 0.625rem; padding: 0.125rem 0.375rem; font-weight: 600; }
-  .ec-value { display: flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
-  .ec-value[data-missing] { color: var(--ec-quiet); font-weight: 400; }
-
-  .ec-plot[data-zoom] { cursor: crosshair; }
-  .ec-marked { fill: var(--ec-1); stroke: var(--ec-1); stroke-opacity: 0.5; }
-  .ec-part {
-    margin: 0.25rem 0.25rem 0;
-    padding: 0.125rem 0.5rem;
-    border-radius: 1rem;
-    background: var(--ec-ink);
-    color: var(--ec-surface);
-    white-space: nowrap;
-  }
-
-  .ec-reset {
-    position: absolute;
-    top: 0.75rem;
-    right: 0.25rem;
-    z-index: 3;
-    margin: 0;
-    padding: 0.125rem 0.625rem;
-    border: 1px solid var(--ec-quiet);
-    border-radius: 1rem;
-    background: var(--ec-surface);
-    color: var(--ec-ink);
-    font: inherit;
-    cursor: pointer;
-  }
-  .ec-reset:hover { background: color-mix(in srgb, var(--ec-quiet) 14%, var(--ec-surface)); }
-  .ec-reset:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 1px; }
-  /* In a group, one button is enough: on the chart that a person is at. A finger is at none, so it gets all of them. */
-  @media (hover: hover) {
-    .ec-reset[data-linked] { opacity: 0; }
-    .ec-figure:is(:hover, :focus-within) .ec-reset[data-linked] { opacity: 1; }
-  }
-  @media (pointer: coarse) { .ec-reset { min-height: 2.75rem; padding-inline: 1rem; border-radius: 2rem; } }
-
-  /* What the chart is told beside its values */
-
-  .ec-rule:not([color]), .ec-period:not([color]) { color: var(--ec-quiet); }
-  .ec-note { fill: var(--ec-quiet); font-size: 1em; stroke: var(--ec-surface); stroke-width: 3px; paint-order: stroke; }
-  .ec-event:not([color]) { color: var(--ec-7); }
-  .ec-event circle { stroke: var(--ec-surface); stroke-width: 1.5px; }
-  .ec-event text { fill: var(--ec-surface); font-size: 0.625rem; font-weight: 600; }
-
-  /* Beside the plot */
-
-  .ec-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0 0 0.375rem; padding: 0; list-style: none; color: var(--ec-quiet); overflow-wrap: anywhere; }
-  .ec-legend li { display: flex; align-items: center; gap: 0.375rem; }
-  .ec-sample { flex: none; }
-  .ec-entry { display: flex; align-items: center; gap: 0.375rem; margin: -0.25rem -0.375rem; padding: 0.25rem 0.375rem; border: 0; border-radius: 0.375rem; background: none; color: inherit; font: inherit; cursor: pointer; }
-  .ec-entry:hover { color: var(--ec-ink); background: color-mix(in srgb, var(--ec-quiet) 10%, transparent); }
-  .ec-entry:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 1px; }
-  .ec-entry[aria-pressed="false"] { text-decoration: line-through; }
-  .ec-entry[aria-pressed="false"] .ec-sample { opacity: 0.3; }
-  @media (pointer: coarse) { .ec-entry { min-height: 2.75rem; } }
-  .ec-legend b { color: var(--ec-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .ec-nothing { margin: 0; padding-block: 2rem; color: var(--ec-quiet); text-align: center; }
-  .ec-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ec-quiet); pointer-events: none; }
-
-  .ec-details { margin-top: 0.5rem; color: var(--ec-quiet); }
-  .ec-scroll { overflow-x: auto; }
-  .ec-details summary { width: fit-content; padding-block: 0.25rem; cursor: pointer; }
-  .ec-table { margin-top: 0.25rem; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
-  .ec-table caption { padding-bottom: 0.25rem; color: var(--ec-quiet); text-align: start; }
-  .ec-table th, .ec-table td { padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--ec-hairline); text-align: end; font-weight: 400; }
-  .ec-table th[scope="row"] { color: var(--ec-quiet); text-align: start; }
-
-  .ec-notes { margin: 0.5rem 0 0; padding: 0; list-style: none; }
-
-  /* A pie and a ranking */
-
-  .ec-pie, .ec-ranking { position: relative; }
-  .ec-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
-  .ec-round { flex: none; width: var(--chart-height, 12rem); aspect-ratio: 1; border-radius: 50%; outline: none; }
-  /* Without this there is room for letters under it, and the pointer reads beside the place where it is. */
-  .ec-round svg { display: block; }
-  .ec-round:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 4px; }
-  .ec-slice { fill: currentColor; stroke: var(--ec-surface); stroke-width: 1.5px; stroke-linejoin: round; transition: opacity 120ms ease; }
-  .ec-slice[data-faded] { opacity: 0.35; }
-  /* The words in a ring grow with it, and not with the letters of the page. They would else go out of the hole. */
-  .ec-round svg { font-size: 12px; }
-  .ec-amount { fill: var(--ec-ink); font-weight: 600; }
-  .ec-names { flex: 1 1 12rem; }
-  .ec-names .ec-sample { margin-inline-end: 0.5rem; }
-  .ec-names tr[data-near] th { color: var(--ec-ink); }
-  .ec-ranking { width: 100%; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
-  /* The page has its own heading. This one is for those who cannot see how near it is. */
-  .ec-names caption, .ec-ranking caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .ec-ranking th, .ec-ranking td { padding: 0.25rem 0; font-weight: 400; text-align: start; overflow-wrap: anywhere; }
-  .ec-ranking td:nth-child(2) { width: 55%; padding-inline: 0.75rem; }
-  .ec-ranking td:last-child { text-align: end; white-space: nowrap; }
-  .ec-ranking tr[data-missing] td:last-child { color: var(--ec-quiet); }
-  .ec-ranking svg { display: block; }
-  /* The whole row can be pressed, and the name is what a person hears. */
-  .ec-ranking tr:has(.ec-open) { position: relative; }
-  .ec-ranking tr:has(.ec-open):hover { background: color-mix(in srgb, var(--ec-quiet) 10%, transparent); }
-  .ec-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
-  .ec-open::after { content: ""; position: absolute; inset: 0; }
-  .ec-open:focus-visible { outline: none; }
-  .ec-open:focus-visible::after { outline: 2px solid var(--ec-1); outline-offset: -1px; border-radius: 0.25rem; }
+  .ec-pie { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
   .ec-narrows { container: ec-narrows / inline-size; }
-  /* On a phone: the name and the amount on one line, and the bar under them. */
-  @container ec-narrows (max-width: 26rem) {
-    .ec-ranking tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-block: 0.25rem; }
-    .ec-ranking th, .ec-ranking td { padding: 0; }
-    .ec-ranking td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; width: auto; padding: 0.125rem 0 0; }
-  }
-
   .ec-spark { display: inline-block; vertical-align: middle; }
-
-  /* A heatmap */
-
-  .ec-cell { fill: none; stroke: var(--ec-ink); stroke-width: 1.5px; }
-  .ec-total[data-missing] b { color: var(--ec-quiet); font-weight: 400; }
-  .ec-ramp { display: flex; align-items: center; gap: 0.375rem; margin: 0 0 0.375rem; color: var(--ec-quiet); font-variant-numeric: tabular-nums; }
-
-  @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice { transition: none; } }
-
+  @media (hover: hover) { .ec-figure:is(:hover, :focus-within) .ec-reset[data-linked] { opacity: 1; } }
   /* On paper there is no pointer, and every word has to stay black on white. */
-  @media print {
-    .ec-figure { break-inside: avoid; color-scheme: only light; }
-    .ec-beside, .ec-cursor, .ec-reset, .ec-details:not([open]) { display: none; }
-  }
+  @media print { .ec-figure { break-inside: avoid; color-scheme: only light; } }
 
-  @media (forced-colors: active) {
-    .ec-reading, .ec-chip { border: 1px solid CanvasText; }
-    .ec-grid, .ec-zero, .ec-cursor { stroke: GrayText; }
-    .ec-tick { fill: CanvasText; }
+  /*
+   * The look of each piece, inside a figure. Pieces of `Draw` that stand in an element of your own keep the look of their attributes. Give
+   * that element the class `ec-figure` to have this one.
+   */
+  :where(.ec-figure) {
+    .ec-plot { border-radius: 2px; outline: none; -webkit-tap-highlight-color: transparent; }
+    .ec-plot:focus-visible {
+      outline: 2px solid var(--ec-1);
+      outline-offset: 6px;
+    }
+
+    /* The marks. How strong and how thick they are stands in their attributes, which any rule here goes before. */
+
+    .ec-missing, .ec-hatching { color: var(--ec-quiet); }
+    .ec-mark { transition: opacity 120ms ease; }
+    .ec-mark[data-faded] { opacity: 0.25; }
+
+    /* The scales */
+
+    .ec-grid { stroke: var(--ec-hairline); stroke-opacity: 1; shape-rendering: crispEdges; }
+    .ec-zero, .ec-notch { stroke: var(--ec-quiet); stroke-opacity: 0.6; shape-rendering: crispEdges; }
+    .ec-words { font-size: 1em; }
+    .ec-tick { fill: var(--ec-quiet); font-size: 1em; font-variant-numeric: tabular-nums; }
+    .ec-unit { margin: 0; color: var(--ec-quiet); }
+
+    /* What is read */
+
+    .ec-cursor { stroke: var(--ec-quiet); stroke-opacity: 0.7; shape-rendering: crispEdges; }
+    .ec-band { fill: var(--ec-quiet); }
+    .ec-dot { stroke: var(--ec-surface); }
+    .ec-dot[data-estimate] { fill: var(--ec-surface); stroke: currentColor; }
+
+    .ec-reading, .ec-chip {
+      box-sizing: border-box;
+      /* Under the marks of what happened. */
+      margin: 0.625rem 0.75rem 0;
+      border-radius: 0.5rem;
+      background: var(--ec-surface);
+      box-shadow:
+        0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.14)),
+        0 4px 14px rgb(0 0 0 / 0.1);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    .ec-reading { padding: 0.5rem 0.625rem; }
+    /* Under the button that shows all, or it would stand on the date. */
+    .ec-frame:has(> .ec-reset) :is(.ec-reading, .ec-chip) { margin-top: 2.5rem; }
+
+    .ec-row { margin: 0; color: var(--ec-quiet); }
+    .ec-items { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.125rem 0.5rem; align-items: baseline; margin-top: 0.125rem; }
+    .ec-item { display: contents; }
+    .ec-item .ec-sample { align-self: center; }
+    .ec-item span, .ec-total span { color: var(--ec-quiet); }
+    .ec-item b, .ec-total b { font-size: 0.8125rem; font-weight: 600; text-align: end; white-space: nowrap; }
+    .ec-item[data-missing] b { color: var(--ec-quiet); font-weight: 400; }
+    .ec-item[data-near] span { color: var(--ec-ink); }
+    .ec-total { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0.25rem 0 0; padding-top: 0.25rem; border-top: 1px solid var(--ec-hairline); }
+    .ec-happened { margin: 0.25rem 0 0; }
+    .ec-name { color: var(--ec-ink); }
+
+    /* A chart that is read together with another one says only what is new. */
+    .ec-chip { display: flex; gap: 0.625rem; padding: 0.125rem 0.375rem; font-weight: 600; }
+    .ec-value { display: flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+    .ec-value[data-missing] { color: var(--ec-quiet); font-weight: 400; }
+
+    .ec-plot[data-zoom] { cursor: crosshair; }
+    .ec-marked { fill: var(--ec-1); stroke: var(--ec-1); stroke-opacity: 0.5; }
+    .ec-part {
+      margin: 0.25rem 0.25rem 0;
+      padding: 0.125rem 0.5rem;
+      border-radius: 1rem;
+      background: var(--ec-ink);
+      color: var(--ec-surface);
+      white-space: nowrap;
+    }
+
+    .ec-reset {
+      position: absolute;
+      top: 0.75rem;
+      right: 0.25rem;
+      z-index: 3;
+      margin: 0;
+      padding: 0.125rem 0.625rem;
+      border: 1px solid var(--ec-quiet);
+      border-radius: 1rem;
+      background: var(--ec-surface);
+      color: var(--ec-ink);
+      font: inherit;
+      cursor: pointer;
+    }
+    .ec-reset:hover { background: color-mix(in srgb, var(--ec-quiet) 14%, var(--ec-surface)); }
+    .ec-reset:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 1px; }
+    /* In a group, one button is enough: on the chart that a person is at. A finger is at none, so it gets all of them. */
+    @media (hover: hover) {
+      .ec-reset[data-linked] { opacity: 0; }
+    }
+    @media (pointer: coarse) { .ec-reset { min-height: 2.75rem; padding-inline: 1rem; border-radius: 2rem; } }
+
+    /* What the chart is told beside its values */
+
+    .ec-rule:not([color]), .ec-period:not([color]) { color: var(--ec-quiet); }
+    .ec-note { fill: var(--ec-quiet); font-size: 1em; stroke: var(--ec-surface); stroke-width: 3px; paint-order: stroke; }
+    .ec-event:not([color]) { color: var(--ec-7); }
+    .ec-event circle { stroke: var(--ec-surface); stroke-width: 1.5px; }
+    .ec-event text { fill: var(--ec-surface); font-size: 0.625rem; font-weight: 600; }
+
+    /* Beside the plot */
+
+    .ec-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0 0 0.375rem; padding: 0; list-style: none; color: var(--ec-quiet); overflow-wrap: anywhere; }
+    .ec-legend li { display: flex; align-items: center; gap: 0.375rem; }
+    .ec-sample { flex: none; }
+    .ec-entry { display: flex; align-items: center; gap: 0.375rem; margin: -0.25rem -0.375rem; padding: 0.25rem 0.375rem; border: 0; border-radius: 0.375rem; background: none; color: inherit; font: inherit; cursor: pointer; }
+    .ec-entry:hover { color: var(--ec-ink); background: color-mix(in srgb, var(--ec-quiet) 10%, transparent); }
+    .ec-entry:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 1px; }
+    .ec-entry[aria-pressed="false"] { text-decoration: line-through; }
+    .ec-entry[aria-pressed="false"] .ec-sample { opacity: 0.3; }
+    @media (pointer: coarse) { .ec-entry { min-height: 2.75rem; } }
+    .ec-legend b { color: var(--ec-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ec-nothing { margin: 0; padding-block: 2rem; color: var(--ec-quiet); text-align: center; }
+    .ec-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ec-quiet); pointer-events: none; }
+
+    .ec-details { margin-top: 0.5rem; color: var(--ec-quiet); }
+    .ec-scroll { overflow-x: auto; }
+    .ec-details summary { width: fit-content; padding-block: 0.25rem; cursor: pointer; }
+    .ec-table { margin-top: 0.25rem; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
+    .ec-table caption { padding-bottom: 0.25rem; color: var(--ec-quiet); text-align: start; }
+    .ec-table th, .ec-table td { padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--ec-hairline); text-align: end; font-weight: 400; }
+    .ec-table th[scope="row"] { color: var(--ec-quiet); text-align: start; }
+
+    .ec-notes { margin: 0.5rem 0 0; padding: 0; list-style: none; }
+
+    /* A pie and a ranking */
+
+    .ec-ranking { position: relative; }
+    .ec-round { flex: none; width: var(--chart-height, 12rem); aspect-ratio: 1; border-radius: 50%; outline: none; }
+    /* Without this there is room for letters under it, and the pointer reads beside the place where it is. */
+    .ec-round svg { display: block; }
+    .ec-round:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 4px; }
+    .ec-slice { fill: currentColor; stroke: var(--ec-surface); stroke-width: 1.5px; stroke-linejoin: round; transition: opacity 120ms ease; }
+    .ec-slice[data-faded] { opacity: 0.35; }
+    /* The words in a ring grow with it, and not with the letters of the page. They would else go out of the hole. */
+    .ec-round svg { font-size: 12px; }
+    .ec-amount { fill: var(--ec-ink); font-weight: 600; }
+    .ec-names { flex: 1 1 12rem; }
+    .ec-names .ec-sample { margin-inline-end: 0.5rem; }
+    .ec-names tr[data-near] th { color: var(--ec-ink); }
+    .ec-ranking { width: 100%; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
+    /* The page has its own heading. This one is for those who cannot see how near it is. */
+    .ec-names caption, .ec-ranking caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .ec-ranking th, .ec-ranking td { padding: 0.25rem 0; font-weight: 400; text-align: start; overflow-wrap: anywhere; }
+    .ec-ranking td:nth-child(2) { width: 55%; padding-inline: 0.75rem; }
+    .ec-ranking td:last-child { text-align: end; white-space: nowrap; }
+    .ec-ranking tr[data-missing] td:last-child { color: var(--ec-quiet); }
+    .ec-ranking svg { display: block; }
+    /* The whole row can be pressed, and the name is what a person hears. */
+    .ec-ranking tr:has(.ec-open) { position: relative; }
+    .ec-ranking tr:has(.ec-open):hover { background: color-mix(in srgb, var(--ec-quiet) 10%, transparent); }
+    .ec-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+    .ec-open::after { content: ""; position: absolute; inset: 0; }
+    .ec-open:focus-visible { outline: none; }
+    .ec-open:focus-visible::after { outline: 2px solid var(--ec-1); outline-offset: -1px; border-radius: 0.25rem; }
+    /* On a phone: the name and the amount on one line, and the bar under them. */
+    @container ec-narrows (max-width: 26rem) {
+      .ec-ranking tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-block: 0.25rem; }
+      .ec-ranking th, .ec-ranking td { padding: 0; }
+      .ec-ranking td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; width: auto; padding: 0.125rem 0 0; }
+    }
+
+    /* A heatmap */
+
+    .ec-cell { fill: none; stroke: var(--ec-ink); stroke-width: 1.5px; }
+    .ec-total[data-missing] b { color: var(--ec-quiet); font-weight: 400; }
+    .ec-ramp, .ec-unknown { display: flex; align-items: center; gap: 0.375rem; }
+    .ec-unknown { margin-inline-start: 0.625rem; }
+    .ec-ramp { flex-wrap: wrap; margin: 0 0 0.375rem; color: var(--ec-quiet); font-variant-numeric: tabular-nums; }
+
+    @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice { transition: none; } }
+
+    @media print {
+      .ec-beside, .ec-cursor, .ec-reset, .ec-details:not([open]) { display: none; }
+    }
+
+    @media (forced-colors: active) {
+      .ec-reading, .ec-chip { border: 1px solid CanvasText; }
+      .ec-grid, .ec-zero, .ec-cursor { stroke: GrayText; }
+      .ec-tick { fill: CanvasText; }
+    }
   }
 }

@@ -58,9 +58,9 @@ export class Shares {
     this.totalText = totalText
   }
 
-  /** Whether there is nothing to show a part of. */
+  /** Whether nobody knows any amount. Amounts that are all zero are known, and are no reason to say that there is no data. */
   get isEmpty(): boolean {
-    return this.total === 0
+    return this.all.every(({ value }) => value === null)
   }
 
   [Equal.symbol](that: Equal.Equal): boolean {
@@ -114,7 +114,8 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Shares => {
       return {
         ...each,
         part,
-        partText: each.value === null ? "" : (part > 0 && part < 0.0005 ? tiny : percent).format(part),
+        // What is nearly all of it is not all of it, when another one has a part too.
+        partText: each.value === null ? "" : (part > 0 && part < 0.0005 ? tiny : percent).format(part < 1 ? Math.min(part, 0.999) : part),
         tone: isMany && index === shown.length - 1 ? 0 : (index % 8) + 1
       }
     }),

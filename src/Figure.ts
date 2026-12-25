@@ -79,10 +79,14 @@ export const Figure = Html.component({
                 reading !== undefined && Draw.band(h, reading),
                 h.lazy(Draw.marks, scene, lit),
                 scene.rules.length > 0 && h.lazy(Draw.rules, scene),
-                scene.events.length > 0 && h.lazy(Draw.events, scene),
-                reading !== undefined ? Draw.cursor(h, reading) : cursor !== undefined && Draw.place(h, cursor),
-                marked !== undefined && Draw.marked(h, marked)
+                scene.events.length > 0 && h.lazy(Draw.events, scene)
               ),
+              // What follows the pointer has a drawing of its own, or the browser would paint all of the marks again for each move.
+              (cursor !== undefined || marked !== undefined) &&
+                h.svg.key("over").class("ec-over").attrs({ width: "100%", height: "100%", overflow: "visible", "aria-hidden": "true" }).children(
+                  reading !== undefined ? Draw.cursor(h, reading) : cursor !== undefined && Draw.place(h, cursor),
+                  marked !== undefined && Draw.marked(h, marked)
+                ),
               scene.isEmpty && h.p.key("empty").class("ec-empty").children(words.empty),
               // While a part is marked, what matters is which part. On a chart beside the one that is read, only the values are new.
               marked !== undefined

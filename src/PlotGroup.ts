@@ -45,7 +45,8 @@ const GroupModel = Schema.Struct({
   /** The part of x that a person chose, and the kind of x that it is a part of. */
   window: Schema.NullOr(WindowSchema),
   kind: Schema.NullOr(KindSchema),
-  x: Schema.NullOr(Schema.Number)
+  x: Schema.NullOr(Schema.Number),
+  resets: Schema.Number
 })
 type GroupModel = typeof GroupModel.Type
 
@@ -64,7 +65,9 @@ const togetherOf = (props: GroupProps, model: GroupModel, plots: Plots): SharedL
     turn: latest?.turn ?? 0,
     drag: own.find(({ drag }) => drag !== null)?.drag ?? null,
     moving: own.find(({ moving }) => moving !== null)?.moving ?? null,
-    whole
+    whole,
+    acted: own.reduce((most, { acted }) => Math.max(most, acted), 0),
+    resets: model.resets
   }
 }
 
@@ -86,7 +89,7 @@ export const PlotGroup = Html.component({
   },
   restore: false
 }).make({
-  init: () => ({ window: null, kind: null, x: null }),
+  init: () => ({ window: null, kind: null, x: null, resets: 0 }),
   update: ($, message) => {
     const { model, props } = $
     const together = togetherOf(props, model, $.collected)
@@ -94,10 +97,14 @@ export const PlotGroup = Html.component({
       isSame(window, together.window) ? model : $.evolve({ window, kind: together.kind }).emit(GroupEvents.Zoomed({ window }))
     return GroupMessage.match(message, {
       ChoseWindow: ({ window }) => choose(window),
-      PressedReset: () => choose(null),
+      // The button is often gone after this, and the focus would go with it. The plot that a person was at last takes it.
+      PressedReset: () => (together.window === null ? model : $.evolve({ window: null, kind: together.kind, resets: model.resets + 1 }).emit(GroupEvents.Zoomed({ window: null }))),
       HeardPlots: () => {
-        const { x } = together
-        return x === model.x ? model : $.evolve({ x }).emit(GroupEvents.Read({ x }))
+        const { kind, whole, x } = together
+        const read = x === model.x ? $.set(model) : $.evolve({ x }).emit(GroupEvents.Read({ x }))
+        // New data has gone past the part that was chosen, so all of it is in view again, and an app that keeps the part has to hear it.
+        const isGone = model.window !== null && whole !== null && model.kind === kind && partOf(model.window, whole) === null
+        return isGone ? $.evolve({ x, window: null, kind: null }).emit(...(x === model.x ? [] : [GroupEvents.Read({ x })]), GroupEvents.Zoomed({ window: null })) : read
       }
     })
   },

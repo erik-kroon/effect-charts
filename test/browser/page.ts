@@ -5,6 +5,7 @@ import { Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { Chart, Draw, Figure, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg } from "../../src/index.ts"
 import * as path from "../../src/internal/path.ts"
+import { imageOf, wrongImages } from "./images.ts"
 import { drawings, Kinds } from "./kinds.ts"
 
 // What the browser checks call. `run.mjs` opens the page and asks.
@@ -138,6 +139,56 @@ const page = {
     const shares = Shares.make([["Norr", 700_000], ["Söder", 570_800]] as const, { name: ([name]) => name, value: ([, value]) => value, format: (value) => `${value.toLocaleString("en-US")} kronor` })
     launch(still((h) => h.div.children(Figure(h, { key: "one", props: { chart, label: "one" } }), Pie(h, { key: "two", props: { shares, label: "two", hole: true } }))))
   },
+  /** A chart with much to say about one row, some way down the page. */
+  busy: (down: number) => {
+    const chart = Chart.make([0, 1, 2, 3], {
+      x: Chart.number((at) => at),
+      marks: ["Checkout service in the north", "Payments"].map((name) => Chart.bar<number>({ name, stack: "s", y: (at) => at + 1 })),
+      periods: [{ name: "Incident 431 in the north of the country", from: 0, to: 3 }, { name: "Holiday", from: 0, to: 3 }],
+      events: [{ name: "Release 42 of the checkout", at: 2 }, { name: "New prices", at: 2 }]
+    })
+    style(`.down { height: ${down}px }`)
+    launch(still((h) => h.div.children(h.div.class("down"), Figure(h, { key: "one", props: { chart, label: "one" } }))))
+  },
+  /** What is on the page in each of the first frames: the size that the chart was drawn for, and how many marks it has. */
+  first: async () => {
+    style("body { width: 420px } .ec-figure { --chart-height: 9rem }")
+    page.mount("latency")
+    while (document.querySelector(".ec-marks") === null) await Promise.resolve()
+    const seen: Array<string> = []
+    for (let i = 0; i < 4; i++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      seen.push(`${document.querySelector(".ec-marks")?.getAttribute("viewBox")} ${document.querySelectorAll(".ec-mark path").length} ${document.querySelectorAll(".ec-tick").length}`)
+    }
+    return seen
+  },
+  /** A chart in a part of the page that is not shown yet. */
+  tab: () => {
+    style("[hidden] { display: none !important }")
+    app().hidden = true
+    page.mount("latency")
+  },
+  showTab: () => void (app().hidden = false),
+  /** A small chart with an own look: what is read is over it, in an element of the app. */
+  ownBox: () => {
+    style(".mine { height: 8rem; width: 280px } .mine-box { margin: 0; padding: 4px 8px; white-space: nowrap }")
+    const chart = Chart.make(Array.from({ length: 30 }, (_, i) => i), { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (at) => at })] })
+    launch(still((h) =>
+      Plot(h, { props: { chart, label: "own" }, view: ({ area, reading, scene }) =>
+        area(h.div.class("ec-plot mine")).children(
+          h.svg.attrs({ width: "100%", height: "100%" }).children(Draw.marks(h, scene)),
+          reading !== undefined && Draw.centred(h, reading.place, h.p.class("mine-box").children(`${reading.text} is the number read here`))
+        ) })
+    ))
+  },
+  /** Two charts of a group, and one button for both that is there only while a part is shown. */
+  oneButton: () => {
+    const chart = Chart.make(Array.from({ length: 101 }, (_, i) => i), { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (at) => at })] })
+    launch(still((h) =>
+      PlotGroup(h, { props: { zoom: true }, view: ({ reset, window }) =>
+        h.div.children(window !== null && reset(h.button.class("all")).children("All"), ...["one", "two"].map((label) => Figure(h, { key: label, props: { chart, label, reset: false } }))) })
+    ))
+  },
   panels: () => {
     style(".panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px } .panel { height: 480px }")
     launch(still((h) => h.div.class("panels").children([data.result, data.wait].map((chart, i) => h.div.class("panel").key(String(i)).children(Figure(h, { key: String(i), props: { chart: i === 0 ? chart : chart.without(["p50"]), label: `panel ${i}`, fills: true, table: false } }))))))
@@ -177,6 +228,8 @@ const page = {
       host.remove()
       return outside.length === 0 ? "" : `${drawing.title}: ${outside.join()} outside`
     }))).then((all) => all.filter((each) => each !== "")),
+  wrongImages,
+  imageOf,
   told: () => told,
   pair: () => void Effect.runFork(Layer.launch(BrowserHost.mount(Pair, {}, app()))),
   difference,

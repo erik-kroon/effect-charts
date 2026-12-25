@@ -15,7 +15,7 @@ import { Html } from "effect/ui/html"
 import * as Draw from "./Draw.ts"
 import { FigureProps } from "./Figure.ts"
 import type { Grid, GridScene } from "./Grid.ts"
-import { GridSchema, rampOf, sceneOf, strengthOf } from "./Grid.ts"
+import { GridSchema, hasMissing, rampOf, sceneOf, strengthOf } from "./Grid.ts"
 import { detailsOf } from "./internal/details.ts"
 import { WindowSchema } from "./internal/look.ts"
 import { lightTones } from "./internal/style.ts"
@@ -56,9 +56,19 @@ const ramp = <M>(h: Html.H<M>, grid: Grid) => {
     grid.name,
     h.span(grid.chart.valueText(grid.low)),
     h.svg.attrs({ width: String(all.length * 8), height: "10", "aria-hidden": "true" }).children(
-      all.map((step, i) => h.rect.key(String(step)).attrs({ ...toneOf(step), x: String(i * 8), width: "8", height: "10" }))
+      all.map((step, i) =>
+        // Zero is an empty cell here too, with an edge so that it can be seen.
+        step === 0
+          ? h.rect.key("0").class("ec-nought").attrs({ x: String(i * 8 + 0.5), y: "0.5", width: "7", height: "9", fill: "none", stroke: "currentColor", "stroke-opacity": "0.4" })
+          : h.rect.key(String(step)).attrs({ ...toneOf(step), x: String(i * 8), width: "8", height: "10" })
+      )
     ),
-    h.span(grid.chart.valueText(grid.high))
+    h.span(grid.chart.valueText(grid.high)),
+    hasMissing(grid) &&
+      h.span.key("missing").class("ec-unknown").children(
+        h.svg.attrs({ width: "10", height: "10", "aria-hidden": "true" }).children(...Draw.missing(h, { outline: "M0 0h10v10h-10Z", hatching: "M0 10L10 0" })),
+        grid.chart.words.missing
+      )
   )
 }
 

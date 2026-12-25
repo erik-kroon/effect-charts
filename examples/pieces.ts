@@ -30,7 +30,19 @@ export const inches: Format.Format = {
 export const swedish = {
   locale: "sv-SE",
   zone: Zone.make("Europe/Stockholm"),
-  words: { missing: "Uppgift saknas", empty: "Inget att visa", all: "Visa allt", table: "Visa som tabell", total: "Summa", more: (count: number) => `${count} till` }
+  words: {
+    missing: "Uppgift saknas",
+    empty: "Inget att visa",
+    all: "Visa allt",
+    table: "Visa som tabell",
+    total: "Summa",
+    other: "Övrigt",
+    more: (count: number) => `${count} till`,
+    first: "Första",
+    last: "Sista",
+    lowest: "Lägsta",
+    highest: "Högsta"
+  }
 }
 
 export const inSwedish = (x: Chart.X<Row>, marks: ReadonlyArray<Chart.Mark<Row>>) =>

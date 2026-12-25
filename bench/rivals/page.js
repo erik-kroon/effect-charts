@@ -128,6 +128,11 @@ let over
 const page = {
   names: Object.keys(libraries), linkable,
   prepare: (count, rows) => { page.all = Array.from({ length: count }, (_, i) => columns(rows, i + 1)) },
+  /** One chart, somewhere else on the page, so that the library has started. */
+  start: async (name) => {
+    libraries[name](document.body.appendChild(document.createElement("div")), [columns(145, 99)], false)
+    for (let i = 0; i < 6; i++) await frame()
+  },
   mount: async (name, isLinked) => {
     over = libraries[name](root, page.all, isLinked)
     for (let i = 0; i < 6; i++) await frame()

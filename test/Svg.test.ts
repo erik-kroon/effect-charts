@@ -67,8 +67,78 @@ describe("a chart as an image", () => {
     assert.notInclude(Svg.chart(bars(60), { title: "T" }), ">1,003</text>")
     assert.notInclude(Svg.chart(bars(6), { title: "T", values: false }), ">1,003</text>")
     const grid = Grid.make([1, 12], { row: () => "r", column: (value) => `c${value}`, value: (value) => value })
-    for (const [theme, ink] of [["light", Svg.light.ink], ["dark", Svg.dark.surface]] as const) {
-      assert.match(Svg.heatmap(grid, { title: "T", theme }), new RegExp(`fill="${ink}">12</text>`))
+    for (const theme of ["light", "dark"] as const) assert.match(Svg.heatmap(grid, { title: "T", theme }), /fill="#000000">12<\/text>/)
+  })
+})
+
+describe("the values of bars in an image", () => {
+  it("have room over the highest bar and under the lowest one, and are not on the names under the plot", () => {
+    const chart = Chart.make([120, -80, 45, -100], { x: Chart.category((_, i) => `Q${i + 1}`), marks: [Chart.bar({ name: "A", y: (y) => y })] })
+    const image = Svg.chart(chart, { title: "T" })
+    const yOf = (words: string) => Number(new RegExp(`y="([\\d.-]+)"[^>]*>${words}</text>`).exec(image)![1])
+    assert.isAtLeast(yOf("Q4") - yOf("-100"), 13)
+    assert.isAtLeast(yOf("120"), -4)
+  })
+})
+
+describe("the words of an image", () => {
+  const partsOf = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
+  const lightnessOf = (parts: ReadonlyArray<number>) => {
+    const [red, green, blue] = parts.map((part) => (part / 255 <= 0.03928 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
+  }
+  const contrastOf = (one: ReadonlyArray<number>, other: ReadonlyArray<number>) => {
+    const [low, high] = [lightnessOf(one), lightnessOf(other)].sort((a, b) => a - b)
+    return (high! + 0.05) / (low! + 0.05)
+  }
+
+  it("can be read on every colour of a heatmap, on white and on black", () => {
+    const values = [...Array.from({ length: 12 }, (_, i) => i + 1), ...Array.from({ length: 12 }, (_, i) => -i - 1)]
+    const grid = Grid.make(values, { column: (value) => String(value), row: () => "A", value: (value) => value })
+    for (const theme of [Svg.light, Svg.dark]) {
+      const image = Svg.heatmap(grid, { title: "Steps", theme, width: 1400 })
+      for (const value of values) {
+        const step = grid.stepOf(value)
+        const words = new RegExp(`<text[^>]* fill="(#[0-9a-f]{6})">${value}</text>`).exec(image)![1]!
+        const [tone, strength, ground] = [partsOf(theme.tones[step < 0 ? 1 : 0]!), Number(Grid.strengthOf(step)), partsOf(theme.surface)]
+        const under = tone.map((part, i) => part * strength + ground[i]! * (1 - strength))
+        assert.isAtLeast(contrastOf(partsOf(words), under), 4.5, `${value} on ${theme.surface}`)
+      }
     }
+  })
+
+  it("have a colour that can be read, also the names of what happened", () => {
+    const chart = Chart.make([1, 2, 3], {
+      x: Chart.number((at) => at),
+      marks: [Chart.line({ name: "A", y: (at) => at }), Chart.line({ name: "B", y: (at) => at })],
+      periods: [{ name: "Incident", from: 1, to: 2, color: "critical" }],
+      events: [{ name: "Release", at: 2, color: "warning" }]
+    })
+    for (const theme of [Svg.light, Svg.dark]) {
+      const image = Svg.chart(chart, { title: "T", theme })
+      assert.isTrue(image.includes(">Incident</text>") && image.includes(">Release</text>"))
+      const fills = [theme.quiet, ...[...image.matchAll(/<text[^>]* fill="(#[0-9a-f]{6})"/g)].map((each) => each[1]!)]
+      for (const fill of fills) assert.isAtLeast(contrastOf(partsOf(fill), partsOf(theme.surface)), 4.5, fill)
+    }
+  })
+
+  it("name what happened over a heatmap too", () => {
+    const cells = [0, 1, 2].map((i) => ({ at: i * 3_600_000, i }))
+    const grid = Grid.make(cells, { column: Chart.time(({ at }) => at), row: () => "A", value: ({ i }) => i, periods: [{ name: "Incident", from: 0, to: 3_600_000 }], events: [{ name: "Release", at: 7_200_000 }] })
+    const image = Svg.heatmap(grid, { title: "T" })
+    assert.isTrue(image.includes(">Incident</text>") && image.includes(">Release</text>"))
+  })
+
+  it("are left out of a heatmap with very many cells, before any of them is written", () => {
+    let written = 0
+    const cells = Array.from({ length: 300 * 300 }, (_, i) => i)
+    const grid = Grid.make(cells, { column: (i) => String(i % 300), row: (i) => String(Math.floor(i / 300)), value: (i) => i, format: (value) => (written++, String(value)) })
+    Svg.heatmap(grid, { title: "T" })
+    assert.isBelow(written, 100)
+    // Few columns have room for words, and so many rows do not.
+    const tall = Grid.make(Array.from({ length: 4000 }, (_, i) => i), { column: (i) => String(i % 2), row: (i) => String(Math.floor(i / 2)), value: (i) => i, format: (value) => (written++, String(value)) })
+    written = 0
+    Svg.heatmap(tall, { title: "T" })
+    assert.isBelow(written, 100)
   })
 })

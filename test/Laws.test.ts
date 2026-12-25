@@ -152,6 +152,17 @@ describe("every chart", () => {
     }
   }, { arbitrary })
 
+  it.prop("has a scale that something in view needs", [Drawn], ([drawn]) => {
+    const scene = sceneOf(drawn)
+    const { chart, height, width } = scene
+    // A line can come from far outside, and a limit or a zero is always there.
+    if (drawn.scale === "fixed" || drawn.scale === "tens" || drawn.rules.length > 0 || chart.series.length !== 1 || chart.series[0]!.kind !== "bar") return
+    const drawnBars = Scene.placesOf(scene, chart.series[0]!).filter(({ width: wide, x }) => ((x + wide) / 100) * width > 0 && (x / 100) * width < width)
+    if (drawnBars.length === 0 || drawnBars.every(({ height }) => height === 0)) return
+    // Some bar goes over a fifth of the plot. Else all of them are flat, and nobody can see why.
+    assert.isAbove((Math.max(...drawnBars.map((bar) => bar.height)) / 100) * height, height / 5)
+  }, { arbitrary })
+
   it.prop("shows what nobody knows where it is, and nowhere else", [Drawn], ([drawn]) => {
     const scene = sceneOf(drawn)
     const { chart } = scene
@@ -335,6 +346,20 @@ describe("every value", () => {
     assert.deepStrictEqual([900, 3e6, 1.2 * 1024 ** 3].map((most) => ticksOf(Format.bytes("en"), most).join(" ")), ["0 kB 0.25 kB 0.5 kB 0.75 kB 1 kB", "0 MB 1 MB 2 MB 3 MB", "0 GB 0.25 GB 0.5 GB 0.75 GB 1 GB 1.25 GB"])
     assert.deepStrictEqual([0.004, 3, 9000, 45_000].map((most) => ticksOf(Format.money("en-US", "USD"), most).join(" ")), ["$0.00 $0.001 $0.002 $0.003 $0.004", "$0 $1 $2 $3", "$0 $2K $4K $6K $8K $10K", "$0 $10K $20K $30K $40K $50K"])
   })
+
+  it.prop("that is a date is the same day in every zone", [
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 20_000 })),
+    Schema.Literals([1, 7, 30]),
+    Schema.Literals(["Europe/Stockholm", "America/New_York", "Pacific/Auckland", "America/Los_Angeles", "Asia/Kolkata"]),
+    Locale,
+    Schema.Literals(["none", "day", "week"])
+  ], ([first, step, name, locale, every]) => {
+    const days = Array.from({ length: 8 }, (_, i) => (first + i * step) * 86_400_000)
+    const of = (zone?: Zone.Zone) => Chart.make(days, { x: Chart.time((at) => at, every === "none" ? {} : { every }), marks: [Chart.line({ name: "A", y: () => 1 })], locale, ...(zone !== undefined && { zone }) })
+    const [there, plain] = [of(Zone.make(name)), of()]
+    const wordsOf = (chart: Chart.Chart) => [...Array.from({ length: chart.length }, (_, i) => chart.textAt(i)), ...Scene.make(chart).xTicks.map(({ text, under }) => `${text} ${under}`)]
+    assert.deepStrictEqual(wordsOf(there), wordsOf(plain))
+  }, { arbitrary })
 
   it.prop("of time says which row it is, in every zone", [Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60_000 })), Schema.Literals([1000, 60_000, 900_000, 3_600_000, 86_400_000]), Schema.Literals(["Europe/Stockholm", "America/New_York", "Asia/Kolkata", "UTC", "Australia/Lord_Howe"]), Locale], ([minutes, step, name, locale]) => {
     const chart = Chart.make(Array.from({ length: 30 }, (_, i) => Date.UTC(2026, 9, 1) + minutes * 60_000 + i * step), { x: Chart.time((at) => at), marks: [Chart.line({ name: "A", y: () => 1 })], locale, zone: Zone.make(name) })

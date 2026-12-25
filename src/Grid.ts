@@ -172,12 +172,19 @@ export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
 /** How much of the colour a step has. The first can still be seen. */
 export const strengthOf = (step: number): string => String(Math.round((0.12 + (0.88 * (Math.abs(step) - 1)) / (steps - 1)) * 100) / 100)
 
-/** The steps from the lowest value to the highest. With values on both sides of zero, one side may have only the first few. */
+/**
+ * The steps from the lowest value to the highest, with 0 for zero, which has no colour. With values on both sides of zero, one side may have
+ * only the first few.
+ */
 export const rampOf = (grid: Grid): ReadonlyArray<number> => {
-  const from = grid.low < 0 ? grid.stepOf(grid.low) : 1
-  const to = grid.high > 0 ? grid.stepOf(grid.high) : grid.low < 0 ? -1 : 1
-  return Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((step) => step !== 0)
+  const { high, low } = grid
+  const from = low < 0 ? grid.stepOf(low) : low === 0 ? 0 : 1
+  const to = high > 0 ? grid.stepOf(high) : high === 0 ? 0 : -1
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i)
 }
+
+/** Whether a cell has a value that nobody knows. */
+export const hasMissing = ({ chart }: Grid): boolean => chart.series.some(({ unknown }) => unknown > 0)
 
 export interface GridScene {
   readonly grid: Grid
@@ -205,7 +212,7 @@ export const sceneOf = (grid: Grid, scene: Scene): GridScene => {
   const { chart, height, letters, width, window } = scene
   const { ends, series, step, xs } = chart
   const view = { width, height, fromX: window.from, toX: window.to, fromY: 0, toY: 1 }
-  const [first, last] = inView(scene)
+  const [first, last] = scene.isDraft ? [0, 0] : inView(scene)
   const tall = height / Math.max(1, series.length)
   const lanes = Math.max(1, Math.ceil(least / tall))
   const paths = new Map<number, string>()

@@ -52,13 +52,16 @@
     pointer-events: none;
   }
   .ec-beside[data-side="left"] { flex-direction: row-reverse; }
-  .ec-beside > svg:first-child { flex: none; }
-  .ec-beside > * { min-width: 0; }
+  /* What follows the pointer is in a layer of its own, so the marks under it are not painted again for each move. */
+  .ec-over { position: absolute; inset: 0; pointer-events: none; }
+  .ec-over, .ec-beside { will-change: transform; }
+  /* What stands there keeps its width, and goes over the row before it goes out of the plot. */
+  .ec-beside > * { flex: none; }
+  .ec-beside > svg:first-child { flex: 0 1 auto; min-width: 0; }
+  /* The box of a figure can be narrower, since its words can stand on two lines. */
+  .ec-beside:has(> .ec-reading) > svg:first-child { flex: none; }
+  .ec-beside > .ec-reading { flex: 0 1 auto; min-width: 0; }
   .ec-centred > :last-child { margin-inline: auto; }
-  /* One line, and never less than its words. It has only as many values as there is room for. With wide letters even that can be too
-     much. It then goes over the row, and never out of the plot, where it would be on the next one. */
-  .ec-chip, .ec-part { flex: none; }
-  .ec-beside:has(> .ec-chip, > .ec-part) > svg:first-child { flex: 0 1 auto; }
 
   /* In a narrow plot there is no room beside a row, and under a hand nobody can read. What is read then stands over the plot. It may be
      wider than the plot, and then goes to the side where the page has more room. With no room over the plot, as when a person has scrolled to
