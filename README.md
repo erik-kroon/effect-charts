@@ -136,7 +136,7 @@ them.
 | --- | --- |
 | `npm run check` | Types |
 | `npm test` | Rules on random data, the component, and a page from a server |
-| `npm run browser` | What only a browser can show: how a line looks, touch, keys, sizes. `BROWSER=webkit` for Safari's engine, `SLOW=8` for a slow computer |
+| `npm run browser` | What only a browser can show: how a line looks, touch, keys, sizes. `BROWSER=webkit` for Safari's engine, `SLOW=8` for a slow computer, `WIDE=1` for the wide letters that Linux has |
 | `npm run breaks` | Plants one mistake at a time. The tests must find each. `npm run breaks -- 1/2` runs the first half |
 | `npm run speed` | The limits for speed and size |
 | `npm run demo` | Builds `demo/index.html` |

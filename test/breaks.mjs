@@ -253,7 +253,7 @@ const breaks = [
   ["nothing has a line on a stack", "src/Chart.ts", "isNone(i - 1) && isNone(i) && isNone(i + 1) ? NaN : at", "at"],
   ["names of limits stay small", "src/charts.css", " font-size: 1em; stroke: var(--ec-surface)", " stroke: var(--ec-surface)", "on a phone the box"],
   ["a box goes out of a phone", "src/layout.css", "      .ec-beside > .ec-reading { flex: none; min-width: min(100%, 14rem);", "      .ec-beside > .ec-reading { flex: none; min-width: 27rem;", "on a phone the box"],
-  ["a sum goes out of its ring", "src/internal/slices.ts", "Math.min(24, Math.round((room * 120) / (widthOf(amount) * 1.08)) / 10)", "24", "on a phone the box"],
+  ["a sum goes out of its ring", "src/internal/slices.ts", "Math.min(24, Math.round((room * 120) / (widthOf(amount) * 1.3)) / 10)", "24", "on a phone the box"],
   ["two limits stand on each other", "src/Scene.ts", "wide + other.wide + lineHeight <= width", "wide < width / 2"],
   ["a long name of a limit goes over the scale", "src/Scene.ts", "shortened(each.rule.name, width - widthOf(` ${each.text}`))", "each.rule.name"],
   ["an hour that is there twice has one name on the scale", "src/Scene.ts", "const isNew = note !== \"\" && note !== before", "const isNew = false"],

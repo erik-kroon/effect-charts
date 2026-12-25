@@ -3,7 +3,7 @@ import { build } from "esbuild"
 import { Effect } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import assert from "node:assert/strict"
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { launch } from "./chrome.mjs"
 import * as data from "../../demo/data.ts"
 import { Figure } from "../../src/index.ts"
@@ -15,6 +15,8 @@ const out = process.env.KEEP ? "out" : `out/${process.pid}`
 mkdirSync(at(out), { recursive: true })
 await build({ entryPoints: [at("page.ts")], bundle: true, minify: true, format: "iife", outfile: at(`${out}/page.js`), logLevel: "error" })
 await build({ entryPoints: [at("../../src/charts.css")], bundle: true, outdir: at(out), logLevel: "error" })
+// WIDE=1 has the letters of a computer with other fonts than this one. Linux has them, and so has what checks a pull request.
+if (process.env.WIDE) appendFileSync(at(`${out}/charts.css`), "\nbody { font-family: Verdana, 'DejaVu Sans' }")
 
 /** A page of its own for each check. The policy refuses every style that is written in the page. */
 const html = (body = "") => `<!doctype html><html lang="en"><meta charset="utf-8">
@@ -683,7 +685,8 @@ await check("the wheel goes sideways over a chart that is zoomed, and else over 
 
 for (const size of ["100%", "200%"]) {
   await check(`on a phone the box, the names of limits and the sum in a ring fit, with letters at ${size}`, async (page) => {
-    await page.evaluate((size) => (window.page.style(`:root { font-size: ${size} }`), window.page.large()), size)
+    // Letters as wide as these are the usual ones on some computers.
+    await page.evaluate((size) => (window.page.style(`:root { font-size: ${size} } body { font-family: Verdana, 'DejaVu Sans' }`), window.page.large()), size)
     const plot = page.locator(".ec-plot")
     await plot.waitFor()
     await page.waitForTimeout(150)
