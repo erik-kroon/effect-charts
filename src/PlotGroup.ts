@@ -10,6 +10,8 @@
  * })
  * ```
  *
+ * `view` gets the place that is read and the part in view, for what stands around the charts.
+ *
  * They are read at the same place on x, and not at the same row. A chart with no row near that place shows the place and says
  * nothing, so a service that stopped does not look as if it went on.
  */
@@ -56,5 +58,11 @@ export const PlotGroup = Html.component({
     const next = $.set(look)
     const read = isRead ? next.emit(GroupEvents.Read({ x: look.x })) : next
     return isZoomed ? read.emit(GroupEvents.Zoomed({ window: look.window })) : read
-  }
+  },
+  parts: (p, model) => ({
+    /** The place on x that is read, or `null`. */
+    x: model.x,
+    /** The part of x that is in view, or `null` for all of it. */
+    window: model.moving ?? (p.props.window === undefined ? model.window : p.props.window)
+  })
 })

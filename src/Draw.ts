@@ -251,7 +251,7 @@ export const readout = <M>(h: Html.H<M>, { events, items, text }: Reading, near?
 export const notes = <M>(h: Html.H<M>, chart: Chart) =>
   h.ul.class("ec-notes").children(
     ...chart.rules.map(({ name, text, y }) => h.li.key(`rule ${name}`).children(`${name}: ${text ?? chart.valueText(y)}`)),
-    ...chart.periods.map(({ from, period: { name }, to }, i) => h.li.key(`period ${i}`).children(`${name}: ${chart.xText(from)} – ${chart.xText(to)}`)),
+    ...chart.periods.map(({ from, period: { name }, to }, i) => h.li.key(`period ${i}`).children(`${name}: ${chart.rangeText(from, to)}`)),
     ...chart.events.map(({ at, event: { name } }, i) => h.li.key(`event ${i}`).children(`${name}: ${chart.xText(at)}`))
   )
 

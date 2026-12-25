@@ -284,6 +284,8 @@ export const Plot = Html.component({
       scene,
       /** The row that is read, or `undefined`. */
       reading,
+      /** Whether it is read here, by the pointer or the keys, and not only in another chart of the group. */
+      isHere: model.position !== null,
       /** Where the place that is read stands. It is there also when no row is near it, as in a chart of a group. */
       cursor: x === null ? undefined : reading?.place ?? Scenes.placeOfX(scene, x),
       /** The mark that the pointer is on. */

@@ -13,6 +13,12 @@ export const stepOf = (from: number, to: number, count: number): number => {
 
 const decimalsOf = (step: number): number => Math.max(0, -Math.floor(Math.log10(step) + 1e-9))
 
+/** How many whole steps a number is. One that is whole but for how a computer counts is not moved to the next. */
+const wholeSteps = (steps: number, round: (steps: number) => number): number => {
+  const nearest = Math.round(steps)
+  return Math.abs(steps - nearest) <= 1e-9 + Math.abs(steps) * 1e-12 ? nearest : round(steps)
+}
+
 /** The multiples of a round step from `from` to `to`. Without a step, it is the one that gives about `count` of them. */
 export const ticks = (from: number, to: number, count: number, step = stepOf(from, to, count)): ReadonlyArray<number> => {
   // The numbers are so large that a step from one is hardly another number, so only the ends can be told apart.
@@ -20,8 +26,8 @@ export const ticks = (from: number, to: number, count: number, step = stepOf(fro
   // A step under 1 is one part of a whole number. To divide by that is exact, and to multiply by 0.1 is not.
   const inverse = step < 1 ? Math.round(1 / step) : undefined
   const isExact = inverse !== undefined && Number.isSafeInteger(inverse)
-  const first = Math.ceil(from / step - 1e-9)
-  const last = Math.floor(to / step + 1e-9)
+  const first = wholeSteps(from / step, Math.ceil)
+  const last = wholeSteps(to / step, Math.floor)
   const all: Array<number> = []
   // `+ 0` turns -0 into 0.
   for (let i = first; i <= last && all.length < 1000; i++) all.push((isExact ? i / inverse : i * step) + 0)
@@ -30,8 +36,8 @@ export const ticks = (from: number, to: number, count: number, step = stepOf(fro
 
 /** `from` and `to` moved out to the nearest multiple of a step. */
 export const nice = (from: number, to: number, step: number): readonly [number, number] => [
-  Math.min(from, Math.floor(from / step + 1e-9) * step + 0),
-  Math.max(to, Math.ceil(to / step - 1e-9) * step + 0)
+  Math.min(from, wholeSteps(from / step, Math.floor) * step + 0),
+  Math.max(to, wholeSteps(to / step, Math.ceil) * step + 0)
 ]
 
 /** Another way to place values than side by side at the same distance. `Log.log` is one. */
@@ -127,8 +133,8 @@ const timeFormats: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
   year: { year: "numeric" },
   month: { month: "short" },
   day: { day: "numeric", month: "short" },
-  minute: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
-  second: { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" },
+  minute: { hour: "numeric", minute: "2-digit" },
+  second: { hour: "numeric", minute: "2-digit", second: "2-digit" },
   ms: { second: "2-digit", fractionalSecondDigits: 3 }
 }
 
@@ -151,7 +157,11 @@ const timeFormat = (locale: string, key: string, options: Intl.DateTimeFormatOpt
   const id = `${locale} ${key}`
   const known = formats.get(id)
   if (known !== undefined) return known
-  const made = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
+  let made = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
+  // The language chooses between 1:15 PM and 13:15. In the second, an hour before ten is 09:15.
+  if (options.hour !== undefined && made.resolvedOptions().hour12 !== true) {
+    made = new Intl.DateTimeFormat(locale, { ...options, hour: "2-digit", timeZone: "UTC" })
+  }
   formats.set(id, made)
   return made
 }
@@ -245,6 +255,10 @@ const fullFormats: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
 /** Writes what a clock and a calendar show, as fine as `unit` and no finer. */
 export const timeText = (at: number, locale: string, unit: TimeUnit): string =>
   timeFormat(locale, `full ${unit}`, fullFormats[unit]).format(at)
+
+/** Writes two times as one text that says what they share only once: "1 Oct 2026, 13:18 – 13:35". */
+export const timeRangeText = (from: number, to: number, locale: string, unit: TimeUnit): string =>
+  timeFormat(locale, `full ${unit}`, fullFormats[unit]).formatRange(from, to)
 
 /** Writes the ticks of numbers, all in one style: in full under 10,000, and short from there, as in 10K and 20K. */
 export const numberTexts = (all: ReadonlyArray<number>, locale: string, canBeYears = false): ReadonlyArray<string> => {

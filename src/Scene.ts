@@ -77,7 +77,8 @@ const percent = (part: number): number => Math.round(part * 100_000) / 1000 + 0
 
 /** All of x that a chart has. */
 export const wholeOf = (chart: Chart): Window => {
-  const { kind, series, step, xs } = chart
+  const { domain, kind, series, step, xs } = chart
+  if (domain !== undefined) return domain
   const hasBars = series.some(({ kind }) => kind === "bar")
   const first = xs[0] ?? 0
   const last = xs[xs.length - 1] ?? 0
@@ -265,7 +266,7 @@ const xTicksOf = (chart: Chart, window: Window, width: number): ReadonlyArray<Ti
 
 /** The ends of the y scale and its ticks. */
 const yOf = (chart: Chart, extent: readonly [number, number], count: number) => {
-  const { domain, format, nice: isNice = true, scale, step: least = 0 } = chart.y
+  const { base, domain, format, nice: isNice = true, scale, step: least = 0 } = chart.y
   if (scale !== undefined) {
     const found = scale.scaleOf(...extent, count)
     const isRound = isNice && domain === undefined
@@ -274,7 +275,9 @@ const yOf = (chart: Chart, extent: readonly [number, number], count: number) => 
     return { from, to, values, texts: format === undefined ? scale.texts(values, chart.locale) : values.map(format) }
   }
   // One step for the ends and the ticks, so that a tick stands on each end.
-  const step = Math.max(least, stepOf(...extent, count))
+  const most = Math.max(Math.abs(extent[0]), Math.abs(extent[1]))
+  const unit = base === undefined || most < base ? 1 : base ** Math.floor(Math.log(most) / Math.log(base) + 1e-9)
+  const step = Math.max(least, stepOf(extent[0] / unit, extent[1] / unit, count) * unit)
   const [from, to] = isNice && domain === undefined ? nice(...extent, step) : extent
   const values = ticks(from, to, count, step)
   return { from, to, values, texts: format === undefined ? numberTexts(values, chart.locale) : values.map(format) }
@@ -313,7 +316,7 @@ const make_ = (chart: Chart, { height, width }: Size, window: Window | undefined
     width,
     height,
     window: { from, to },
-    isCut: window !== undefined || found[0] < low || found[1] > high || chart.y.scale !== undefined,
+    isCut: window !== undefined || chart.domain !== undefined || found[0] < low || found[1] > high || chart.y.scale !== undefined,
     from: low,
     to: high,
     xTicks: xTicksOf(chart, { from, to }, width),
@@ -451,7 +454,14 @@ export const markedOf = (scene: Scene, marked: Window): Marked => {
   const wide = window.to - window.from
   const [from, to] = [Math.max(window.from, marked.from), Math.min(window.to, marked.to)]
   const [first, last] = rowsIn(chart, marked)
-  const text = first >= last ? "" : last - first === 1 ? chart.textAt(first) : `${chart.textAt(first)} – ${chart.textAt(last - 1)}`
+  const ends = [chart.xs[first]!, chart.xs[last - 1]!] as const
+  const text = first >= last
+    ? ""
+    : last - first === 1
+    ? chart.textAt(first)
+    : chart.kind === "category"
+    ? `${chart.textAt(first)} – ${chart.textAt(last - 1)}`
+    : chart.rangeText(...ends)
   return { from: percent((from - window.from) / wide), width: percent(Math.max(0, to - from) / wide), text }
 }
 

@@ -18,6 +18,10 @@ describe("the ticks of numbers", () => {
     assert.closeTo(ticks[ticks.length - 1]!, high, step * 1e-6)
   })
 
+  it("leave a round number where it is, also when it is very large and the step is small", () => {
+    assert.closeTo(Scale.nice(-99999997.8, -99999997, 0.2)[0], -99999997.8, 1e-6)
+  })
+
   it("have no trace of how a computer counts", () => {
     assert.deepStrictEqual(Scale.ticks(0, 0.6, 6), [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
     assert.isFalse(Object.is(Scale.ticks(-1, 1, 2)[1], -0))
@@ -52,7 +56,8 @@ describe("the ticks of time", () => {
     const texts = (...months: ReadonlyArray<number>) => Scale.timeTexts(months.map((month) => utc(2026, month)), "en")
     assert.deepStrictEqual(texts(1, 2, 3), ["Feb 2026", "Mar", "Apr"])
     assert.deepStrictEqual(texts(10, 11, 12, 13), ["Nov", "Dec", "2027", "Feb"])
-    assert.deepStrictEqual(Scale.timeTexts([utc(2026, 1, 3, 23), utc(2026, 1, 4), utc(2026, 1, 4, 1)], "en"), ["Feb 3, 23:00", "Feb 4", "01:00"])
+    assert.deepStrictEqual(Scale.timeTexts([utc(2026, 1, 3, 23), utc(2026, 1, 4), utc(2026, 1, 4, 1)], "en"), ["Feb 3, 11:00 PM", "Feb 4", "1:00 AM"])
+    assert.deepStrictEqual(Scale.timeTexts([utc(2026, 1, 3, 23), utc(2026, 1, 4), utc(2026, 1, 4, 1)], "sv-SE"), ["3 feb. 23:00", "4 feb.", "01:00"])
   })
 })
 

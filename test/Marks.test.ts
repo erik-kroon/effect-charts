@@ -89,6 +89,14 @@ describe("periods and events", () => {
   })
 })
 
+describe("a part of time in words", () => {
+  it("says what both ends share only once", () => {
+    const at = (time: string) => Date.parse(`2026-10-01T${time}Z`)
+    const chart = Chart.make([at("13:18"), at("13:35")], { x: Chart.time((each) => each), locale: "en-GB", marks: [Chart.line({ name: "A", y: () => 1 })] })
+    assert.match(Scene.markedOf(Scene.make(chart), { from: at("13:00"), to: at("14:00") }).text, /^1 Oct 2026, 13:18\s*–\s*13:35$/)
+  })
+})
+
 describe("a chart without one of its marks", () => {
   const chart = Chart.make([1, 2], {
     x,
@@ -106,5 +114,23 @@ describe("a chart without one of its marks", () => {
     assert.strictEqual(chart.without(["B"]), chart.without(["B", "nobody"]))
     assert.deepStrictEqual(chart.without(["B"]).without([]).series.map(({ low }) => [...low]), chart.series.map(({ low }) => [...low]))
     assert.strictEqual(chart.without([]), chart)
+  })
+})
+
+describe("the ends of x", () => {
+  it("are the ones that you give, so that charts line up", () => {
+    const at = (rows: ReadonlyArray<number>) =>
+      Scene.make(Chart.make(rows, { x: Chart.number((row) => row, { domain: [0, 100] }), marks: [Chart.line({ name: "A", y: () => 1 })] }), size)
+    const [short, long] = [at([40, 50, 60]), at([0, 50, 100])]
+    assert.deepStrictEqual(short.xTicks, long.xTicks)
+    assert.strictEqual(Scene.read(short, 1)!.place, Scene.read(long, 1)!.place)
+    assert.throws(() => Chart.make([1], { x: Chart.number((row) => row, { domain: [5, 5] }), marks: [] }), /has to go up/)
+  })
+})
+
+describe("a scale of bytes", () => {
+  it("has ticks at whole units", () => {
+    const { yTicks } = Scene.make(Chart.make([33e6], { x, y: { base: 1024, format: (value) => `${value / 1024 ** 2} MB` }, marks: [Chart.line(a)] }), size)
+    assert.deepStrictEqual(yTicks.map(({ text }) => text), ["0 MB", "10 MB", "20 MB", "30 MB", "40 MB"])
   })
 })

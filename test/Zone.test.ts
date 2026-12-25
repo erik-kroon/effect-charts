@@ -91,7 +91,7 @@ describe("a chart in a zone", () => {
     const xs = Float64Array.from({ length: 1_000_000 }, (_, i) => days[0]! + i * 60_000)
     const from = performance.now()
     const made = Chart.make(xs, { x: Chart.time(xs), zone: Zone.make("America/New_York"), marks: [] })
-    assert.strictEqual(made.textAt(0), "Mar 27, 2026, 19:00")
+    assert.strictEqual(made.textAt(0), "Mar 27, 2026, 7:00 PM")
     assert.isBelow(performance.now() - from, 400)
   })
 

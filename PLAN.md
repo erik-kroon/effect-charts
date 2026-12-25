@@ -165,9 +165,36 @@ Each phase ends with something that works in a real app. We stop and look after 
 | Own tests | 69, and the checks in a browser |
 | Planted mistakes | 47, and each is found |
 | Chrome and Safari's engine | Every check passes. Safari itself was not tried |
-| Firefox, a phone, a screen reader | **Not tried.** Firefox did not start on this computer |
+| A phone, a screen reader | **Not tried** |
 | Size | 13.0 KiB, and 10.8 for the behaviour alone. The limits were 12 and 10, and were raised to 14 and 11 after phase 1: the code that cuts lines and shows gaps took the rest |
 | 20 charts mount | **Not settled**: 4.7 to 8.1 ms against 5, on a Mac that was very busy |
+
+### Where phase 2 stands
+
+Zoom, `PlotGroup`, a legend that hides and lights up, limits, periods, events, scales of tens, time zones with summer time, and
+steps of 1024 are built. An unfinished period is an `estimate`, from phase 1.
+
+**The trial.** The metrics of the host page in Maple (commit `7271afc4f`, five charts under one cursor) were moved to this library
+in a local copy, with the look they had. The code is Maple's, so it is not in this repository.
+
+| On that page | Before | After |
+| --- | --- | --- |
+| Charts written into the page as JSON | 5 | 0 |
+| Tooltips copied into the box of the library | 5 | 0 |
+| Overlays and readouts moved outside the Model | 10 | 0 |
+| Canvases, with theme colours worked out by hand | 25 | 0 |
+| Waits for the chart library to load | yes | no |
+| All work in the page for each move of the mouse | 4.1 ms | 1.9 ms |
+| Plots that the keys and a screen reader can read | 0 | 5 |
+| Maple's tests of its infra pages | 83 of 83 | 79 of 83. The other four look for the old zoom by its name |
+
+| Also | Result |
+| --- | --- |
+| Chrome, Firefox and Safari's engine | Every check passes in CI |
+| Planted mistakes | 62, and each is found |
+| One cursor on 20 charts | 1.0 ms of script, style and layout for each move on a Mac, and 2.8 ms on a CI runner. By the clock, 95 of 100 moves took under 3.4 ms on a very busy Mac, **over the limit** of 2 |
+| Size | **Over the limit**: 17 KiB against 14, and 14 against 11 for the behaviour alone |
+| A phone, a screen reader, Maple's other pages | **Not tried** |
 
 ## Gates
 

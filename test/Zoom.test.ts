@@ -4,7 +4,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Html } from "effect/ui/html"
 import { Locator, TestHost } from "effect/ui/testing"
 import * as zoom from "../src/internal/zoom.ts"
-import { Chart, Figure, Follow, Followed, GroupEvents, hiddenAfter, PlotEvents, PlotGroup } from "../src/index.ts"
+import { Chart, Figure, Follow, Followed, GroupEvents, hiddenAfter, Plot, PlotEvents, PlotGroup } from "../src/index.ts"
 
 const Real = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
 
@@ -139,6 +139,29 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
       yield* play.mounted(plotOf("one"), Follow, Followed.Left())
       yield* play.expect(reading).toBeAbsent()
       assert.deepStrictEqual(play.root.emitted, [{ told: GroupEvents.Read({ x: 40 }) }, { told: GroupEvents.Read({ x: null }) }])
+    }))
+
+  it.effect("knows which chart the pointer is on", () =>
+    Effect.gen(function*() {
+      const Here = Html.component({ name: "Here", model: Schema.Null, message: Schema.Never }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) =>
+          PlotGroup(h, {
+            view: ({ x }) =>
+              h.div.children(
+                h.p.class("at").children(String(x)),
+                ["one", "two"].map((label) =>
+                  Plot(h, { key: label, props: { chart, label }, view: ({ area, isHere, reading }) => h.div.children(area(h.div), h.p.class(label).children(`${isHere} ${reading?.text}`)) })
+                )
+              )
+          })
+      })
+      const play = yield* HtmlPlay.make(Here, {})
+      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
+      yield* play.expect(Locator.className("at")).toHaveText("40")
+      yield* play.expect(Locator.className("one")).toHaveText("false 40")
+      yield* play.expect(Locator.className("two")).toHaveText("true 40")
     }))
 
   it.effect("says nothing for a chart that has no row there, and still shows the place", () =>

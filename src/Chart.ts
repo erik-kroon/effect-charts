@@ -25,7 +25,7 @@ import * as Schema from "effect/Schema"
 import type { Column, Curve } from "./internal/path.ts"
 import { extent } from "./internal/path.ts"
 import type { Every, YScale } from "./Scale.ts"
-import { finestOf, isWhole, missingBetween, numberText, timeText } from "./Scale.ts"
+import { finestOf, isWhole, missingBetween, numberText, timeRangeText, timeText } from "./Scale.ts"
 
 import type { Zone } from "./Zone.ts"
 
@@ -50,16 +50,22 @@ export interface X<in A> {
   readonly name: ((row: A, index: number) => string) | undefined
   readonly text: ((at: number) => string) | undefined
   readonly every: Every | undefined
+  readonly domain: readonly [from: Time, to: Time] | undefined
 }
 
-export interface TimeOptions {
+export interface NumberOptions<T = number> {
+  /** The ends of x, whatever the rows are. Give charts that stand under each other the same ones, and their places line up. */
+  readonly domain?: readonly [from: T, to: T]
+  /** Writes a place on x where a person reads its values. */
+  readonly text?: (at: number) => string
+}
+
+export interface TimeOptions extends NumberOptions<Time> {
   /**
    * How often a row comes. A row that is not there is then a gap that can be seen. Without this, a line goes straight from
    * February to April and says nothing about March, since only you know that there should have been one.
    */
   readonly every?: Every
-  /** Writes a time where a person reads its values. */
-  readonly text?: (at: number) => string
 }
 
 /** Rows at a time. Ticks and dates are in UTC, or in the `zone` of the chart. Give dates as "2026-01-01": a browser reads "2026-1-1" as a local time. */
@@ -68,14 +74,19 @@ export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, op
   at,
   name: undefined,
   text: options?.text,
-  every: options?.every
+  every: options?.every,
+  domain: options?.domain
 })
 
-/** Rows at a number. `text` writes a number where a person reads its values. */
-export const number = <A>(
-  at: ((row: A, index: number) => number) | Float64Array,
-  options?: { readonly text?: (at: number) => string }
-): X<A> => ({ kind: "number", at, name: undefined, text: options?.text, every: undefined })
+/** Rows at a number. */
+export const number = <A>(at: ((row: A, index: number) => number) | Float64Array, options?: NumberOptions): X<A> => ({
+  kind: "number",
+  at,
+  name: undefined,
+  text: options?.text,
+  every: undefined,
+  domain: options?.domain
+})
 
 /** Rows beside each other in the order they come, each with a name. Two rows with the same name stay two. */
 export const category = <A>(name: (row: A, index: number) => string): X<A> => ({
@@ -83,7 +94,8 @@ export const category = <A>(name: (row: A, index: number) => string): X<A> => ({
   at: undefined,
   name,
   text: undefined,
-  every: undefined
+  every: undefined,
+  domain: undefined
 })
 
 /**
@@ -171,6 +183,8 @@ export interface Y {
   readonly include?: ReadonlyArray<number>
   /** The exact ends of the scale, whatever the values are. A mark is cut where it goes outside. */
   readonly domain?: readonly [from: number, to: number]
+  /** What the numbers are counted in. Use 1024 for bytes, so that the ticks are 10 MB and 20 MB, and not 9.5 and 19.1. */
+  readonly base?: number
   /** The least distance between two ticks. Use 1 for things that are counted, since nobody has half a request. */
   readonly step?: number
   /** Whether the scale ends on round numbers. It does unless this is `false`. */
@@ -395,6 +409,8 @@ export class Chart {
   /** What happened, from left to right. */
   readonly events: ReadonlyArray<{ readonly event: Event; readonly at: number }>
   readonly zone: Zone | undefined
+  /** The ends of x, when they were given. */
+  readonly domain: { readonly from: number; readonly to: number } | undefined
   /** The least distance between two rows. A bar has this much room. */
   readonly step: number
   /** The names of the marks that are not shown. */
@@ -413,6 +429,7 @@ export class Chart {
     readonly periods: Chart["periods"]
     readonly events: Chart["events"]
     readonly zone: Zone | undefined
+    readonly domain: Chart["domain"]
     readonly kind: X<never>["kind"]
     readonly xs: Column
     readonly order: Int32Array | undefined
@@ -424,6 +441,7 @@ export class Chart {
     readonly skipped: number
     readonly all: ReadonlyArray<Series>
     readonly write: (at: number) => string
+    readonly writeRange: (from: number, to: number) => string
     readonly format: (value: number) => string
     readonly xText: (position: number) => string
     readonly name: ((position: number) => string) | undefined
@@ -435,6 +453,7 @@ export class Chart {
     this.periods = fields.periods
     this.events = fields.events
     this.zone = fields.zone
+    this.domain = fields.domain
     this.xs = fields.xs
     this.series = fields.series
     this.y = fields.y
@@ -475,6 +494,11 @@ export class Chart {
   /** The words for a value that no row has to have, such as a limit. */
   valueText(value: number): string {
     return this.#fields.format(value)
+  }
+
+  /** The words for what is between two places on x. */
+  rangeText(from: number, to: number): string {
+    return this.#fields.writeRange(from, to)
   }
 
   /** The words for a place on x that no row has to be at. */
@@ -536,6 +560,9 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   }
   if (y.domain !== undefined && !(y.domain[0] < y.domain[1])) {
     throw new RangeError(`Chart.make: the domain of y goes from ${y.domain[0]} to ${y.domain[1]}, and has to go up`)
+  }
+  if (x.domain !== undefined && !(toNumber(x.domain[0]) < toNumber(x.domain[1]))) {
+    throw new RangeError("Chart.make: the domain of x has to go up")
   }
   const known = inOrder(rows, x)
   const { xs, order } = x.every === undefined ? known : withMissing(known, x.every, zone)
@@ -615,11 +642,16 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     hidden: [],
     all: series,
     write,
+    writeRange: (from, to) =>
+      x.kind === "time" && x.text === undefined
+        ? timeRangeText(toLocal(from), toLocal(to), locale, unit)
+        : `${write(from)} – ${write(to)}`,
     format,
     rules,
     periods: periods.map((period) => ({ period, from: toNumber(period.from), to: toNumber(period.to) })),
     events: events.map((event) => ({ event, at: toNumber(event.at) })).sort((one, other) => one.at - other.at),
     zone,
+    domain: x.domain && { from: toNumber(x.domain[0]), to: toNumber(x.domain[1]) },
     kind: x.kind,
     xs,
     order,

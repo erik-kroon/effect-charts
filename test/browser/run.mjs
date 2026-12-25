@@ -240,17 +240,28 @@ await check("the wheel scrolls the page, and zooms only with Control", async (pa
   assert.deepEqual(await ticks(1), before)
   await page.evaluate(() => scrollTo(0, 0))
   await page.waitForTimeout(60)
+  // One real turn, to see that the page stays where it is.
   await page.keyboard.down("Control")
-  for (let i = 0; i < 4; i++) {
-    await page.mouse.wheel(0, -120)
-    await page.waitForTimeout(20)
-  }
+  await page.mouse.wheel(0, -120)
   await page.keyboard.up("Control")
-  assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 0)
+  await page.waitForTimeout(400)
+  assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 1)
+  // Then many in a row, sent from the page itself, since a slow computer can take longer between two real ones than the rest
+  // that ends a turn.
+  const during = await page.evaluate(async () => {
+    const plot = document.querySelector(".ec-plot")
+    const { left, top } = plot.getBoundingClientRect()
+    for (let i = 0; i < 4; i++) {
+      plot.dispatchEvent(new WheelEvent("wheel", { deltaY: -60, ctrlKey: true, clientX: left + 200, clientY: top + 50, bubbles: true, cancelable: true }))
+      await new Promise(requestAnimationFrame)
+    }
+    return window.page.told().filter(({ _tag }) => _tag === "Zoomed").length
+  })
+  assert.equal(during, 1)
   await page.waitForTimeout(250)
   assert.equal(await page.evaluate(() => scrollY), 0)
   assert.notDeepEqual(await ticks(1), before)
-  assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 1)
+  assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 2)
 })
 
 await check("a name in the legend shows only its mark, and all again", async (page) => {

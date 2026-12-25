@@ -7,6 +7,7 @@
  *   --chart-line             the lines of the scale
  *   --chart-surface          what the chart stands on, and what is read
  *   --chart-height           how high the plot is
+ *   --chart-gutter           the least room for the words of the y scale. Charts under each other line up with the same one
  *
  * Light and dark follow the CSS `color-scheme` of the page. The eight colours are told apart by people with any common
  * colour blindness when they stand beside each other in this order.
@@ -53,6 +54,10 @@
   .ec-plot:focus-visible {
     outline: 2px solid var(--ec-1);
     outline-offset: 6px;
+  }
+
+  .ec-frame > .ec-axis:first-child {
+    min-width: var(--chart-gutter, 0);
   }
 
   .ec-frame > .ec-axis:last-child {
