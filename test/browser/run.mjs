@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import assert from "node:assert/strict"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { launch } from "./chrome.mjs"
 import * as data from "../../demo/data.ts"
 import { Figure } from "../../src/index.ts"
@@ -14,9 +15,13 @@ mkdirSync(at("out"), { recursive: true })
 await build({ entryPoints: [at("page.ts")], bundle: true, minify: true, format: "iife", outfile: at("out/page.js"), logLevel: "error" })
 writeFileSync(at("out/charts.css"), readFileSync(at("../../src/charts.css")))
 
+// Effect 4.2.1 writes a style that changes as an attribute, which a strict policy refuses. 4.2.2 sets it in another way.
+const isStrict = createRequire(import.meta.url)("effect/package.json").version !== "4.2.1"
+if (!isStrict) console.log("With Effect 4.2.1, the policy of the pages lets styles through")
+
 /** A page of its own for each check. The policy refuses every style that is written in the page. */
 const html = (body = "") => `<!doctype html><html lang="en"><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="style-src 'self' file:; script-src 'self' file:">
+<meta http-equiv="Content-Security-Policy" content="style-src 'self' file:${isStrict ? "" : " 'unsafe-inline'"}; script-src 'self' file:">
 <meta name="viewport" content="width=device-width"><link rel="stylesheet" href="charts.css"><div id="app">${body}</div><button>Next</button><script src="page.js"></script></html>`
 
 const only = process.argv[2]
@@ -36,6 +41,8 @@ const perform = async ({ name, options, run }, count) => {
   page.on("pageerror", (error) => problems.push(String(error)))
   page.on("console", (message) => ["error", "warning"].includes(message.type()) && problems.push(message.text()))
   try {
+    // SLOW=8 is a computer that is eight times as slow, as one that does much else. Only Chromium can do this.
+    if (process.env.SLOW) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.SLOW) })
     await page.goto(`file://${file}`)
     await run(page, page.locator(".ec-plot"), page.locator(".ec-reading"), (words) => said.push(`\n      ${words}`))
     assert.deepEqual(problems, [])
@@ -349,21 +356,23 @@ await check("a pie is read under the mouse, by its names, and by its keys", asyn
   assert.notEqual(await round.evaluate((node) => getComputedStyle(node).outlineStyle), "none")
 })
 
-await check("a heatmap is read cell by cell, and what is read stays inside the page", async (page, plot, reading) => {
-  await kind(page, "Errors by service and hour")
-  const box = await plot.boundingBox()
-  for (const [across, down, words] of [[0.01, 0.05, "checkout, 00:00"], [0.99, 0.05, "checkout, 23:00"], [0.51, 0.3, "search, 12:00"], [0.02, 0.7, "mail, 00:00"], [0.99, 0.95, "a-service-with-a-name-that-is-far-too-long, 23:00"]]) {
-    await page.mouse.move(box.x + box.width * across, box.y + box.height * down)
-    await soon(async () => assert.ok((await reading.innerText()).startsWith(words), `${await reading.innerText()} is not ${words}`))
-    const { width, x } = await reading.boundingBox()
-    assert.ok(x >= 0 && x + width <= 390, `from ${x} to ${x + width} at ${words}`)
-    // The frame stands on the cell that is read.
-    const cell = await page.locator(".ec-cell").boundingBox()
-    const [left, top] = [box.x + box.width * across, box.y + box.height * down]
-    assert.ok(cell.x <= left + 1 && cell.x + cell.width >= left - 1 && cell.y <= top + 1 && cell.y + cell.height >= top - 1)
-  }
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-}, { width: 390 })
+for (const width of [320, 390]) {
+  await check(`a heatmap is read cell by cell, and what is read stays inside the page at ${width} pixels`, async (page, plot, reading) => {
+    await kind(page, "Errors by service and hour")
+    const box = await plot.boundingBox()
+    for (const [across, down, words] of [[0.01, 0.05, "checkout, 00:00"], [0.99, 0.05, "checkout, 23:00"], [0.51, 0.3, "search, 12:00"], [0.02, 0.7, "mail, 00:00"], [0.51, 0.95, "a-service-with-a-name-that-is-far-too-long, 12:00"], [0.47, 0.95, "a-service-with-a-name-that-is-far-too-long, 11:00"], [0.99, 0.95, "a-service-with-a-name-that-is-far-too-long, 23:00"]]) {
+      await page.mouse.move(box.x + box.width * across, box.y + box.height * down)
+      await soon(async () => assert.ok((await reading.innerText()).startsWith(words), `${await reading.innerText()} is not ${words}`))
+      const { width: wide, x } = await reading.boundingBox()
+      assert.ok(x >= 0 && x + wide <= width, `from ${x} to ${x + wide} at ${words}`)
+      // The frame stands on the cell that is read.
+      const cell = await page.locator(".ec-cell").boundingBox()
+      const [left, top] = [box.x + box.width * across, box.y + box.height * down]
+      assert.ok(cell.x <= left + 1 && cell.x + cell.width >= left - 1 && cell.y <= top + 1 && cell.y + cell.height >= top - 1)
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }, { width })
+}
 
 await check("the pointer reads the dot that is nearest", async (page, plot) => {
   await kind(page, "Size against time")

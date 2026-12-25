@@ -216,7 +216,7 @@
   /* A heatmap */
 
   .ec-cell { fill: none; stroke: var(--ec-ink); stroke-width: 1.5px; }
-  .ec-over { max-width: 14rem; }
+  .ec-over { overflow-wrap: anywhere; }
   .ec-ramp { display: flex; align-items: center; gap: 0.375rem; margin: 0 0 0.375rem; color: var(--ec-quiet); font-variant-numeric: tabular-nums; }
 
   @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice { transition: none; } }

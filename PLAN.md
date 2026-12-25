@@ -204,9 +204,9 @@ test renders each one on a server, and as an image in light and in dark. A brows
 
 | What | Result |
 | --- | --- |
-| Own tests | 170, and 36 checks in a browser |
+| Own tests | 170, and 37 checks in a browser |
 | Chromium and WebKit on a Mac | Every check passes |
-| Planted mistakes | 109, and each is found. **Until now the script was wrong**: its copy of the code had no README, so the test of the README failed in every copy, and every mistake looked found. It now runs the tests on a copy with no mistake first, and stops when they fail. Of the 66 from before, one had no test: days that were counted as 24 hours. It has one now |
+| Planted mistakes | 110, and each is found. **Until now the script was wrong**: its copy of the code had no README, so the test of the README failed in every copy, and every mistake looked found. It now runs the tests on a copy with no mistake first, and stops when they fail. Of the 66 from before, one had no test: days that were counted as 24 hours. It has one now |
 | Size | 17.8 KiB for a finished chart, and 14.6 for the behaviour alone. For this, dots were moved to a part of their own |
 | 3 x 1,000,000 points | 4 ms to mount, and 5 for a step of a zoom |
 | 20 charts mount | 4.4 ms, on a busy Mac |
@@ -217,6 +217,8 @@ Not done, or not known:
 
 - The examples were not run inside Maple, and nobody at Maple has seen this.
 - Maple can show the sum of a row under its values, and how far it is from the average. `Figure` does not. A look of your own can.
+- With Effect 4.2.1, a policy that refuses styles blocks where the box of what is read stands. 4.2.2 has no such limit. This was
+  not known before, since no check in a browser ran with 4.2.1. One does now.
 - A heatmap has one colour in twelve steps, and no scale of two colours around zero.
 - A phone and a screen reader are still **not tried**.
 

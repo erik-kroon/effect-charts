@@ -15,7 +15,8 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
   line goes across it. The scale has zero unless you say no.
 - **Your words.** Each value can have its own text, so an amount of money is shown as you wrote it.
 - **For everyone.** Every row can be reached with the keys and heard, and there is a table.
-- **No style in the HTML of a server,** so a strict security policy can stay on.
+- **No style in the HTML of a server,** so a strict security policy can stay on. In the browser that takes Effect 4.2.2: with 4.2.1, such a
+  policy blocks where the box of what is read stands.
 - About 18 KiB with gzip for a finished chart, beside Effect. No other package. What you do not import is not there.
 
 ## A finished chart
@@ -219,7 +220,7 @@ them.
 | --- | --- |
 | `npm run check` | Types |
 | `npm test` | Rules on random data, the component, and a page from a server |
-| `npm run browser` | What only a browser can show: how a line looks, touch, keys, sizes. `BROWSER=webkit` for Safari's engine |
+| `npm run browser` | What only a browser can show: how a line looks, touch, keys, sizes. `BROWSER=webkit` for Safari's engine, `SLOW=8` for a slow computer |
 | `npm run breaks` | Plants one mistake at a time. The tests must find each. `npm run breaks -- 1/2` runs the first half |
 | `npm run speed` | The limits for speed and size |
 | `npm run demo` | Builds `demo/index.html` |

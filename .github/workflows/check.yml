@@ -46,19 +46,24 @@ jobs:
       - run: npm run breaks -- ${{ matrix.part }}
 
   browser:
-    name: ${{ matrix.browser }}
+    name: ${{ matrix.browser }} (effect ${{ matrix.effect }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
+        effect: ["4.2.2"]
+        include:
+          - browser: chromium
+            effect: "4.2.1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts effect@${{ matrix.effect }} @effect/vitest@${{ matrix.effect }}
       - run: npx playwright-core install --with-deps ${{ matrix.browser }}
       - run: npm run browser
         env:

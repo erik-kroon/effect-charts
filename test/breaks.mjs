@@ -103,7 +103,8 @@ const breaks = [
   ["a missing cell looks like a low one", "src/Grid.ts", "if (value !== value && Math.min(w, h) >= 6) hatching", "if (false) hatching"],
   ["a heatmap has its names on each other", "src/Grid.ts", "const every = Math.max(1, Math.ceil(16 / tall))", "const every = 1"],
   ["the keys leave a heatmap", "src/Heatmap.ts", "Math.min(count - 1, Math.max(0, value))", "value"],
-  ["the frame stands on another cell", "src/Heatmap.ts", "[(column / columns) * 100, (row / rows) * 100]", "[(column / columns) * 100, (column / columns) * 100]", "a heatmap is read"],
+  ["the frame stands on another cell", "src/Heatmap.ts", "((column + 1) / columns) * 100, (row / rows) * 100]", "((column + 1) / columns) * 100, (column / columns) * 100]", "a heatmap is read"],
+  ["what is read in a heatmap goes outside the page", "src/Heatmap.ts", "% - 1rem)`", "% + 9rem)`", "a heatmap is read"],
   ["a name can end the image", "src/Svg.ts", `.replace(/</g, "&lt;")`, ""],
   ["a letter that XML does not know breaks the image", "src/Svg.ts", `text.replace(refused, "\\ufffd")`, "text"],
   ["an image has a colour that only a page knows", "src/Svg.ts", "color !== undefined && isPlainColor(color) ? color : theme.tones", "color !== undefined ? color : theme.tones"],
@@ -172,7 +173,7 @@ const wrong = []
 await inTurn([...new Set(waiting.map(([, , , , inBrowser]) => inBrowser ?? "all"))], (each) =>
   inCopy(async (copy) => {
     const { code, output } = await test(copy, each === "all" ? undefined : each)
-    if (code !== 0) wrong.push(output.match(/FAIL\s+(.*)/)?.[1] ?? output.slice(-500))
+    if (code !== 0) wrong.push(output.match(/FAIL\s+(?:.*\n){1,8}/)?.[0] ?? output.slice(-500))
     else if (each !== "all" && !output.includes("ok ")) wrong.push(`no check is called "${each}"`)
   }))
 if (wrong.length > 0) {

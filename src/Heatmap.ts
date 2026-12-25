@@ -117,7 +117,9 @@ export const Heatmap = Html.component({
     const read = cell !== null && cell.column < columns && cell.row < rows ? cell : null
     const { column, row } = read ?? { column: 0, row: 0 }
     const [names, text] = [`${grid.rows[row]}, ${grid.columns[column]}`, grid.textAt(column, row)]
-    const [left, top] = [(column / columns) * 100, (row / rows) * 100]
+    const [left, right, top] = [(column / columns) * 100, ((column + 1) / columns) * 100, (row / rows) * 100]
+    // What is read stands on the side with more room, and is never wider than that side.
+    const isLeft = left > 100 - right
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]
     return h.div.class("ec-figure").children(
       h.lazy(ramp, scene),
@@ -149,8 +151,8 @@ export const Heatmap = Html.component({
             ),
             read !== null &&
               h.div.key("reading").class("ec-reading ec-over")
-                .attrs({ "aria-hidden": "true", "data-side": left > 50 ? "left" : "right" })
-                .style({ left: at(left > 50 ? left : left + 100 / columns), top: at(top) })
+                .attrs({ "aria-hidden": "true", "data-side": isLeft ? "left" : "right" })
+                .style({ left: at(isLeft ? left : right), top: at(top), maxWidth: `calc(${Math.max(left, 100 - right)}% - 1rem)` })
                 .children(h.p.class("ec-row").children(names), h.p.class("ec-item").attr("data-missing", text === grid.missing ? "" : undefined).children(h.b(text)))
           ),
         h.lazy(Draw.xAxis, scene)
