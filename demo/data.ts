@@ -1,4 +1,4 @@
-import { Chart, Log, Zone } from "../src/index.ts"
+import { Chart, Format, Log, Zone } from "../src/index.ts"
 
 // Made-up amounts of a made-up company.
 
@@ -6,11 +6,16 @@ const months = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"
 const start = (month: string) => new Date(`${month}-01T00:00:00Z`)
 const kr = (amount: number) => `${amount.toLocaleString("sv-SE")} kr`
 
+const swedish = {
+  locale: "sv-SE",
+  words: { missing: "Saknas", empty: "Inget att visa", all: "Visa allt", table: "Visa som tabell", more: (count: number) => `${count} till`, total: "Summa", other: "Övriga", first: "Första", last: "Sista", lowest: "Lägst", highest: "Högst" }
+}
+
 const cashRows = months.map((month, i) => ({ month, amount: [412300, 389120, 455010, 430760, 512480, 498200, 471930, 540015, 602450, 588700, 634120, 610400, 655000, 702000, 748000][i]!, isForecast: i > 11 }))
 
 export const cash = Chart.make(cashRows, {
-  x: Chart.time((row) => start(row.month)),
-  locale: "sv-SE",
+  x: Chart.time((row) => start(row.month), { every: "month" }),
+  ...swedish,
   marks: [Chart.area({ name: "Utfall", y: (row) => row.amount, text: (row) => kr(row.amount), curve: "smooth", estimate: { name: "Prognos", when: (row) => row.isForecast } })]
 })
 
@@ -18,8 +23,7 @@ const resultRows = months.slice(0, 12).map((month, i) => ({ month, income: [310,
 
 export const result = Chart.make(resultRows, {
   x: Chart.time((row) => start(row.month)),
-  locale: "sv-SE",
-  missing: "Saknas",
+  ...swedish,
   marks: [
     Chart.bar({ name: "Intäkter", y: (row) => row.income, text: (row) => kr(row.income) }),
     Chart.bar({ name: "Kostnader", y: (row) => (row.costs === null ? null : row.costs * 1000), text: (row) => kr((row.costs ?? 0) * 1000) })
@@ -81,7 +85,7 @@ export const cpu = Chart.make(minutes, {
 
 export const wait = Chart.make(minutes.filter((_, i) => i < 150 || i > 170), {
   ...about,
-  y: { scale: Log.log, format: (value) => (value >= 1000 ? `${value / 1000} s` : `${Math.round(value)} ms`) },
+  y: { scale: Log.log, format: Format.duration("en-GB") },
   marks: [
     Chart.line({ name: "p99", y: (at, i) => (isBad(i) ? 2100 : 90) * (1 + 0.3 * Math.sin(at / 4e5)) }),
     Chart.line({ name: "p50", y: (at, i) => (isBad(i) ? 60 : 12) * (1 + 0.2 * Math.sin(at / 3e5)) })

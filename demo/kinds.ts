@@ -59,7 +59,7 @@ const spent = (day: number, rate: number, seed: number) =>
   Array.from({ length: day + 1 }, (_, i) => rate * (i < 20 ? 0.7 + 0.6 * some(i, seed) : 1)).reduce((all, each) => all + each, 0)
 
 const services = ["checkout", "search", "accounts", "prices", "mail", "a-service-with-a-name-that-is-far-too-long"]
-const clock = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}:00`)
+const buckets = Array.from({ length: 48 }, (_, i) => start + i * hour)
 
 export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spec.Drawing }> = [
   { kind: "ToolSeries", drawing: drawn(written) },
@@ -79,7 +79,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
   {
     kind: "NumericHistogram",
     drawing: chart("How long requests take", Chart.make(bins, {
-      x: Chart.number((bin) => bin.from, { to: (bin) => bin.to, text: milliseconds.write }),
+      x: Chart.number((bin) => bin.from, { to: (bin) => bin.to, format: milliseconds }),
       y: { step: 1 },
       locale,
       marks: [Chart.bar({ name: "Requests", y: (bin) => bin.count })]
@@ -131,7 +131,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "InfraMetric",
     drawing: chart("Memory by container", Chart.make(hours.filter((_, i) => i < 18 || i > 23), {
       ...byHour,
-      y: Format.y(Format.bytes(locale)),
+      y: { format: Format.bytes(locale) },
       marks: ["web", "worker", "proxy"].map((name, k) => Chart.area({ name, stack: "memory", y: (_, i) => [740, 420, 90][k]! * 1024 ** 2 * (0.8 + 0.4 * daily(i, k)) })),
       rules: [{ name: "Limit", y: 1.75 * 1024 ** 3 }],
       events: [{ name: "Deploy 7f3a", at: hours[30]! }]
@@ -141,7 +141,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "BenchOverview",
     drawing: chart("Throughput of each run", Chart.make(Array.from({ length: 12 }, (_, i) => `run ${i + 1}`), {
       x: Chart.category((name) => name),
-      y: Format.y(Format.number(locale, " op/s")),
+      y: { format: Format.number(locale, " op/s") },
       locale,
       marks: [Chart.line({ name: "New", y: (_, i) => 5200 + 260 * i * some(i, 4) }), Chart.line({ name: "Old", y: (_, i) => 3100 + 240 * some(i, 5) })]
     }))
@@ -150,7 +150,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "FixedMetric: throughput",
     drawing: chart("Throughput", Chart.make(hours, {
       ...byHour,
-      y: Format.y(Format.number(locale, " req/s")),
+      y: { format: Format.number(locale, " req/s") },
       marks: [Chart.area({ name: "Requests", curve, y: (_, i) => 310 * daily(i, 1), estimate: { name: "So far", when: (_, i) => i === hours.length - 1 } })]
     }))
   },
@@ -158,7 +158,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "FixedMetric: error rate",
     drawing: chart("Error rate", Chart.make(hours, {
       ...byHour,
-      y: Format.y(Format.percent(locale)),
+      y: { format: Format.percent(locale) },
       marks: [Chart.area({ name: "Errors", color: "#e23d3e", y: (_, i) => 0.004 + (i > 20 && i < 26 ? 0.05 : 0.006) * some(i, 6) })]
     }))
   },
@@ -166,7 +166,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "FixedMetric: latency",
     drawing: chart("Latency", Chart.make(hours, {
       ...byHour,
-      y: Format.y(milliseconds),
+      y: { format: milliseconds },
       marks: ([["P99", 620], ["P95", 280], ["P50", 70]] as const).map(([name, level], k) => Chart.line({ name, curve, y: (_, i) => level * (0.6 + 0.6 * daily(i, k)) }))
     }))
   },
@@ -182,7 +182,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "AlertRule",
     drawing: chart("Error rate against its alert", Chart.make(hours, {
       ...byHour,
-      y: Format.y(Format.percent(locale)),
+      y: { format: Format.percent(locale) },
       marks: [Chart.line({ name: "Error rate", y: (_, i) => (i > 36 && i < 40 ? null : 0.01 + (i > 18 && i < 27 ? 0.06 : 0.012) * some(i, 8)) })],
       rules: [{ name: "Critical", y: 0.05, color: "#e23d3e" }, { name: "Warning", y: 0.03, color: "#b27a00" }],
       periods: [{ name: "Incident", from: hours[20]!, to: hours[27]!, color: "#e23d3e" }, { name: "Held back", from: hours[8]!, to: hours[12]! }]
@@ -192,7 +192,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "StackedBreakdown",
     drawing: chart("Traffic by cache status", Chart.make(hours, {
       ...byHour,
-      y: Format.y(Format.bytes(locale, "second")),
+      y: { format: Format.bytes(locale, "second") },
       marks: ["Hit", "Miss", "Expired", "Other"].map((name, k) => Chart.area({ name, stack: "traffic", y: (_, i) => [9, 3, 1.2, 0.5][k]! * 1024 ** 2 * daily(i, k / 3) }))
     }))
   },
@@ -211,7 +211,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "PlanetScaleMetric",
     drawing: chart("Replica lag", Chart.make(hours, {
       ...byHour,
-      y: Format.y({ write: (value) => milliseconds.write(value * 1000) }),
+      y: { format: (value, exactness) => milliseconds.write(value * 1000, exactness) },
       marks: [Chart.line({ name: "Lag", y: (_, i) => (i > 30 && i < 34 ? null : 0.2 + (i === 12 ? 4 : 0.5) * some(i, 11)) })],
       events: [{ name: "New replica", at: hours[34]! }]
     }))
@@ -229,7 +229,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     kind: "SpendCumulative",
     drawing: chart("Spent in December", Chart.make(days, {
       x: Chart.time((at) => at, { every: "day" }),
-      y: Format.y(Format.money("en-US", "USD")),
+      y: { format: Format.money("en-US", "USD") },
       marks: cost.map(([name, rate], k) =>
         Chart.area({ name, stack: "cost", y: (_, i) => Math.round(spent(i, rate, k)), estimate: { name: "Expected", when: (_, i) => i > 19 } })
       ),
@@ -242,21 +242,61 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     drawing: {
       type: "heatmap",
       title: "Errors by service and hour",
-      grid: Grid.make(services.flatMap((service, k) => clock.map((at, i) => ({ service, at, errors: k === 4 && i < 5 ? null : Math.round(120 * some(i, k) * (i > 8 && i < 18 ? 1 : 0.3) * (k === 0 ? 2 : 1)) }))), {
-        column: (row) => row.at,
-        row: (row) => row.service,
-        value: (row) => row.errors,
-        locale
-      })
+      grid: Grid.make(
+        services.flatMap((service, k) =>
+          buckets.map((at, i) => ({ service, at, errors: k === 4 && i < 5 ? null : Math.round(120 * some(i, k) * (i % 24 > 2 && i % 24 < 11 ? 1 : 0.3) * (k === 0 ? 2 : 1) - 12 * k) }))
+        ).map((cell) => ({ ...cell, errors: cell.errors === null ? null : Math.max(0, cell.errors) })),
+        { column: Chart.time((cell) => cell.at, { every: "hour" }), row: (cell) => cell.service, value: (cell) => cell.errors, name: "Errors", zone, locale }
+      )
     }
   },
   { kind: "Ranked, from a language model", drawing: drawn(ranked) }
 ]
 
+const lastYear = (i: number) => 212_000 + 9_000 * i + 26_000 * Math.sin(i * 1.7)
+
+/** What the kinds above do not show. */
+export const more: ReadonlyArray<Spec.Drawing> = [
+  chart("Revenue against last year and the budget", Chart.make(Array.from({ length: 12 }, (_, i) => i), {
+    x: Chart.time((month) => Date.UTC(2026, month), { every: "month" }),
+    y: { format: Format.money("sv-SE", "SEK") },
+    locale: "sv-SE",
+    marks: [
+      Chart.bar({ name: "2026", y: (i) => Math.round(lastYear(i) * (1.08 + 0.05 * Math.sin(i))), estimate: { name: "Prognos", when: (i) => i > 9 } }),
+      Chart.line({ name: "2025", y: (i) => Math.round(lastYear(i)), color: "#8a8a8a", width: 1.5 }),
+      Chart.line({ name: "Budget", y: (i) => 240_000 + 11_000 * i, dash: true, width: 1.5 })
+    ]
+  })),
+  chart("Half of all requests take this long", Chart.make(hours, {
+    ...byHour,
+    y: { format: milliseconds },
+    marks: [
+      Chart.band({ name: "From p25 to p75", low: (_, i) => 60 + 50 * daily(i, 1), high: (_, i) => 130 + 160 * daily(i, 1), curve }),
+      Chart.line({ name: "p50", y: (_, i) => 90 + 100 * daily(i, 1), curve })
+    ]
+  })),
+  chart("Twelve hosts", Chart.make(hours, {
+    ...byHour,
+    y: { format: Format.percent(locale), name: "Processor" },
+    marks: Array.from({ length: 12 }, (_, k) => Chart.line({ name: `host-${k + 1}`, y: (_, i) => 0.06 * k + 0.25 * daily(i, k) }))
+  })),
+  {
+    type: "heatmap",
+    title: "Change since yesterday",
+    grid: Grid.make(["Mon", "Tue", "Wed", "Thu", "Fri"].flatMap((day, i) => ["Orders", "Visits", "Returns"].map((what, k) => ({ day, what, change: Math.round(40 * Math.sin(i * 2 + k)) / 100 }))), {
+      column: (cell) => cell.day,
+      row: (cell) => cell.what,
+      value: (cell) => cell.change,
+      format: Format.percent(locale),
+      name: "Change"
+    })
+  }
+]
+
 /** Rows that do not follow each other. */
 export const scattered = chart("Size against time", Chart.make(Array.from({ length: 5000 }, (_, i) => i), {
-  x: Chart.number((i) => 5 + 900 * some(i, 20) ** 2, { text: Format.number(locale, " kB").write }),
-  y: Format.y(milliseconds),
+  x: Chart.number((i) => 5 + 900 * some(i, 20) ** 2, { format: Format.number(locale, " kB") }),
+  y: { format: milliseconds },
   locale,
   marks: [
     Dots.dot({ name: "Cached", y: (i) => (i % 3 === 0 ? undefined : 20 + 60 * some(i, 21) + 90 * some(i, 20) ** 2) }),

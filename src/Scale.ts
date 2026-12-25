@@ -11,8 +11,6 @@ export const stepOf = (from: number, to: number, count: number): number => {
   return power * (part >= 7.0711 ? 10 : part >= 3.1623 ? 5 : part >= 1.4142 ? 2 : 1)
 }
 
-const decimalsOf = (step: number): number => Math.max(0, -Math.floor(Math.log10(step) + 1e-9))
-
 /** How many whole steps a number is. One that is whole but for how a computer counts is not moved to the next. */
 const wholeSteps = (steps: number, round: (steps: number) => number): number => {
   const nearest = Math.round(steps)
@@ -20,7 +18,7 @@ const wholeSteps = (steps: number, round: (steps: number) => number): number => 
 }
 
 /** The multiples of a round step from `from` to `to`. Without a step, it is the one that gives about `count` of them. */
-export const ticks = (from: number, to: number, count: number, step = stepOf(from, to, count)): ReadonlyArray<number> => {
+export const ticks = (from: number, to: number, count: number, step = stepOf(from, to, count), most = 1000): ReadonlyArray<number> => {
   // The numbers are so large that a step from one is hardly another number, so only the ends can be told apart.
   if (Math.max(Math.abs(from), Math.abs(to)) / step > 2 ** 50) return from === to ? [from] : [from, to]
   // A step under 1 is one part of a whole number. To divide by that is exact, and to multiply by 0.1 is not.
@@ -30,7 +28,7 @@ export const ticks = (from: number, to: number, count: number, step = stepOf(fro
   const last = wholeSteps(to / step, Math.floor)
   const all: Array<number> = []
   // `+ 0` turns -0 into 0.
-  for (let i = first; i <= last && all.length < 1000; i++) all.push((isExact ? i / inverse : i * step) + 0)
+  for (let i = first; i <= last && all.length < most; i++) all.push((isExact ? i / inverse : i * step) + 0)
   return all
 }
 
@@ -50,7 +48,6 @@ export interface YScale {
     readonly to: number
     readonly ticks: ReadonlyArray<number>
   }
-  readonly texts: (values: ReadonlyArray<number>, locale: string) => ReadonlyArray<string>
 }
 
 const second = 1000
@@ -58,23 +55,29 @@ const minute = 60 * second
 const hour = 60 * minute
 const day = 24 * hour
 
-type TimeStep = readonly [length: number, unit: "ms" | "week" | "month" | "year", every: number]
+/** What a time tick is a start of. It decides how the tick is written. */
+export type TimeUnit = "ms" | "second" | "minute" | "day" | "month" | "year"
 
-const every = (length: number, ...counts: ReadonlyArray<number>) => counts.map((n): TimeStep => [n * length, "ms", n * length])
+/** A step of a time scale: about how long it is, what it counts, how many of them, and what its ticks are written as. */
+export type TimeStep = readonly [length: number, counts: "ms" | "week" | "month", every: number, unit: TimeUnit]
 
-/** Every step a time scale may take: its length, about, and how it counts. */
-const timeSteps: ReadonlyArray<TimeStep> = [
-  ...every(1, 1, 2, 5, 10, 20, 50, 100, 200, 500),
-  ...every(second, 1, 5, 15, 30),
-  ...every(minute, 1, 5, 15, 30),
-  ...every(hour, 1, 3, 6, 12, 24, 48),
-  [7 * day, "week", 7 * day],
-  ...[1, 3, 6].map((n): TimeStep => [n * 30.4 * day, "month", n]),
-  ...[1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((n): TimeStep => [n * 365.25 * day, "year", n])
+const of = (length: number, unit: TimeUnit, ...counts: ReadonlyArray<number>) => counts.map((n): TimeStep => [n * length, "ms", n * length, unit])
+const months = (unit: TimeUnit, ...counts: ReadonlyArray<number>) => counts.map((n): TimeStep => [n * 30.4375 * day, "month", n, unit])
+
+/** Every step a time scale may take, from the finest. */
+export const timeSteps: ReadonlyArray<TimeStep> = [
+  ...of(1, "ms", 1, 2, 5, 10, 20, 50, 100, 200, 500),
+  ...of(second, "second", 1, 2, 5, 10, 15, 30),
+  ...of(minute, "minute", 1, 2, 5, 10, 15, 30),
+  ...of(hour, "minute", 1, 2, 3, 6, 12),
+  ...of(day, "day", 1, 2),
+  [7 * day, "week", 7 * day, "day"],
+  ...months("month", 1, 3, 6),
+  ...months("year", ...[1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((years) => years * 12))
 ]
 
-/** What a time tick is a start of. It decides how the tick is written. */
-export type TimeUnit = "year" | "month" | "day" | "minute" | "second" | "ms"
+/** The first and the last time that a chart can show. A date can go a little further, and a tick has to stand outside too. */
+export const lastTime = 8e15
 
 /** A tick of a time scale: the time, and what the clock shows then. */
 export interface TimeTick {
@@ -82,39 +85,36 @@ export interface TimeTick {
   readonly local: number
 }
 
-/** Calendar dates: the start of a year, a month, a Monday, a day, an hour. In UTC unless there is a zone. */
-export const timeTicks = (from: number, to: number, count: number, zone?: Zone): ReadonlyArray<TimeTick> => {
+/** The calendar dates of a step: the start of a year, a month, a Monday, a day, an hour. In UTC unless there is a zone. */
+export const timeTicks = (from: number, to: number, [length, counts, every]: TimeStep, zone?: Zone): ReadonlyArray<TimeTick> => {
   const toLocal = zone?.toLocal ?? ((at: number) => at)
   const toUtc = zone?.toUtc ?? ((local: number) => local)
-  const rough = (to - from) / Math.max(1, count)
-  if (!(rough > 0) || !Number.isFinite(rough)) return [{ at: from, local: toLocal(from) }]
-  const [length, unit, every] = timeSteps.find(([length]) => length >= rough * 0.75) ?? timeSteps[timeSteps.length - 1]!
   const all: Array<TimeTick> = []
   const add = (at: number, local: number) => {
     // An hour that the clock went past gives the same time as the one after it.
     if (at >= from && at <= to && (all.length === 0 || at > all[all.length - 1]!.at)) all.push({ at, local })
   }
-  if (unit === "ms" && length < hour) {
+  if (counts === "ms" && length < hour) {
     // Under an hour, the time is counted and not the clock. So an hour that comes twice has its ticks twice.
-    for (let at = Math.ceil(from / every) * every; at <= to && all.length < 1000; at += every) add(at, toLocal(at))
+    for (let at = Math.ceil(from / every) * every; at <= to; at += every) add(at, toLocal(at))
     return all
   }
   const [low, high] = [toLocal(from) - 2 * hour, toLocal(to) + 2 * hour]
-  if (unit === "ms" || unit === "week") {
-    // 1 January 1970 was a Thursday, so the first Monday is 4 days later.
-    const offset = unit === "week" ? 4 * day : 0
-    for (let local = Math.floor((low - offset) / every) * every + offset; local <= high && all.length < 1000; local += every) {
-      add(toUtc(local), local)
+  if (counts === "month") {
+    const date = new Date(low)
+    for (let month = Math.floor((date.getUTCFullYear() * 12 + date.getUTCMonth()) / every) * every;; month += every) {
+      date.setTime(0)
+      date.setUTCFullYear(Math.floor(month / 12), month % 12, 1)
+      if (!(date.getTime() <= high)) return all
+      add(toUtc(date.getTime()), date.getTime())
     }
-    return all
   }
-  const start = new Date(low)
-  const months = unit === "year" ? every * 12 : every
-  for (let month = Math.floor((start.getUTCFullYear() * 12 + start.getUTCMonth()) / months) * months; all.length < 1000; month += months) {
-    const date = new Date(0)
-    date.setUTCFullYear(Math.floor(month / 12), month % 12, 1)
-    if (date.getTime() > high) return all
-    add(toUtc(date.getTime()), date.getTime())
+  // 1 January 1970 was a Thursday, so the first Monday is 4 days later.
+  const offset = counts === "week" ? 4 * day : 0
+  for (let local = Math.floor((low - offset) / every) * every + offset; local <= high; local += every) {
+    const at = toUtc(local)
+    // A clock that is put forward never shows some hour. A day that starts in one still has its tick.
+    if (length >= day || toLocal(at) === local) add(at, local)
   }
   return all
 }
@@ -139,6 +139,16 @@ const timeFormats: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
   minute: { hour: "numeric", minute: "2-digit" },
   second: { hour: "numeric", minute: "2-digit", second: "2-digit" },
   ms: { second: "2-digit", fractionalSecondDigits: 3 }
+}
+
+/** What stands under the ticks of a unit, where it changes. */
+const underneath: Record<TimeUnit, Intl.DateTimeFormatOptions | undefined> = {
+  year: undefined,
+  month: timeFormats.year,
+  day: timeFormats.year,
+  minute: date,
+  second: date,
+  ms: timeFormats.minute
 }
 
 /** Making a format takes longer than drawing a small chart, so each one is made once. */
@@ -166,18 +176,24 @@ const timeFormat = once((locale, options: Intl.DateTimeFormatOptions) => {
   return made
 })
 
-/**
- * Writes the ticks of a time scale. Each one says only what is new: "2026", "Feb", "Mar". The first one also says the year
- * when no other tick does, since "Feb" alone does not tell which year it is.
- */
-export const timeTexts = (at: ReadonlyArray<number>, locale: string): ReadonlyArray<string> => {
-  const hasYear = at.some((each) => unitOf(each) === "year")
-  return at.map((each, index) => {
-    const unit = unitOf(each)
-    if (index > 0 || hasYear) return timeFormat(locale, timeFormats[unit]).format(each)
-    if (unit === "month") return timeFormat(locale, { month: "short", year: "numeric" }).format(each)
-    if (unit === "day") return timeFormat(locale, fullDate).format(each)
-    return timeFormat(locale, { ...date, ...timeFormats[unit] }).format(each)
+/** The words of a tick, and what stands under them: the day of an hour, the year of a month. */
+export interface Label {
+  readonly text: string
+  readonly under: string
+}
+
+/** Writes the ticks of a time scale. What is under them stands at the first one, and where it changes. */
+export const timeLabels = (at: ReadonlyArray<number>, locale: string, unit: TimeUnit): ReadonlyArray<Label> => {
+  const under = underneath[unit]
+  const hasNoon = unit === "minute" && timeFormat(locale, timeFormats.minute).resolvedOptions().hour12 === true
+  // "9 AM" says as much as "9:00 AM". "09" would not.
+  const text = timeFormat(locale, hasNoon && at.every((each) => each % hour === 0) ? { hour: "numeric" } : timeFormats[unit])
+  let before = ""
+  return at.map((each) => {
+    const now = under === undefined ? "" : timeFormat(locale, under).format(each)
+    const label = { text: text.format(each), under: now === before ? "" : now }
+    before = now
+    return label
   })
 }
 
@@ -206,6 +222,20 @@ export const finestOf = (all: Float64Array): TimeUnit => {
     if (unit === "month") finest = "month"
   }
   return finest
+}
+
+const units: ReadonlyArray<TimeUnit> = ["ms", "second", "minute", "day", "month", "year"]
+
+/** The finest unit that says something when rows come this often. A row each minute needs no seconds, however odd its time is. */
+export const unitFor = (all: Float64Array, step: number, every: Every | undefined): TimeUnit => {
+  const least = typeof every === "string"
+    ? every === "week" ? "day" : every === "hour" ? "minute" : every
+    : (every ?? step) >= minute
+    ? "minute"
+    : (every ?? step) >= second
+    ? "second"
+    : "ms"
+  return units[Math.max(units.indexOf(finestOf(all)), units.indexOf(least))]!
 }
 
 /** Whether the numbers are years, which are written with no sign between their digits. */
@@ -252,42 +282,50 @@ const fullFormats: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
   ms: { ...date, ...timeFormats.second, fractionalSecondDigits: 3 }
 }
 
-/** Writes what a clock and a calendar show, as fine as `unit` and no finer. */
-export const timeText = (at: number, locale: string, unit: TimeUnit): string =>
-  timeFormat(locale, fullFormats[unit]).format(at)
-
-/** Writes two times as one text that says what they share only once: "1 Oct 2026, 13:18 – 13:35". */
-export const timeRangeText = (from: number, to: number, locale: string, unit: TimeUnit): string =>
-  timeFormat(locale, fullFormats[unit]).formatRange(from, to)
-
-/** Writes the ticks of numbers, all in one style: in full under 10,000, and short from there, as in 10K and 20K. */
-export const numberTexts = (all: ReadonlyArray<number>, locale: string, canBeYears = false): ReadonlyArray<string> => {
-  const step = all.length > 1 ? Math.abs(all[1]! - all[0]!) : Math.abs(all[0] ?? 1) || 1
-  const highest = all.reduce((high, each) => Math.max(high, Math.abs(each)), 0)
-  const unit = highest >= 10_000 ? 1000 ** Math.min(4, Math.floor(Math.log10(highest) / 3)) : 1
-  const options: Intl.NumberFormatOptions = canBeYears && areYears(all)
-    ? { useGrouping: false }
-    : highest > 0 && (highest < 1e-6 || highest >= 1e18)
-    ? { notation: "scientific" }
-    : unit > 1
-    ? { notation: "compact" }
-    : {}
-  const fewest = options.notation === "scientific" ? 0 : Math.min(20, decimalsOf(step / unit))
-  let texts: ReadonlyArray<string> = []
-  // Not every language counts in thousands: 10,000 is 1万 in Japanese, and 15,000 is then 1.5万. More decimals until each differs.
-  for (let decimals = fewest; decimals <= 20; decimals++) {
-    const format = numberFormat(locale, { ...options, maximumFractionDigits: decimals })
-    texts = all.map((each) => format.format(each))
-    if (new Set(texts).size === all.length) break
-  }
-  return texts
+/**
+ * Writes what a clock and a calendar show, as fine as `unit` and no finer. With `to`, it writes both and says what they share only
+ * once: "1 Oct 2026, 13:18 – 13:35". A clock that shows UTC says so, since nobody who reads it would guess it.
+ */
+export const timeText = (locale: string, unit: TimeUnit, isUtc: boolean) => {
+  const format = timeFormat(locale, { ...fullFormats[unit], ...(isUtc && units.indexOf(unit) < 3 && { timeZoneName: "short" }) })
+  return (at: number, to?: number): string => (to === undefined ? format.format(at) : format.formatRange(at, to))
 }
 
-/** Writes one number where a person reads it. */
-export const numberText = (locale: string, all: ArrayLike<number> = []): (value: number) => string => {
-  const large = numberFormat(locale, { maximumFractionDigits: 2, ...(areYears(all) && { useGrouping: false }) })
+/** The fewest digits that write a number as it is, but for how a computer counts. */
+const digitsOf = (value: number): number => {
+  let digits = 1
+  while (digits < 15 && Number(value.toPrecision(digits)) !== value) digits++
+  return digits
+}
+
+/**
+ * Writes the ticks of numbers, all in one style: in full under 10,000, and short from there, as in 10K and 20K. Each has all of its
+ * digits: 15,000 is 1.5万 in Japanese, which does not count in thousands.
+ */
+export const numberTexts = (all: ReadonlyArray<number>, locale: string, canBeYears = false): ReadonlyArray<string> => {
+  const highest = Math.max(0, ...all.map(Math.abs))
+  const format = numberFormat(locale, {
+    maximumSignificantDigits: Math.max(1, ...all.map(digitsOf)),
+    ...(canBeYears && areYears(all)
+      ? { useGrouping: false }
+      : highest > 0 && (highest < 1e-6 || highest >= 1e18)
+      ? { notation: "scientific" }
+      : highest >= 10_000
+      ? { notation: "compact" }
+      : {})
+  })
+  return all.map((each) => format.format(each))
+}
+
+/**
+ * Writes one number where a person reads it, with two decimals, or with more when a difference of `fine` matters. A number that would
+ * then be zero has three digits.
+ */
+export const numberText = (locale: string, fine = 1, isYears = false): (value: number) => string => {
+  const decimals = Math.min(12, Math.max(2, -Math.floor(Math.log10(fine))))
+  const large = numberFormat(locale, { maximumFractionDigits: decimals, ...(isYears && { useGrouping: false }) })
   const small = numberFormat(locale, { maximumSignificantDigits: 3 })
-  return (value) => (Math.abs(value) >= 1 || value === 0 ? large : small).format(value)
+  return (value) => (value === 0 || Math.abs(value) >= 10 ** (1 - decimals) ? large : small).format(value)
 }
 
 /**

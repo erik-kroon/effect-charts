@@ -21,10 +21,10 @@ export const Ranking = <M>(h: Html.H<M>, { all }: Shares, label: string) => {
             h.td.attr("aria-hidden", "true").children(
               h.svg.attrs({ width: "100%", height: "12", ...(color === undefined ? { "data-tone": tone === 0 ? "0" : "1" } : { color }) })
                 .children(
-                  value !== null &&
+                  // Zero has no bar. What nobody knows says so in words.
+                  value !== null && value > 0 &&
                     h.rect.attrs({
-                      // A known zero is a thin line, so nobody takes it for an amount that is missing.
-                      width: most === 0 ? "2" : `${Math.max(0.4, Math.round((value / most) * 10_000) / 100)}%`,
+                      width: `${Math.max(0.4, Math.round((value / most) * 10_000) / 100)}%`,
                       height: "12",
                       rx: "3",
                       fill: "currentColor"

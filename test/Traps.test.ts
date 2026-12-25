@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
-import { Chart, Scene } from "../src/index.ts"
+import { Chart, Format, Log, Scene } from "../src/index.ts"
 import * as Scale from "../src/Scale.ts"
 
 // Mistakes that other chart libraries made, or that a study of them found here. research/other-libraries.md says which.
@@ -170,10 +170,14 @@ describe("the ticks", () => {
 describe("the finest unit of a million times", () => {
   it("is found at once", () => {
     const all = Float64Array.from({ length: 1_000_000 }, (_, i) => utc(2026, 0) + i * 1000)
-    const from = performance.now()
-    assert.strictEqual(Scale.finestOf(all), "second")
+    // The best of some, since a computer that does much else stops now and then.
+    const took = Array.from({ length: 8 }, () => {
+      const from = performance.now()
+      assert.strictEqual(Scale.finestOf(all), "second")
+      return performance.now() - from
+    })
     // Looking at each time by itself took 90 ms and more.
-    assert.isBelow(performance.now() - from, 40)
+    assert.isBelow(Math.min(...took), 40)
   })
 
   it.prop("is the same as when each time is looked at alone", [
@@ -183,5 +187,156 @@ describe("the finest unit of a million times", () => {
     const order = ["year", "month", "day", "minute", "second", "ms"]
     const finest = Math.max(...Array.from(all, (at) => order.indexOf(Scale.unitOf(at))))
     assert.strictEqual(Scale.finestOf(all), order[finest])
+  })
+})
+
+// Below is what a second study found, by trying to break the library. Each was wrong once.
+
+const x = Chart.number<unknown>((_, i) => i)
+const barsIn = (d: string) =>
+  d.split("M").slice(1).map((bar) => {
+    const [, left, wide] = /^(-?[\d.]+) .*? h?.*?h([\d.]+)/.exec(bar)!
+    return { left: Number(left), wide: Number(wide) }
+  })
+const known = (...values: ReadonlyArray<number | null>) => Chart.make(values, { x, marks: [Chart.line({ name: "A", y: (value) => value })] })
+
+describe("a time that is none", () => {
+  it("is said to be one, and does not keep the computer busy without end", () => {
+    const nanoseconds = [0, 1, 2].map((i) => 1.7e18 + i * 3.6e12)
+    assert.throws(() => Chart.make(nanoseconds, { x: Chart.time((at) => at), marks: [] }), /no time in milliseconds.*nanoseconds/)
+    assert.throws(() => Chart.make(["2026-01-01" as unknown as Date], { x: Chart.time((at) => at), marks: [] }), /"2026-01-01" is no place on x/)
+  })
+
+  it("is not something that happened at the first row", () => {
+    const chart = Chart.make([1, 2], { x: Chart.time((at) => at), marks: [], events: [{ name: "E", at: new Date("x") }], periods: [{ name: "P", from: new Date("x"), to: 5 }] })
+    assert.deepStrictEqual([chart.events, chart.periods], [[], []])
+  })
+})
+
+describe("very many bars", () => {
+  const sizeOf = { width: 640, height: 200 }
+
+  it("leave the places empty where no row is", () => {
+    const minutes = [0, 1, 700, 1400].map((minute) => Date.UTC(2026, 0, 1, 0, minute))
+    const scene = Scene.make(Chart.make(minutes, { x: Chart.time((at) => at), marks: [Chart.bar({ name: "A", y: () => 1 })] }), sizeOf)
+    const bars = barsIn(scene.layers[0]!.area)
+    assert.isTrue(bars.length >= 3 && bars.length <= 4 && bars.every(({ wide }) => wide < 3), JSON.stringify(bars))
+  })
+
+  it("keep what is estimated apart, and stand beside each other", () => {
+    const rows = Array.from({ length: 900 }, (_, i) => i)
+    const { layers } = Scene.make(
+      Chart.make(rows, {
+        x,
+        marks: [
+          Chart.bar({ name: "A", y: () => 3, estimate: { name: "Guess", when: (_, i) => i >= 450 } }),
+          Chart.bar({ name: "B", y: () => 9 })
+        ]
+      }),
+      sizeOf
+    )
+    const [settled, guess, other] = [layers[0]!.area, layers[0]!.estimate.area, layers[1]!.area].map(barsIn)
+    assert.isTrue(settled!.every(({ left }) => left < 322) && guess!.every(({ left }) => left > 317))
+    const taken = new Set([...settled!, ...guess!].map(({ left }) => left))
+    assert.isTrue(other!.length > 100 && other!.every(({ left }) => !taken.has(left)))
+  })
+
+  it("never lose the highest one", () => {
+    const rows = Float64Array.from({ length: 100_000 }, (_, i) => (i === 77_777 ? 50 : 1))
+    const scene = Scene.make(Chart.make(rows, { x, marks: [Chart.bar({ name: "A", y: rows })] }), sizeOf)
+    assert.strictEqual(scene.to, 50)
+    assert.include(scene.layers[0]!.area, "v-199")
+    assert.isBelow(scene.layers[0]!.area.length, 40_000)
+  })
+
+  it("do not grow when one row comes much later", () => {
+    const at = [...Array.from({ length: 60 }, (_, i) => i), 10_100]
+    assert.strictEqual(Chart.make(at, { x: Chart.number((each) => each), marks: [Chart.bar({ name: "A", y: () => 1 })] }).step, 1)
+  })
+})
+
+describe("a small part of a stack", () => {
+  it("can still be seen", () => {
+    const scene = Scene.make(Chart.make([1], { x, marks: [Chart.bar({ name: "A", y: () => 0.5, stack: "s" }), Chart.bar({ name: "B", y: () => 100, stack: "s" })] }), { width: 300, height: 240 })
+    assert.match(scene.layers[0]!.area, /v-1h/)
+  })
+
+  it("is as high as one can see, also alone", () => {
+    const scene = Scene.make(Chart.make([0.01, 100], { x, marks: [Chart.bar({ name: "A", y: (value) => value as number })] }), { width: 300, height: 240 })
+    // A corner and the rest of the side, together a pixel and a half.
+    assert.match(scene.layers[0]!.area, /^M[\d.]+ 240v0q0 -1.5 /)
+  })
+})
+
+describe("rows that are parts of x, at an edge", () => {
+  const chart = Chart.make([1000, 5, 2000], { x: Chart.number((_, i) => i * 10, { to: (_, i) => i * 10 + 10 }), marks: [Chart.bar({ name: "A", y: (v) => v })] })
+  const scene = Scene.make(chart, undefined, { from: 10, to: 20 })
+
+  it("are in view only when some of them is", () => {
+    assert.deepStrictEqual([Scene.inView(scene), scene.to], [[1, 2], 5])
+    assert.deepStrictEqual([10, 15, 19].map((at) => Scene.nearest(Scene.make(chart), at)), [1, 1, 1])
+    assert.strictEqual(Scene.markedOf(Scene.make(chart), { from: 11, to: 29 }).text, "10 – 30")
+  })
+
+  it("cannot lie over each other", () => {
+    assert.throws(() => Chart.make([0, 10, 30], { x: Chart.number((at) => at, { to: (at) => (at === 0 ? 100 : at + 10) }), marks: [] }), /after the next one starts/)
+  })
+})
+
+describe("a scale", () => {
+  it("of tens refuses an end at zero, and says why", () => {
+    assert.throws(() => Chart.make([1], { x, y: { scale: Log.log, domain: [0, 100] }, marks: [Chart.line({ name: "A", y: () => 1 })] }), /A scale of tens has no zero/)
+  })
+
+  it("holds numbers that are nearly too large, and places that stand alone", () => {
+    for (const chart of [known(1e308, -1e308, 5), Chart.make([1e17], { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: () => 1 })] })]) {
+      assert.notMatch(JSON.stringify(Scene.make(chart).layers.map(({ line, points }) => [line, points])), /NaN|Infinity/)
+    }
+  })
+
+  it("has only as many words as there is room for", () => {
+    for (const height of [12, 30, 48, 80, 240]) {
+      const places = Scene.make(known(0, 97), { width: 300, height }).yTicks.map(({ place }) => (place / 100) * height)
+      places.slice(1).forEach((place, i) => assert.isAtLeast(places[i]! - place, 15))
+      assert.isAtLeast(places.length, height < 16 ? 1 : 2)
+    }
+  })
+
+  it("does not pretend to have numbers when nobody knows a value", () => {
+    assert.deepStrictEqual(Scene.make(known(null, null)).yTicks, [])
+    assert.isTrue(Scene.make(known(null, null)).isEmpty)
+  })
+})
+
+describe("an estimate that nobody knows yet", () => {
+  it("does not make a guess of the last settled value", () => {
+    const chart = Chart.make([1, 2, null, null], { x, marks: [Chart.line({ name: "A", y: (value) => value, estimate: { name: "Guess", when: (_, i) => i > 1 } })] })
+    const { estimate } = Scene.make(chart).layers[0]!
+    assert.deepStrictEqual(estimate, { area: "", line: "", points: "" })
+  })
+})
+
+describe("the words of limits", () => {
+  const middles = (...ys: ReadonlyArray<number>) =>
+    Scene.make(Chart.make([0, 100], { x, marks: [Chart.line({ name: "A", y: (v) => v as number })], rules: ys.map((y) => ({ name: "Limit", y })) }), { width: 400, height: 240 })
+      .rules.map(({ middle }) => (middle / 100) * 240)
+
+  it("are apart, also when the limits are not", () => {
+    for (const all of [middles(70, 73), middles(98, 99, 100), middles(0, 1, 2, 3)]) {
+      all.forEach((one, i) => all.slice(i + 1).forEach((other) => assert.isAtLeast(Math.abs(one - other), 13)))
+      assert.isTrue(all.every((middle) => middle >= 5 && middle <= 235), all.join())
+    }
+  })
+
+  it("say the limit as it is, and not as a value is read", () => {
+    const chart = Chart.make([1], { x, y: { format: Format.bytes("en") }, marks: [], rules: [{ name: "Limit", y: 1.8125 * 1024 ** 3 }] })
+    assert.strictEqual(chart.valueText(1.8125 * 1024 ** 3), "1.81 GB")
+    assert.strictEqual(Scene.make(chart).rules[0]!.text, "1.8125 GB")
+  })
+})
+
+describe("two marks of one name", () => {
+  it("are refused, since nobody could tell them apart", () => {
+    assert.throws(() => Chart.make([1], { x, marks: [Chart.line({ name: "A", y: () => 1 }), Chart.bar({ name: "A", y: () => 1 })] }), /two marks have the name "A"/)
   })
 })

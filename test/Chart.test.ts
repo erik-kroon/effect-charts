@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { DateTime, Equal, Schema } from "effect"
 import { Chart, Scene } from "../src/index.ts"
+import * as Scale from "../src/Scale.ts"
 
 const Value = Schema.Int.check(Schema.isBetween({ minimum: -1e6, maximum: 1e6 }))
 const Values = Schema.Array(Schema.NullOr(Value)).check(Schema.isMinLength(1), Schema.isMaxLength(40))
@@ -86,21 +87,20 @@ describe("bars", () => {
     }
   })
 
-  it("show a known zero, and tell it from a value that nobody knows", () => {
+  it("have no ink for a zero, and tell it from a value that nobody knows", () => {
     const zero = sceneOf(rowsOf([0, 5]), [Chart.bar(a)])
     const missing = sceneOf(rowsOf([null, 5]), [Chart.bar(a)])
-    assert.strictEqual(zero.layers[0]!.area.split("M").length, 3)
+    assert.strictEqual(zero.layers[0]!.area.split("M").length, 2)
     assert.strictEqual(missing.layers[0]!.area.split("M").length, 2)
     assert.strictEqual(zero.missing.outline, "")
     assert.notStrictEqual(missing.missing.outline, "")
-    const stack = sceneOf(rowsOf([0, 5], [0, 5]), [Chart.bar({ ...a, stack: "s" }), Chart.bar({ ...b, stack: "s" })])
-    assert.strictEqual(stack.layers.map(({ area }) => area).join("").split("M").length, 4)
+    assert.strictEqual(Scene.read(zero, 0)!.items[0]!.text, "0")
   })
 })
 
 describe("a value that nobody knows", () => {
   const rows = [{ v: 1 }, { v: null }, { v: undefined }, { v: 4 }]
-  const chart = Chart.make(rows, { x: Chart.category((_, i) => String(i)), missing: "Saknas", marks: [Chart.line({ name: "A", y: ({ v }) => v })] })
+  const chart = Chart.make(rows, { x: Chart.category((_, i) => String(i)), words: { missing: "Saknas" }, marks: [Chart.line({ name: "A", y: ({ v }) => v })] })
 
   it("is said to be missing, and never to be zero", () => {
     const [item] = Scene.read(Scene.make(chart), 1)!.items
@@ -211,14 +211,15 @@ describe("the words of the scales", () => {
     const chart = Chart.make(names, { x: Chart.category((name) => name), marks: [Chart.bar({ name: "A", y: () => 1 })] })
     for (const width of [200, 360, 900]) {
       const { xTicks } = Scene.make(chart, { width, height: 200 })
-      const spans = xTicks.map(({ anchor, place, text }) => {
-        const [at, wide] = [(place / 100) * width, text.length * 6.6]
-        const from = anchor === "start" ? at : anchor === "end" ? at - wide : at - wide / 2
-        return [from, from + wide] as const
+      const spans = xTicks.map(({ middle, text }) => {
+        const [at, wide] = [(middle / 100) * width, Scale.widthOf(text)]
+        return [at - wide / 2, at + wide / 2] as const
       })
       assert.isAtLeast(spans.length, 2)
       spans.slice(1).forEach(([from], i) => assert.isAbove(from, spans[i]![1]))
-      assert.isTrue(spans[0]![0] >= 0 && spans[spans.length - 1]![1] <= width)
+      assert.isTrue(spans[0]![0] >= -0.1 && spans[spans.length - 1]![1] <= width + 0.1)
+      // One step for all of them, also where some would have had room for more.
+      assert.strictEqual(new Set(xTicks.slice(1).map(({ value }, i) => value - xTicks[i]!.value)).size, 1)
     }
   })
 })

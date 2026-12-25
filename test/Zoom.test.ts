@@ -47,13 +47,11 @@ layer(TestHost.layer(), { buildPerTest: true })("zooming", (it) => {
       assert.deepStrictEqual(play.root.emitted.slice(1), [PlotEvents.Zoomed({ window: null })])
     }))
 
-  it.effect("forgets a drag that was given up, or that has no rows", () =>
+  it.effect("forgets a drag that was given up", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, props)
       yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.6 }))
       yield* play.mounted(Follow, Followed.GaveUp())
-      yield* play.mounted(Follow, Followed.Dropped())
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.201, to: 0.204 }))
       yield* play.mounted(Follow, Followed.Dropped())
       assert.deepStrictEqual(play.root.emitted, [])
     }))
@@ -96,7 +94,7 @@ layer(TestHost.layer(), { buildPerTest: true })("zooming", (it) => {
       const before = play.root.emitted.length
       yield* play.expect(tickOf("100")).toExist()
       assert.strictEqual(play.root.emitted.length, before)
-      yield* play.expectMount(Follow({ zoom: false }))
+      yield* play.expectMount(Follow({ zoom: false, from: 0, to: 100 }))
     }))
 
   it.effect("only tells it when the owner decides what is in view", () =>
@@ -135,7 +133,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { other: at(101) })
       yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
-      yield* play.expect(inside("two", reading)).toHaveText("4040A5B")
+      yield* play.expect(inside("two", reading)).toBeAbsent()
+      yield* play.expect(inside("two", Locator.className("ec-chip"))).toHaveText("405")
       yield* play.mounted(plotOf("one"), Follow, Followed.Left())
       yield* play.expect(reading).toBeAbsent()
       assert.deepStrictEqual(play.root.emitted, [{ told: GroupEvents.Read({ x: 40 }) }, { told: GroupEvents.Read({ x: null }) }])
@@ -168,9 +167,10 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { other: at(31) })
       yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.31, down: 0 }))
-      yield* play.expect(inside("two", reading)).toHaveText("3030A5B")
+      yield* play.expect(inside("two", Locator.className("ec-chip"))).toHaveText("305")
       yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.6, down: 0 }))
-      yield* play.expect(inside("two", reading)).toBeAbsent()
+      yield* play.expect(inside("two", Locator.className("ec-chip"))).toBeAbsent()
+      yield* play.expect(inside("two", Locator.className("ec-cursor"))).toBeAbsent()
       yield* play.expect(inside("one", reading)).toExist()
     }))
 

@@ -48,7 +48,7 @@ describe("ticks in a zone", () => {
   it.prop("have one for each day, also when a day has no midnight", [Zones, Times], ([name, seconds]) => {
     const zone = zones.get(name)!
     const from = seconds * 1000
-    const ticks = Scale.timeTicks(from, from + 10 * day, 10, zone)
+    const ticks = Scale.timeTicks(from, from + 10 * day, [day, "ms", day, "day"], zone)
     ticks.slice(1).forEach((tick, i) => assert.isTrue(tick.at > ticks[i]!.at))
     for (const tick of ticks) {
       assert.strictEqual(tick.local % day, 0)
@@ -58,17 +58,17 @@ describe("ticks in a zone", () => {
     }
   })
 
-  it("stand on whole hours of the clock through a change", () => {
-    const zone = zones.get("Europe/Stockholm")!
-    const from = zone.toUtc(at("2026-03-28T18:00Z"))
-    const ticks = Scale.timeTicks(from, from + 24 * hour, 8, zone)
-    assert.deepStrictEqual(Scale.timeTexts(ticks.map(({ local }) => local), "sv-SE"), ["28 mars 18:00", "21:00", "29 mars", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00"].slice(0, ticks.length))
+  const clocks = (from: number, to: number, step: Scale.TimeStep) =>
+    Scale.timeTicks(from, to, step, zones.get("Europe/Stockholm")!).map(({ local }) => new Date(local).toISOString().slice(11, 16))
+
+  it("stand on whole hours of the clock through a change, and never on an hour that the clock went past", () => {
+    const from = zones.get("Europe/Stockholm")!.toUtc(at("2026-03-28T18:00Z"))
+    assert.deepStrictEqual(clocks(from, from + 23 * hour, [3 * hour, "ms", 3 * hour, "minute"]), ["18:00", "21:00", "00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00"])
+    assert.deepStrictEqual(clocks(from + 6 * hour, from + 10 * hour, [hour, "ms", hour, "minute"]), ["00:00", "01:00", "03:00", "04:00", "05:00"])
   })
 
   it("are twice in the hour that comes twice", () => {
-    const zone = zones.get("Europe/Stockholm")!
-    const texts = Scale.timeTexts(Scale.timeTicks(at("2026-10-25T00:00Z"), at("2026-10-25T02:00Z"), 4, zone).map(({ local }) => local), "sv-SE")
-    assert.deepStrictEqual(texts.slice(1), ["02:30", "02:00", "02:30", "03:00"])
+    assert.deepStrictEqual(clocks(at("2026-10-25T00:00Z"), at("2026-10-25T02:00Z"), [hour / 2, "ms", hour / 2, "minute"]), ["02:00", "02:30", "02:00", "02:30", "03:00"])
   })
 })
 

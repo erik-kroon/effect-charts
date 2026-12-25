@@ -3,7 +3,7 @@ import { BrowserHost, Html } from "effect/ui/html"
 import { view } from "../examples/from-json.ts"
 import { Figure, PlotGroup } from "../src/index.ts"
 import * as data from "./data.ts"
-import { kinds, scattered } from "./kinds.ts"
+import { kinds, more, scattered } from "./kinds.ts"
 
 const charts = [
   ["Kassa per månad", data.cash],
@@ -27,7 +27,7 @@ const Demo = Html.component({ name: "Demo", model: Schema.Null, message: Schema.
         )
     }),
     charts.map(([label, chart]) => h.section.key(label).children(h.h2(label), Figure(h, { key: label, props: { chart, label } }))),
-    [scattered, ...kinds.map(({ drawing }) => drawing)].map((drawing) => h.section.key(drawing.title).children(h.h2(drawing.title), view(h, drawing)))
+    [...more, scattered, ...kinds.map(({ drawing }) => drawing)].map((drawing) => h.section.key(drawing.title).children(h.h2(drawing.title), view(h, drawing)))
   )
 })
 

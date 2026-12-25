@@ -35,7 +35,7 @@ export const lowerBound = (xs: Column, at: number): number => {
 }
 
 /** The first index whose value is more than `at`. */
-const upperBound = (xs: Column, at: number): number => {
+export const upperBound = (xs: Column, at: number): number => {
   let low = 0
   let high = xs.length
   while (low < high) {
@@ -437,17 +437,15 @@ export const area = (xs: Column, low: Column, high: Column, range: Range, view: 
   return d
 }
 
-/** The width of a bar, and how far its left side stands from the place of its row, in pixels. */
-export interface Slot {
-  readonly width: number
-  readonly offset: number
+/** Where the bars of a mark stand: the row of each, its left side and its width, in pixels. */
+export interface Stand {
+  readonly rows: ArrayLike<number>
+  readonly lefts: ArrayLike<number>
+  readonly widths: ArrayLike<number>
 }
 
-/** Bars thinner than this cannot be told apart, so they are drawn as the space that they fill together. */
-const thinnest = 1.5
-
-/** The least height of a bar, so that a known zero is a thin line and nobody takes it for a gap. */
-export const leastHeight = 1.5
+/** The least height of a bar that is not zero. A zero has no height, since ink is read as an amount. */
+const leastHeight = 1.5
 
 /** Two parts of a stack have two pixels between them. */
 const apart = 2
@@ -457,39 +455,32 @@ const apart = 2
  * the rows, so that estimates can have a path of their own.
  */
 export const bars = (
-  xs: Column,
   low: Column,
   high: Column,
-  range: Range,
   view: View,
-  slot: Slot,
+  { lefts, rows, widths }: Stand,
   isEnd: (index: number) => boolean,
-  isDrawn: (index: number) => boolean,
-  ends?: Column
+  isDrawn: (index: number) => boolean
 ): string => {
-  if (slot.width < thinnest) return denseArea(xs, low, high, range, view)
-  const [first, last] = range
   const box = boxOf(view)
   const within = (y: number) => Math.max(box.top, Math.min(box.foot, y))
   let d = ""
-  for (let i = first; i < last; i++) {
+  for (let k = 0; k < rows.length; k++) {
+    const i = rows[k]!
     const from = low[i]!
     const to = high[i]!
-    if (from !== from || to !== to || !isDrawn(i)) continue
-    const start = placeX(view, xs[i]!)
-    // A row that is a part of x has a bar as wide as itself, but for a pixel between it and the next.
-    const width = ends === undefined ? slot.width : Math.max(0.5, placeX(view, ends[i]!) - start - 1)
-    const x = ends === undefined ? start + slot.offset : start + 0.5
+    if (from !== from || to !== to || from === to || !isDrawn(i)) continue
+    const [x, width] = [lefts[k]!, widths[k]!]
     if (x > box.right || x + width < box.left) continue
     const y = within(placeY(view, from))
     const end = within(placeY(view, to))
     // Not a part of the bar is in the plot.
-    if (y === end && from !== to) continue
+    if (y === end && y !== placeY(view, from)) continue
     const up = to >= from ? -1 : 1
     const length = Math.abs(end - y)
     const isOuter = isEnd(i)
-    const height = isOuter ? Math.max(leastHeight, length) : length - apart
-    if (height <= 0) continue
+    // A part that is thinner than the space between two parts can still be seen.
+    const height = isOuter ? Math.max(leastHeight, length) : Math.max(1, length - apart)
     const r = isOuter ? Math.min(4, width / 2, height) : 0
     d += `M${round(x)} ${round(y)}v${round(up * (height - r))}`
     d += r > 0
@@ -502,7 +493,7 @@ export const bars = (
 
 /** Fields over the whole height, from left to right, and the slanted lines in them. */
 export const fields = (all: ReadonlyArray<readonly [from: number, to: number]>, height: number) => {
-  const every = 6
+  const every = 8
   let outline = ""
   let hatching = ""
   for (const [from, to] of all) {

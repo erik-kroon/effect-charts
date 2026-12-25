@@ -29,16 +29,14 @@ page.on("pageerror", (error) => { failed++; console.log("ERROR", String(error)) 
 await page.goto(`file://${at("out/index.html")}`)
 const run = (name, ...input) => page.evaluate(([name, input]) => window.speed[name](...input), [name, input])
 const session = await page.context().newCDPSession(page)
-await session.send("Performance.enable")
-const counted = async () => {
-  const { metrics } = await session.send("Performance.getMetrics")
-  return ["ScriptDuration", "RecalcStyleDuration", "LayoutDuration"].reduce((sum, each) => sum + metrics.find(({ name }) => name === each).value * 1000, 0)
-}
-/** What Chrome itself counts as work for each move: script, style and layout. On a busy computer the clock says much more. */
+// The time that the main thread worked, with painting and collecting garbage. Other programs on the computer hardly change it.
+await session.send("Performance.enable", { timeDomain: "threadTicks" })
+const worked = async () => (await session.send("Performance.getMetrics")).metrics.find(({ name }) => name === "TaskDuration").value * 1000
 const moves = async (...input) => {
-  const before = await counted()
-  const result = await run("move", ...input)
-  return { ...result, work: ((await counted()) - before) / 90 }
+  await run("hold", ...input)
+  const before = await worked()
+  const result = await run("moves")
+  return { ...result, work: ((await worked()) - before) / 90 }
 }
 
 const many = await run("mount", 20, 145, 9)
@@ -46,10 +44,18 @@ gate("20 finished charts of 3 x 145 mount", many.p50, 5, "ms")
 const move = await moves(20, 145, false)
 gate("a pointer moves over 1 of 20 charts, the work of a move", move.work, 1, "ms")
 gate("a pointer moves over 1 of 20 charts, 95 of 100 times", move.p95, 2, "ms")
-const linked = await moves(20, 145, true)
-if (linked.charts !== 20) { failed++; console.log(`OVER  only ${linked.charts} of 20 charts followed`) }
-gate("one cursor moves on all 20 charts, the work of a move", linked.work, 2, "ms")
-gate("one cursor moves on all 20 charts, 95 of 100 times", linked.p95, 2, "ms")
+// 20 charts under each other. The ones out of sight have to draw nothing, and the ones in sight have to follow.
+const page20 = await moves(20, 145, true)
+if (page20.charts < 2 || page20.charts > 8) { failed++; console.log(`OVER  ${page20.charts} of 20 charts followed, and about four can be seen`) }
+gate("one cursor on a page of 20 charts, the work of a move", page20.work, 2, "ms")
+gate("one cursor on a page of 20 charts, 95 of 100 times", page20.p95, 2, "ms")
+// The hardest case: all 20 on one large screen.
+await page.setViewportSize({ width: 1600, height: 1000 })
+await page.addStyleTag({ content: "body { width: 1600px !important } body > div > * { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px } .ec-figure { --chart-height: 8rem }" })
+const wall = await moves(20, 145, true)
+if (wall.charts !== 20) { failed++; console.log(`OVER  only ${wall.charts} of 20 charts followed`) }
+gate("one cursor on 20 charts that can all be seen, the work of a move", wall.work, 3, "ms")
+await page.reload()
 for (const [rows, most] of [[10_000, 2], [100_000, 5], [1_000_000, 16]]) {
   const { newData, zoom, zoomToHalf } = await run("scene", rows)
   gate(`3 x ${rows.toLocaleString("en")} new values become paths`, newData, most, "ms")

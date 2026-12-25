@@ -4,7 +4,6 @@ import { Effect } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import assert from "node:assert/strict"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { createRequire } from "node:module"
 import { launch } from "./chrome.mjs"
 import * as data from "../../demo/data.ts"
 import { Figure } from "../../src/index.ts"
@@ -15,13 +14,9 @@ mkdirSync(at("out"), { recursive: true })
 await build({ entryPoints: [at("page.ts")], bundle: true, minify: true, format: "iife", outfile: at("out/page.js"), logLevel: "error" })
 writeFileSync(at("out/charts.css"), readFileSync(at("../../src/charts.css")))
 
-// Effect 4.2.1 writes a style that changes as an attribute, which a strict policy refuses. 4.2.2 sets it in another way.
-const isStrict = createRequire(import.meta.url)("effect/package.json").version !== "4.2.1"
-if (!isStrict) console.log("With Effect 4.2.1, the policy of the pages lets styles through")
-
 /** A page of its own for each check. The policy refuses every style that is written in the page. */
 const html = (body = "") => `<!doctype html><html lang="en"><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="style-src 'self' file:${isStrict ? "" : " 'unsafe-inline'"}; script-src 'self' file:">
+<meta http-equiv="Content-Security-Policy" content="style-src 'self' file:; script-src 'self' file:">
 <meta name="viewport" content="width=device-width"><link rel="stylesheet" href="charts.css"><div id="app">${body}</div><button>Next</button><script src="page.js"></script></html>`
 
 const only = process.argv[2]
@@ -146,7 +141,8 @@ await check("a key that the chart does not use still belongs to the page", async
 await check("a finger reads, what it read stays, and a tap beside it ends it", async (page, plot, reading) => {
   await mount(page, "result")
   const box = await plot.boundingBox()
-  assert.equal(await plot.evaluate((node) => getComputedStyle(node).touchAction), "pan-y")
+  // With two fingers the browser may zoom the page, since this chart does not zoom.
+  assert.equal(await plot.evaluate((node) => getComputedStyle(node).touchAction), "pan-y pinch-zoom")
   await page.touchscreen.tap(box.x + box.width / 2, box.y + 80)
   await soon(async () => assert.equal(await reading.count(), 1))
   await page.touchscreen.tap(box.x + 20, box.y + box.height + 150)
@@ -181,11 +177,11 @@ for (const width of [320, 390, 700]) {
     for (const across of [0.01, 0.3, 0.49, 0.51, 0.7, 0.99]) {
       await page.mouse.move(box.x + box.width * across, box.y + 40)
       await soon(async () => {
-        const { width: wide, x } = await reading.boundingBox()
+        const { height, width: wide, x, y } = await reading.boundingBox()
         assert.ok(x >= 0 && x + wide <= width, `from ${x} to ${x + wide} at ${across}`)
-        // Clear of the row that it is about.
+        // Clear of the row that it is about: beside it, or over the whole plot when that is narrow.
         const row = box.x + box.width * across
-        assert.ok(x > row - box.width / 20 || x + wide < row + box.width / 20)
+        assert.ok(box.width <= 320 ? y + height <= box.y + 1 : x > row - box.width / 20 || x + wide < row + box.width / 20)
       })
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -197,7 +193,7 @@ const pair = async (page) => {
   await page.locator(".ec-plot").nth(1).waitFor()
   await page.waitForTimeout(80)
   const box = await page.locator(".ec-plot").first().boundingBox()
-  const ticks = (i) => page.locator(".ec-frame").nth(i).locator(".ec-axis:last-child .ec-tick").allInnerTexts()
+  const ticks = (i) => page.locator(".ec-frame").nth(i).locator(".ec-axis:last-child .ec-tick").allTextContents()
   return { box, ticks, told: () => page.evaluate(() => window.page.told()) }
 }
 
@@ -239,6 +235,7 @@ await check("Escape forgets a drag, and a small one is a click", async (page) =>
   await page.mouse.move(box.x + 260, box.y + 60)
   await page.mouse.up()
   await page.waitForTimeout(40)
+  assert.equal(await page.locator("[data-clicks]").getAttribute("data-clicks"), "0")
   await page.mouse.move(box.x + 100, box.y + 60)
   await page.mouse.down()
   await page.mouse.move(box.x + 103, box.y + 60)
@@ -307,6 +304,55 @@ await check("the words of the scales stay inside the figure and apart", async (p
   }
 }, { width: 320 })
 
+await check("on paper there is a chart and no pointer, also when what is read was open", async (page, plot, reading) => {
+  await mount(page, "result")
+  const box = await plot.boundingBox()
+  await page.mouse.move(box.x + 100, box.y + 50)
+  await reading.waitFor()
+  await page.emulateMedia({ media: "print" })
+  assert.equal(await reading.isVisible(), false)
+  assert.ok(await page.locator(".ec-marks").isVisible())
+  // A page of paper is narrower than the screen, and places are parts of the plot.
+  await page.setViewportSize({ width: 400, height: 600 })
+  assert.ok((await page.locator(".ec-marks").boundingBox()).width < 400)
+})
+
+if ((process.env.BROWSER ?? "chromium") === "chromium") await check("with the colours of the system, the scale and what is read can still be seen", async (page, plot, reading) => {
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" })
+  await mount(page, "result")
+  const box = await plot.boundingBox()
+  await page.mouse.move(box.x + 100, box.y + 50)
+  await reading.waitFor()
+  const seen = await page.evaluate(() => {
+    const of = (selector) => getComputedStyle(document.querySelector(selector))
+    return { border: of(".ec-reading").borderTopStyle, tick: of(".ec-tick").fill, ground: getComputedStyle(document.body).backgroundColor, motion: of(".ec-mark").transitionDuration }
+  })
+  assert.equal(seen.border, "solid")
+  assert.equal(seen.motion, "0s")
+  assert.notEqual(seen.tick, seen.ground)
+})
+
+if ((process.env.BROWSER ?? "chromium") === "chromium") await check("thousands of new charts leave nothing behind", async (page, plot) => {
+  await page.evaluate(() => window.page.live())
+  await plot.waitFor()
+  const session = await page.context().newCDPSession(page)
+  const used = async () => {
+    await session.send("HeapProfiler.collectGarbage")
+    return (await session.send("Runtime.getHeapUsage")).usedSize
+  }
+  const next = (count) => page.evaluate(async (count) => {
+    for (let i = 0; i < count; i++) {
+      window.page.next()
+      if (i % 20 === 0) await new Promise((resolve) => setTimeout(resolve))
+    }
+  }, count)
+  await next(400)
+  const before = await used()
+  await next(3000)
+  const after = await used()
+  assert.ok(after - before < 1_000_000, `${before} became ${after}`)
+})
+
 await check("a chart with no rows says so", async (page) => {
   await page.evaluate(() => window.page.mountEmptyRows())
   await page.getByText("No data").waitFor()
@@ -356,15 +402,17 @@ await check("a pie is read under the mouse, by its names, and by its keys", asyn
   assert.notEqual(await round.evaluate((node) => getComputedStyle(node).outlineStyle), "none")
 })
 
-for (const width of [320, 390]) {
+for (const width of [320, 390, 700]) {
   await check(`a heatmap is read cell by cell, and what is read stays inside the page at ${width} pixels`, async (page, plot, reading) => {
     await kind(page, "Errors by service and hour")
     const box = await plot.boundingBox()
-    for (const [across, down, words] of [[0.01, 0.05, "checkout, 00:00"], [0.99, 0.05, "checkout, 23:00"], [0.51, 0.3, "search, 12:00"], [0.02, 0.7, "mail, 00:00"], [0.51, 0.95, "a-service-with-a-name-that-is-far-too-long, 12:00"], [0.47, 0.95, "a-service-with-a-name-that-is-far-too-long, 11:00"], [0.99, 0.95, "a-service-with-a-name-that-is-far-too-long, 23:00"]]) {
+    const long = "a-service-with-a-name-that-is-far-too-long"
+    for (const [across, down, name, time] of [[0.005, 0.05, "checkout", "14 Dec 2026, 09:00"], [0.995, 0.05, "checkout", "16 Dec 2026, 08:00"], [0.495, 0.3, "search", "15 Dec 2026, 08:00"], [0.01, 0.7, "mail", "14 Dec 2026, 09:00"], [0.505, 0.95, long, "15 Dec 2026, 09:00"], [0.495, 0.95, long, "15 Dec 2026, 08:00"]]) {
       await page.mouse.move(box.x + box.width * across, box.y + box.height * down)
-      await soon(async () => assert.ok((await reading.innerText()).startsWith(words), `${await reading.innerText()} is not ${words}`))
+      // Each browser has its own words between a date and a clock.
+      await soon(async () => assert.deepEqual((await reading.innerText()).replace(" at ", ", ").split(/\n+/).slice(0, 2), [time, name]))
       const { width: wide, x } = await reading.boundingBox()
-      assert.ok(x >= 0 && x + wide <= width, `from ${x} to ${x + wide} at ${words}`)
+      assert.ok(x >= 0 && x + wide <= width, `from ${x} to ${x + wide} at ${name}`)
       // The frame stands on the cell that is read.
       const cell = await page.locator(".ec-cell").boundingBox()
       const [left, top] = [box.x + box.width * across, box.y + box.height * down]
@@ -373,6 +421,87 @@ for (const width of [320, 390]) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }, { width })
 }
+
+for (const height of ["1.5rem", "5rem", "8rem", "15rem"]) {
+  await check(`the words of the scale stand beside their lines in a plot of ${height}`, async (page) => {
+    await page.evaluate((height) => document.documentElement.style.setProperty("--chart-height", height), height)
+    await mount(page, "latency")
+    const found = await page.evaluate(() => {
+      const middle = (node) => { const { bottom, top } = node.getBoundingClientRect(); return (top + bottom) / 2 }
+      return {
+        words: [...document.querySelectorAll(".ec-axis:first-child .ec-tick")].map(middle),
+        lines: [...document.querySelectorAll(".ec-grid, .ec-zero")].map(middle)
+      }
+    })
+    assert.equal(found.words.length, found.lines.length)
+    found.words.forEach((at, i) => assert.ok(Math.abs(at - found.lines[i]) < 2, `${at} beside ${found.lines[i]}`))
+  })
+}
+
+await check("a page that goes from right to left still has a chart that can be read", async (page, plot, reading) => {
+  await page.evaluate(() => (document.documentElement.dir = "rtl"))
+  await mount(page, "cpu")
+  const box = await plot.boundingBox()
+  const words = await page.locator(".ec-axis .ec-tick, .ec-note").evaluateAll((all) => all.map((node) => node.getBoundingClientRect()).map(({ left, right }) => ({ left, right })))
+  assert.ok(words.every(({ left, right }) => left >= -1 && right <= 701), JSON.stringify(words))
+  await page.mouse.move(box.x + 5, box.y + 40)
+  await soon(async () => assert.match(await plot.getAttribute("aria-valuetext"), /22:0\d/))
+  assert.ok((await reading.boundingBox()).x > box.x)
+})
+
+await check("a name with no spaces does not make the page wider", async (page, plot, reading) => {
+  await page.evaluate(() => window.page.longNames())
+  await plot.waitFor()
+  const box = await plot.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + 40)
+  await reading.waitFor()
+  const { width, x } = await reading.boundingBox()
+  assert.ok(x >= 0 && x + width <= 320, `from ${x} to ${x + width}`)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+}, { width: 320 })
+
+await check("a chart that is removed and one that comes disturb nobody, and a hidden one is drawn when it is seen", async (page) => {
+  const { box } = await pair(page)
+  await page.evaluate(() => { document.querySelectorAll(".ec-figure")[1].style.marginTop = "3000px" })
+  await page.waitForTimeout(150)
+  await page.mouse.move(box.x + 200, box.y + 60)
+  await soon(async () => assert.equal(await page.locator(".ec-reading").count(), 1))
+  assert.equal(await page.locator(".ec-chip").count(), 0)
+  await page.evaluate(() => { document.querySelectorAll(".ec-figure")[1].style.marginTop = "0" })
+  await soon(async () => assert.equal(await page.locator(".ec-chip").count(), 1))
+})
+
+await check("new data moves under a pointer that rests, and what is read is what is under it", async (page, plot) => {
+  await page.evaluate(() => window.page.live())
+  await plot.waitFor()
+  await page.waitForTimeout(80)
+  const box = await plot.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + 60)
+  await soon(async () => assert.equal(await plot.getAttribute("aria-valuetext"), "50, A: 50"))
+  const before = await page.locator(".ec-cursor").getAttribute("x1")
+  await page.evaluate(() => window.page.next())
+  await soon(async () => assert.equal(await plot.getAttribute("aria-valuetext"), "80, A: 80"))
+  assert.equal(await page.locator(".ec-cursor").getAttribute("x1"), before)
+})
+
+// Only Chromium can be told to move two fingers.
+if ((process.env.BROWSER ?? "chromium") === "chromium") await check("two fingers zoom", async (page) => {
+  const { box, told } = await pair(page)
+  const session = await page.context().newCDPSession(page)
+  const fingers = (type, ...places) => session.send("Input.dispatchTouchEvent", { type, touchPoints: places.map((across, id) => ({ id, x: box.x + box.width * across, y: box.y + 90 })) })
+  await fingers("touchStart", 0.4)
+  await fingers("touchStart", 0.4, 0.6)
+  for (let by = 0.02; by <= 0.2; by += 0.02) {
+    await fingers("touchMove", 0.4 - by, 0.6 + by)
+    await page.waitForTimeout(20)
+  }
+  await fingers("touchEnd")
+  await soon(async () => {
+    const { from, to } = (await told()).filter(({ _tag }) => _tag === "Zoomed").at(-1).window
+    // From a fifth of the plot between them to three fifths: a third is in view.
+    assert.ok(Math.abs((to - from) / (144 * 60_000) - 1 / 3) < 0.05, `${(to - from) / (144 * 60_000)}`)
+  })
+}, { touch: true })
 
 await check("the pointer reads the dot that is nearest", async (page, plot) => {
   await kind(page, "Size against time")

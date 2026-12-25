@@ -12,7 +12,10 @@ import * as UiSchema from "effect/ui/UiSchema"
 /** `across` and `down` are from 0 to 1, from the top left corner of the element. */
 export const Followed = UiSchema.TaggedEnum({
   Resized: { width: Schema.Number, height: Schema.Number },
-  Moved: { across: Schema.Number, down: Schema.Number },
+  /** Whether it can be seen, or is nearly on the screen. Until this is told, it can. */
+  Seen: { isSeen: Schema.Boolean },
+  /** `isAgain` is a pointer that stands still while what is under it moves. */
+  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean) },
   Left: {},
   /** A drag goes on. It may go to the left, so `from` can be more than `to`. */
   Dragged: { from: Schema.Number, to: Schema.Number },
@@ -24,7 +27,9 @@ export const Followed = UiSchema.TaggedEnum({
   Wheeled: { across: Schema.Number, by: Schema.Number, sideways: Schema.Number },
   /** The wheel has been still for a moment. */
   Rested: {},
-  PressedTwice: {}
+  PressedTwice: {},
+  /** A click or a tap, and not the end of a drag. */
+  Pressed: { across: Schema.Number, down: Schema.Number }
 })
 export type Followed = typeof Followed.Type
 
@@ -38,7 +43,6 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
   const page = node.ownerDocument.defaultView
   const stopping = new AbortController()
   const { signal } = stopping
-  node.style.touchAction = "pan-y"
 
   const observer = page?.ResizeObserver === undefined
     ? undefined
@@ -47,11 +51,26 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
       if (width > 0 && height > 0) tell(Followed.Resized({ width, height }))
     })
   observer?.observe(node)
+  const seeing = page?.IntersectionObserver === undefined
+    ? undefined
+    : new page.IntersectionObserver((entries) => {
+      const isSeen = entries[entries.length - 1]!.isIntersecting
+      if (isSeen !== wasSeen) tell(Followed.Seen({ isSeen }))
+      wasSeen = isSeen
+    }, { rootMargin: "100px" })
+  let wasSeen = true
+  seeing?.observe(node)
 
   let frame: number | undefined
   /** Where the pointer is, until the frame tells it. */
   let at: readonly [x: number, y: number] | undefined
   let place = ""
+  /** Where the pointer was last, while it is over the element. */
+  let over: readonly [x: number, y: number] | undefined
+  let isAgain = false
+  /** The fingers on the element, and how far they were from each other. */
+  const fingers = new Map<number, number>()
+  let isSpent = false
   /** Whether a finger was lifted here, and left what it read. */
   let isHeld = false
   let drag: { readonly from: number; readonly id: number; isDrag: boolean } | undefined
@@ -72,8 +91,9 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     if (at === undefined) return
     const across = part(at[0], box.left, box.width)
     if (drag?.isDrag === true) tell(Followed.Dragged({ from: part(drag.from, box.left, box.width), to: across }))
-    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height) }))
+    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }) }))
     at = undefined
+    isAgain = false
   }
   const soon = () => {
     frame ??= page?.requestAnimationFrame(onFrame)
@@ -84,7 +104,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
   }
 
   const leave = () => {
-    at = undefined
+    at = over = undefined
     isHeld = false
     tell(Followed.Left())
   }
@@ -93,6 +113,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     const { id, isDrag } = drag
     drag = undefined
     if (!isDrag) return
+    isSpent = true
     if (node.hasPointerCapture(id)) node.releasePointerCapture(id)
     tell(Followed.GaveUp())
   }
@@ -104,14 +125,43 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     options?: AddEventListenerOptions
   ) => target?.addEventListener(name, listener as EventListener, { ...options, signal })
 
-  on(node, "pointerdown", (event) => {
-    at = [event.clientX, event.clientY]
+  /** The pointer is here now. */
+  const point = (event: PointerEvent) => {
+    at = over = [event.clientX, event.clientY]
+    isAgain = false
     isHeld = event.pointerType === "touch"
-    // A finger reads. It cannot also drag, or nobody could read with it.
-    if (isZoomable() && event.button === 0 && !isHeld) drag = { from: event.clientX, id: event.pointerId, isDrag: false }
     soon()
+  }
+  /** The wheel turned, or two fingers moved. */
+  const turn = (x: number, by: number, sideways: number) => {
+    wheel ??= { x, by: 1, sideways: 0 }
+    wheel.x = x
+    wheel.by *= by
+    wheel.sideways += sideways
+    soon()
+  }
+  const settle = () => {
+    now()
+    tell(Followed.Rested())
+  }
+
+  on(node, "pointerdown", (event) => {
+    isSpent = false
+    draggedAt = -Infinity
+    if (event.pointerType === "touch") fingers.set(event.pointerId, event.clientX)
+    // A finger reads. It cannot also drag, or nobody could read with it. Two of them zoom.
+    else if (isZoomable() && event.button === 0) drag = { from: event.clientX, id: event.pointerId, isDrag: false }
+    if (fingers.size < 2) point(event)
   })
   on(node, "pointermove", (event) => {
+    const before = fingers.get(event.pointerId)
+    if (before !== undefined && fingers.size === 2) {
+      const [other] = [...fingers].filter(([id]) => id !== event.pointerId).map(([, x]) => x)
+      const [was, is] = [Math.max(20, Math.abs(before - other!)), Math.max(20, Math.abs(event.clientX - other!))]
+      fingers.set(event.pointerId, event.clientX)
+      if (isZoomable()) turn((event.clientX + other!) / 2, was / is, (before - event.clientX) / 2)
+      return
+    }
     // Some browsers send a move when nothing moved. It must not take the row from someone who reads with the keys.
     const next = `${event.clientX} ${event.clientY}`
     if (next === place) return
@@ -126,13 +176,17 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
         // A pointer that the browser does not know cannot be captured. The drag then ends at the edge.
       }
     }
-    at = [event.clientX, event.clientY]
-    isHeld = event.pointerType === "touch"
-    soon()
+    point(event)
   })
+  const lift = (event: PointerEvent) => {
+    if (fingers.delete(event.pointerId) && fingers.size === 1) settle()
+  }
   on(node, "pointerup", (event) => {
+    lift(event)
     if (drag?.isDrag !== true) {
       drag = undefined
+      // The button of a drag that Escape ended is let go only now, and that is no click either.
+      if (isSpent) draggedAt = event.timeStamp
       return
     }
     at = [event.clientX, event.clientY]
@@ -150,7 +204,12 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     // Two quick drags are no double click.
     if (isZoomable() && event.timeStamp - draggedAt > 500) tell(Followed.PressedTwice())
   })
-  on(node, "pointercancel", () => {
+  on(node, "click", ({ clientX, clientY }) => {
+    const box = node.getBoundingClientRect()
+    tell(Followed.Pressed({ across: part(clientX, box.left, box.width), down: part(clientY, box.top, box.height) }))
+  })
+  on(node, "pointercancel", (event) => {
+    lift(event)
     giveUp()
     leave()
   })
@@ -178,44 +237,53 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     if (!isPinch && !isSideways) return
     event.preventDefault()
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 240 : 1
-    wheel ??= { x: event.clientX, by: 1, sideways: 0 }
-    wheel.x = event.clientX
-    if (isPinch) wheel.by *= 2 ** ((event.deltaY * unit) / 240)
-    else wheel.sideways += event.deltaX * unit
-    soon()
+    turn(event.clientX, isPinch ? 2 ** ((event.deltaY * unit) / 240) : 1, isPinch ? 0 : event.deltaX * unit)
     page?.clearTimeout(resting)
-    resting = page?.setTimeout(() => {
-      now()
-      tell(Followed.Rested())
-    }, rest)
+    resting = page?.setTimeout(settle, rest)
   }, { passive: false })
 
-  return () => {
-    stopping.abort()
-    observer?.disconnect()
-    page?.clearTimeout(resting)
-    if (frame !== undefined) page?.cancelAnimationFrame(frame)
+  return {
+    /** What is under the pointer has moved, and the pointer has not. */
+    again: () => {
+      // The browser may zoom the whole page with two fingers, where the chart does not take them.
+      node.style.touchAction = isZoomable() ? "pan-y" : "pan-y pinch-zoom"
+      if (over === undefined || at !== undefined) return
+      at = over
+      isAgain = true
+      soon()
+    },
+    stop: () => {
+      stopping.abort()
+      observer?.disconnect()
+      seeing?.disconnect()
+      page?.clearTimeout(resting)
+      if (frame !== undefined) page?.cancelAnimationFrame(frame)
+    }
   }
 }
 
 /**
  * Follows an element. A finger reads while it moves sideways, and the page still scrolls when it moves up or down. With `zoom`,
- * a drag with the mouse, a pinch, and the wheel with Control or Command are told as well.
+ * a drag with the mouse, two fingers, and the wheel with Control or Command are told as well.
+ *
+ * `from` and `to` say what is in view. When they change, a pointer that stands still is told again, since it is now at another place.
  */
 export const Follow = Mount.makeStream(
   "effect-charts/Follow",
-  { args: { zoom: Schema.Boolean } },
-  (node: HTMLElement, first, changes) =>
+  { args: { zoom: Schema.Boolean, from: Schema.optionalKey(Schema.Number), to: Schema.optionalKey(Schema.Number) } },
+  (element, first, args) =>
     Stream.callback<Followed>((queue) =>
       Effect.gen(function*() {
         let isZoomable = first.zoom
-        yield* Effect.acquireRelease(
-          Effect.sync(() => listen(node, () => isZoomable, (followed) => Queue.offerUnsafe(queue, followed))),
-          (stop) => Effect.sync(stop)
+        const { again } = yield* Effect.acquireRelease(
+          Effect.sync(() => listen(element as HTMLElement, () => isZoomable, (followed) => Queue.offerUnsafe(queue, followed))),
+          ({ stop }) => Effect.sync(stop)
         )
-        yield* Stream.runForEach(changes, ({ zoom }) =>
+        again()
+        yield* Stream.runForEach(args, ({ zoom }) =>
           Effect.sync(() => {
             isZoomable = zoom
+            again()
           })).pipe(Effect.forkScoped)
       })
     )

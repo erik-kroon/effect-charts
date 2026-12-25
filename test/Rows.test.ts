@@ -48,7 +48,7 @@ describe("rows that are parts of x", () => {
 
 describe("numbers on x with words of their own", () => {
   const ticksOf = (text: (at: number) => string) =>
-    Scene.make(Chart.make([0, 100], { x: Chart.number((at) => at, { text }), marks: [Chart.line({ name: "A", y: (at) => at })] }), size).xTicks.map(({ text }) => text)
+    Scene.make(Chart.make([0, 100], { x: Chart.number((at) => at, { format: text }), marks: [Chart.line({ name: "A", y: (at) => at })] }), size).xTicks.map(({ text }) => text)
 
   it("have them on the scale, unless two places would have the same", () => {
     assert.deepStrictEqual(ticksOf((at) => `${at} ms`), ["0 ms", "20 ms", "40 ms", "60 ms", "80 ms", "100 ms"])
@@ -129,7 +129,7 @@ describe("an estimate that marks share the name of", () => {
 
 describe("formats", () => {
   it("write what people know", () => {
-    const write = (format: Format.Format, ...values: ReadonlyArray<number>) => values.map(format.write)
+    const write = (format: Format.Format, ...values: ReadonlyArray<number>) => values.map((value) => format.write(value))
     assert.deepStrictEqual(write(Format.bytes("en"), 0, 512, 1024, 1.5 * 1024 ** 3), ["0", "512 byte", "1 kB", "1.5 GB"])
     assert.deepStrictEqual(write(Format.bytes("en", "second"), 2 * 1024 ** 2, -2048), ["2 MB/s", "-2 kB/s"])
     assert.deepStrictEqual(write(Format.duration("en"), 0, 0.25, 960, 1500, 90_000, 7_200_000, 172_800_000), ["0ms", "250μs", "960ms", "1.5s", "1.5m", "2h", "2d"])
@@ -138,8 +138,24 @@ describe("formats", () => {
     assert.deepStrictEqual(write(Format.number("en", " req/s"), 12.345, 45_200), ["12.3 req/s", "45.2K req/s"])
   })
 
-  it("go into a scale with what they count in", () => {
-    assert.deepStrictEqual(Object.keys(Format.y(Format.bytes("en"), { zero: false })).sort(), ["base", "format", "zero"])
-    assert.notProperty(Format.y(Format.percent("en")), "base")
+  it("write as many digits as one has to see", () => {
+    const [percent, bytes] = [Format.percent("en"), Format.bytes("en")]
+    assert.deepStrictEqual([percent.write(0.010801), percent.write(0.010801, { fine: 1e-6 }), percent.write(0.010801, { fine: 0 })], ["1.08%", "1.0801%", "1.0801%"])
+    assert.deepStrictEqual([bytes.write(1.754321 * 1024 ** 3), bytes.write(1.75 * 1024 ** 3, { fine: 0 })], ["1.75 GB", "1.75 GB"])
+    assert.deepStrictEqual([50_000, 1_500_000].map((value) => Format.money("sv-SE", "SEK").tick!(value).replace(/\s/g, " ")), ["50 tn kr", "1,5 mn kr"])
+  })
+
+  it("make ticks that differ, or give way to plain numbers", () => {
+    const ticksOf = (values: ReadonlyArray<number>, format: Format.Write) =>
+      Scene.make(Chart.make(values, { x: Chart.number((_, i) => i), y: { format, zero: false }, marks: [Chart.line({ name: "A", y: (value) => value })] }), size).yTicks.map(({ text }) => text)
+    assert.deepStrictEqual(ticksOf([0.0004, 0.001], Format.percent("en")), ["0.04%", "0.06%", "0.08%", "0.1%"])
+    assert.deepStrictEqual(ticksOf([0.0004, 0.001], (value) => `${Math.round(value * 100)}%`), ["0.0004", "0.0006", "0.0008", "0.001"])
+  })
+})
+
+describe("what a person reads", () => {
+  it("has the digits that tell two values of the scale apart", () => {
+    const chart = Chart.make([1.0801, 1.0849, 1.0832], { x: Chart.number((_, i) => i), y: { zero: false }, marks: [Chart.line({ name: "A", y: (value) => value })] })
+    assert.deepStrictEqual([0, 1, 2].map((i) => chart.series[0]!.textAt(i)), ["1.0801", "1.0849", "1.0832"])
   })
 })

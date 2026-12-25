@@ -1,56 +1,40 @@
 import { Schema } from "effect"
-import { Chart, Draw, Plot, PlotGroup } from "effect-charts"
-import { UiSchema } from "effect/ui"
+import { Chart, Draw, Plot } from "effect-charts"
 import { Html } from "effect/ui/html"
 
-const Message = UiSchema.TaggedEnum({ ChosePeriod: { from: Schema.Number, to: Schema.Number }, ChoseAll: {} })
-
-// Two charts with a look of their own. The group reads and zooms them together.
-export const Service = Html.component({
-  name: "Service",
-  props: Schema.Struct({ latency: Chart.ChartSchema, errors: Chart.ChartSchema }),
-  model: Schema.Struct({ title: Schema.String }),
-  message: Message
+// The behaviour of a chart, with a look of your own. What is read stands over the plot here, with the sum of the row.
+export const Sales = Html.component({
+  name: "Sales",
+  props: Schema.Struct({ sales: Chart.ChartSchema }),
+  model: Schema.Null,
+  message: Schema.Never
 }).make({
-  init: () => ({ title: "All of it" }),
-  update: {
-    // An app would load finer rows for the part that was chosen here.
-    ChosePeriod: ($, { from, to }) => $.evolve({ title: `${new Date(from).toISOString()} to ${new Date(to).toISOString()}` }),
-    ChoseAll: ($) => $.evolve({ title: "All of it" })
-  },
-  view: (h, { title }) =>
-    PlotGroup(h, {
-      props: { zoom: true },
-      onEmit: {
-        Read: () => undefined,
-        Zoomed: ({ window }) => (window === null ? Message.ChoseAll() : Message.ChosePeriod(window))
-      },
-      view: () =>
-        h.div.children(
-          h.h2(title),
-          ([["Latency", h.props.latency], ["Errors", h.props.errors]] as const).map(([label, chart]) =>
-            Plot(h, {
-              key: label,
-              props: { chart, label },
-              view: (plot) =>
-                h.section.children(
-                  h.h3(label),
-                  // What is read stands beside the name here, and not in a box over the chart.
-                  h.p.attr("aria-hidden", "true").children(
-                    plot.reading === undefined ? "" : plot.reading.items.map(({ name, text }) => `${name} ${text}`).join(" · ")
-                  ),
-                  // The area is as large as the plot. Give it a height in your CSS.
-                  plot.area(h.div.class("my-plot")).children(
-                    h.svg.attrs({ width: "100%", height: "100%", "aria-hidden": "true" }).children(
-                      // `h.lazy` draws the marks again only when the chart, its size or what is in view changes.
-                      h.lazy(Draw.marks, plot.scene),
-                      plot.reading !== undefined && Draw.cursor(h, plot.reading),
-                      plot.marked !== undefined && Draw.marked(h, plot.marked)
-                    )
-                  )
-                )
-            })
-          )
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    Plot(h, {
+      props: { chart: h.props.sales, label: "Sales by shop" },
+      view: ({ area, reading, scene }) =>
+        h.section.class("my-chart").children(
+          // The area says the same to a screen reader, so this is hidden from it.
+          h.p.attr("aria-hidden", "true").children(
+            reading === undefined
+              ? "Point at a day"
+              : `${reading.text}: ${reading.items.map(({ name, text }) => `${name} ${text}`).join(", ")}. Together ${
+                scene.chart.valueText(reading.items.reduce((sum, { value }) => sum + (value ?? 0), 0))
+              }`
+          ),
+          // The area is as large as the plot. Give it a height in your CSS.
+          area(h.div.class("my-plot")).children(
+            h.svg.attrs({ width: "100%", height: "100%", overflow: "visible", "aria-hidden": "true" }).children(
+              // `h.lazy` draws these again only when the chart, its size or what is in view changes.
+              h.lazy(Draw.grid, scene),
+              reading !== undefined && Draw.band(h, reading),
+              h.lazy(Draw.marks, scene),
+              reading !== undefined && Draw.cursor(h, reading)
+            )
+          ),
+          h.lazy(Draw.xAxis, scene)
         )
     })
 })

@@ -8,9 +8,10 @@
  */
 import type { Chart, Series } from "./Chart.ts"
 import type { Grid } from "./Grid.ts"
-import { sceneOf, steps } from "./Grid.ts"
+import { rampOf, sceneOf, strengthOf } from "./Grid.ts"
 import { isPlainColor } from "./internal/color.ts"
-import { entriesOf } from "./internal/labels.ts"
+import type { Tick } from "./internal/labels.ts"
+import { entriesOf, shortened } from "./internal/labels.ts"
 import { slicesOf, wide } from "./internal/slices.ts"
 import { widthOf } from "./Scale.ts"
 import * as Scenes from "./Scene.ts"
@@ -107,6 +108,10 @@ const colorOf = ({ color, tone }: Pick<Series | Share, "color" | "tone">, theme:
 
 const plain = (color: string | undefined, or: string): string => (color !== undefined && isPlainColor(color) ? color : or)
 
+/** The dashes of a line: an estimate, a comparison, or a colour that is used again. The same as in the style sheet. */
+const dashOf = ({ dash, round }: Series, isEstimate: boolean): string | undefined =>
+  isEstimate ? "1 5" : dash ? "7 4" : [undefined, "12 3", "3 3", "12 3 3 3"][Math.min(round, 3)]
+
 /** The names of the marks beside a sample, on as many lines as they need. */
 const names = (chart: Chart, theme: Theme, width: number, top: number): { readonly drawn: string; readonly height: number } => {
   const entries = entriesOf(chart, chart.hidden).filter(({ isEstimate, name }) => isEstimate || !chart.hidden.includes(name))
@@ -116,25 +121,38 @@ const names = (chart: Chart, theme: Theme, width: number, top: number): { readon
     const room = 20 + widthOf(name) + 14
     if (x > pad && x + room > width - pad) [x, y] = [pad, y + 18]
     const color = colorOf(series, theme)
-    const sample = series.kind === "bar"
-      ? tag("rect", { x, y: y - 5, width: 10, height: 10, rx: 2.5, fill: color, "fill-opacity": isEstimate ? 0.4 : undefined })
+    const isField = series.kind === "bar" || series.kind === "band" || series.stack !== undefined
+    const sample = isField
+      ? tag("rect", { x, y: y - 5, width: 10, height: 10, rx: 2.5, fill: color, "fill-opacity": isEstimate ? 0.2 : undefined, stroke: isEstimate ? color : undefined })
       : series.kind === "dot"
       ? tag("circle", { cx: x + 5, cy: y, r: 3.5, fill: color })
-      : tag("path", { d: `M${x + 1} ${y}h12`, stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-dasharray": isEstimate ? "1 5" : undefined })
-    const words = text(name, { x: x + (series.kind === "bar" ? 16 : 20), y: y + 4 })
+      : tag("path", { d: `M${x + 1} ${y}h12`, stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-dasharray": dashOf(series, isEstimate) })
+    const words = text(name, { x: x + (isField ? 16 : 20), y: y + 4 })
     x += room
     return sample + words
   }).join("")
   return { drawn, height: y - top + 14 }
 }
 
+/** The words under a plot, on one line, or on two for a chart over time. */
+const xWords = (ticks: ReadonlyArray<Tick>, theme: Theme, width: number, height: number): string =>
+  ticks.map(({ middle, place, text: words, under }) => {
+    const [x, at] = [Math.round(middle * width) / 100, Math.round(place * width) / 100]
+    return tag("path", { d: `M${at} ${height}v4`, stroke: theme.quiet, "stroke-opacity": 0.6 }) +
+      text(words, { x, y: height + 17, "text-anchor": "middle" }) +
+      (under === "" ? "" : text(under, { x, y: height + 32, "text-anchor": "middle" }))
+  }).join("")
+
+const underPlot = (chart: Chart): number => (chart.kind === "time" ? 36 : 20)
+
 /** A chart of lines, areas, bars and dots, with its limits, periods and events. */
 export const chart = (chart: Chart, options: Options): string =>
   sheet(options, { width: 720, height: 340 }, ({ height, theme, top, width }) => {
-    if (chart.isEmpty) return text(chart.missing, { x: width / 2, y: height / 2, "text-anchor": "middle" })
+    if (chart.isEmpty) return text(chart.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
     const legend = names(chart, theme, width, top)
-    const start = top + legend.height + 4
-    const tall = Math.max(40, height - start - pad - 20)
+    const unit = chart.y.name === undefined ? "" : text(chart.y.name, { x: pad, y: top + legend.height + 8 })
+    const start = top + legend.height + (unit === "" ? 4 : 20)
+    const tall = Math.max(40, height - start - pad - underPlot(chart))
     // The room beside the plot depends on its words, and they depend only on its height.
     const words = Scenes.make(chart, { width, height: tall }).yTicks
     const left = pad + words.reduce((most, { text }) => Math.max(most, widthOf(text)), 0) + 8
@@ -147,10 +165,16 @@ export const chart = (chart: Chart, options: Options): string =>
       const isBar = series.kind === "bar"
       const filled = (d: string, opacity: number) => (d === "" ? "" : tag("path", { d, fill: color, "fill-opacity": opacity }))
       const drawn = (d: string, more: Attributes) => (d === "" ? "" : tag("path", { d, stroke: color, ...line, ...more }))
-      const dot = series.kind === "dot" ? { "stroke-width": 6, "stroke-opacity": 0.55 } : { "stroke-width": 6 }
-      return filled(area, isBar ? 1 : 0.12) + filled(estimate.area, isBar ? 0.4 : 0.05) +
-        drawn(solid, { "stroke-width": isDense ? 1.5 : 2 }) + drawn(estimate.line, { "stroke-width": 2, "stroke-dasharray": "1 5" }) +
-        drawn(points, dot) + drawn(estimate.points, series.kind === "dot" ? { ...dot, "stroke-opacity": 0.25 } : dot)
+      const isStacked = series.stack !== undefined
+      const dot = series.kind === "dot" ? { "stroke-width": 6, "stroke-opacity": 0.9 } : { "stroke-width": 6 }
+      const thick = series.width ?? (isDense ? 1.5 : 2)
+      return filled(area, isBar ? (series.round > 0 ? 0.6 : 1) : series.kind === "band" ? 0.2 : isStacked ? 0.35 : 0.12) +
+        (isBar && estimate.area !== ""
+          ? tag("path", { d: estimate.area, fill: color, "fill-opacity": 0.2, stroke: color })
+          : filled(estimate.area, isStacked ? 0.14 : 0.06)) +
+        drawn(solid, { "stroke-width": thick, "stroke-dasharray": dashOf(series, false) }) +
+        drawn(estimate.line, { "stroke-width": thick, "stroke-dasharray": dashOf(series, true) }) +
+        drawn(points, dot) + drawn(estimate.points, series.kind === "dot" ? { ...dot, "stroke-width": 3.5 } : dot)
     }).join("")
     const plot = [
       ...scene.periods.map(({ from, period, width }) =>
@@ -162,52 +186,44 @@ export const chart = (chart: Chart, options: Options): string =>
         scene.isCut ? "svg" : "g",
         scene.isCut ? { width: scene.width, height: scene.height } : {},
         scene.missing.outline === "" ? "" : tag("path", { d: scene.missing.outline, fill: theme.quiet, "fill-opacity": 0.05 }),
-        scene.missing.hatching === "" ? "" : tag("path", { d: scene.missing.hatching, stroke: theme.quiet, "stroke-opacity": 0.28 }),
+        scene.missing.hatching === "" ? "" : tag("path", { d: scene.missing.hatching, stroke: theme.quiet, "stroke-opacity": 0.72 }),
         marks
       ),
-      ...scene.rules.map(({ place, rule, text: words }) =>
+      ...scene.rules.map(({ middle, place, rule, text: words }) =>
         tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: plain(rule.color, theme.quiet), "stroke-width": 1.5, "stroke-dasharray": "6 4" }) +
-        text(`${rule.name} ${words}`.trim(), { x: scene.width, y: y(place) + (place < 8 ? 15 : -5), "text-anchor": "end" })),
+        text(`${rule.name} ${words}`.trim(), { x: scene.width, y: y(middle) + 4, "text-anchor": "end" })),
       ...scene.events.map(({ events, place }) => {
         const color = plain(events[0]!.event.color, theme.tones[6] ?? theme.quiet)
         return tag("path", { d: `M${x(place)} 0V${scene.height}`, stroke: color, "stroke-opacity": 0.6, "stroke-dasharray": "2 2" }) +
           tag("circle", { cx: x(place), cy: 0, r: 3.5, fill: color })
       }),
       ...scene.yTicks.map(({ place, text: words }) => text(words, { x: -8, y: y(place) + 4, "text-anchor": "end" })),
-      ...scene.xTicks.map(({ anchor, place, text: words }) => text(words, { x: x(place), y: scene.height + 18, "text-anchor": anchor }))
+      xWords(scene.xTicks, theme, scene.width, scene.height)
     ]
-    return legend.drawn + tag("g", { transform: `translate(${Math.round(left)} ${start})` }, ...plot)
+    return legend.drawn + unit + tag("g", { transform: `translate(${Math.round(left)} ${start})` }, ...plot)
   })
 
 /** The parts of a whole, with their names, amounts and shares beside them. */
-export const pie = (shares: Shares, options: Options & { readonly hole?: boolean; readonly total?: string }): string => {
+export const pie = (shares: Shares, options: Options & { readonly hole?: boolean }): string => {
   const list = Math.max(200, shares.all.length * 22)
   return sheet(options, { width: 480, height: list + 64 }, ({ height, theme, top, width }) => {
-    if (shares.isEmpty) return text("–", { x: width / 2, y: height / 2, "text-anchor": "middle" })
+    if (shares.isEmpty) return text(shares.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
     const size = Math.min(height - top - pad, width * 0.4)
     const slices = slicesOf(shares, options.hole === true ? 0.62 : 0).map(({ d, share }) =>
       tag("path", { d, fill: colorOf(share, theme), stroke: theme.surface, "stroke-width": 1.5 }))
     const middle = options.hole === true
       ? text(shares.totalText, { x: wide / 2, y: wide / 2 + 3, "text-anchor": "middle", fill: theme.ink, "font-size": 24, "font-weight": 600 }) +
-        text(options.total ?? "Total", { x: wide / 2, y: wide / 2 + 22, "text-anchor": "middle" })
+        text(shares.words.total, { x: wide / 2, y: wide / 2 + 22, "text-anchor": "middle" })
       : ""
     const left = pad + size + 24
     const from = top + Math.max(0, (size - shares.all.length * 22) / 2) + 15
     const listed = shares.all.map((share, i) =>
       tag("rect", { x: left, y: from + i * 22 - 9, width: 10, height: 10, rx: 2.5, fill: colorOf(share, theme) }) +
-      text(cutTo(share.name, width - left - 170), { x: left + 18, y: from + i * 22, fill: theme.ink }) +
+      text(shortened(share.name, width - left - 170), { x: left + 18, y: from + i * 22, fill: theme.ink }) +
       text(share.text, { x: width - pad - 56, y: from + i * 22, "text-anchor": "end", fill: theme.ink }) +
       text(share.partText, { x: width - pad, y: from + i * 22, "text-anchor": "end" }))
     return tag("g", { transform: `translate(${pad} ${top}) scale(${Math.round((size / wide) * 1000) / 1000})` }, ...slices, middle) + listed.join("")
   })
-}
-
-/** A name that fits in some pixels. */
-const cutTo = (name: string, room: number): string => {
-  if (widthOf(name) <= room) return name
-  let end = name.length
-  while (end > 1 && widthOf(name.slice(0, end)) > room - 12) end--
-  return `${name.slice(0, end)}…`
 }
 
 /** Named amounts as bars from the left, the largest first. */
@@ -219,29 +235,41 @@ export const ranking = ({ all }: Shares, options: Options): string => {
     const [left, room] = [pad + name + 12, width - 2 * pad - name - amount - 24]
     return all.map((share, i) => {
       const y = top + i * 26 + 14
-      return text(cutTo(share.name, name + 1), { x: pad, y, fill: theme.ink }) +
-        (share.value === null ? "" : tag("rect", { x: left, y: y - 10, width: Math.max(2, most === 0 ? 0 : Math.round((share.value / most) * room * 10) / 10), height: 12, rx: 3, fill: plain(share.color, share.tone === 0 ? theme.quiet : theme.tones[0] ?? theme.quiet) })) +
+      return text(shortened(share.name, name + 1), { x: pad, y, fill: theme.ink }) +
+        (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 10, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 12, rx: 3, fill: plain(share.color, share.tone === 0 ? theme.quiet : theme.tones[0] ?? theme.quiet) })) +
         text(share.text, { x: width - pad, y, "text-anchor": "end", fill: share.value === null ? theme.quiet : theme.ink })
     }).join("")
   }, options.height ?? usual.height)
 }
 
-/** Values in rows and columns, as steps of one colour. */
+/** Values in rows and columns, as steps of a colour. */
 export const heatmap = (grid: Grid, options: Options): string =>
-  sheet(options, { width: 720, height: 90 + Math.min(400, Math.max(120, grid.rows.length * 22)) }, ({ height, theme, top, width }) => {
-    if (grid.isEmpty) return text(grid.missing, { x: width / 2, y: height / 2, "text-anchor": "middle" })
-    const tall = Math.max(40, height - top - pad - 20)
-    const left = pad + sceneOf(grid, { width, height: tall }).yTicks.reduce((most, { text }) => Math.max(most, widthOf(text)), 0) + 8
-    const scene = sceneOf(grid, { width: width - left - pad, height: tall })
-    const color = theme.tones[0] ?? theme.ink
-    return tag(
+  sheet(options, { width: 720, height: 118 + Math.min(400, Math.max(120, grid.rows.length * 22)) }, ({ height, theme, top, width }) => {
+    const { chart } = grid
+    if (grid.isEmpty) return text(chart.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
+    const colored = (step: number) => ({ fill: theme.tones[step < 0 ? 1 : 0] ?? theme.ink, "fill-opacity": strengthOf(step) })
+    const [low, high] = [chart.valueText(grid.low), chart.valueText(grid.high)]
+    const steps = rampOf(grid)
+    const first = pad + (grid.name === undefined ? 0 : widthOf(grid.name) + 12)
+    const ramp = [
+      grid.name === undefined ? "" : text(grid.name, { x: pad, y: top + 9 }),
+      text(low, { x: first, y: top + 9 }),
+      ...steps.map((step, i) => tag("rect", { x: first + widthOf(low) + 6 + i * 8, y: top, width: 8, height: 10, ...colored(step) })),
+      text(high, { x: first + widthOf(low) + 12 + steps.length * 8, y: top + 9 })
+    ]
+    const start = top + 22
+    const tall = Math.max(40, height - start - pad - underPlot(chart))
+    const left = pad + grid.rows.reduce((most, name) => Math.max(most, widthOf(shortened(name, 140))), 0) + 8
+    const scene = Scenes.make(chart, { width: width - left - pad, height: tall })
+    const drawn = sceneOf(grid, scene)
+    return ramp.join("") + tag(
       "g",
-      { transform: `translate(${Math.round(left)} ${top})` },
-      scene.missing.outline === "" ? "" : tag("path", { d: scene.missing.outline, fill: theme.quiet, "fill-opacity": 0.05 }),
-      scene.missing.hatching === "" ? "" : tag("path", { d: scene.missing.hatching, stroke: theme.quiet, "stroke-opacity": 0.28 }),
-      ...scene.layers.map(({ d, step }) => tag("path", { d, fill: color, "fill-opacity": Math.round((0.1 + (0.9 * step) / (steps - 1)) * 100) / 100 })),
-      ...scene.yTicks.map(({ place, text: words }) => text(words, { x: -8, y: (place * scene.height) / 100 + 4, "text-anchor": "end" })),
-      ...scene.xTicks.map(({ anchor, place, text: words }) => text(words, { x: (place * scene.width) / 100, y: scene.height + 18, "text-anchor": anchor }))
+      { transform: `translate(${Math.round(left)} ${start})` },
+      drawn.missing.outline === "" ? "" : tag("path", { d: drawn.missing.outline, fill: theme.quiet, "fill-opacity": 0.05 }),
+      drawn.missing.hatching === "" ? "" : tag("path", { d: drawn.missing.hatching, stroke: theme.quiet, "stroke-opacity": 0.72 }),
+      ...drawn.layers.map(({ d, step }) => tag("path", { d, ...colored(step) })),
+      ...drawn.yTicks.map(({ place, text: words }) => text(words, { x: -8, y: (place * scene.height) / 100 + 4, "text-anchor": "end" })),
+      xWords(scene.xTicks, theme, scene.width, scene.height)
     )
   })
 

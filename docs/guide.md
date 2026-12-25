@@ -1,0 +1,313 @@
+# Guide
+
+Everything that you need to make a chart, in the order that you meet it. Each example is a file in [examples](../examples), so it
+compiles. [demo/kinds.ts](../demo/kinds.ts) has many more.
+
+- [Rows](#rows) · [Marks](#marks) · [Values and their words](#values-and-their-words) · [Language, clock and words](#language-clock-and-words)
+- [What is not known, and what is not settled](#what-is-not-known-and-what-is-not-settled)
+- [Reading, pressing and zooming](#reading-pressing-and-zooming) · [Charts that belong together](#charts-that-belong-together) · [Live data](#live-data)
+- [A look of your own](#a-look-of-your-own) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest)
+- [Server, security and speed](#server-security-and-speed) · [For everyone](#for-everyone)
+
+## Rows
+
+`Chart.make(rows, { x, y, marks })` reads your rows once into columns of numbers. Make the chart where the data comes, such as in the
+result of a query, and keep it in the Model or give it as a prop. It is compared by reference, so do not make it in a view.
+
+| Where a row stands | Write |
+| --- | --- |
+| At a time | `Chart.time((row) => row.at)`: milliseconds, a `Date` or a `DateTime`. Not text: `"2026-1-1"` is another time on another computer |
+| At a number | `Chart.number((row) => row.size)` |
+| At a name | `Chart.category((row) => row.country)` |
+
+| For a time or a number | |
+| --- | --- |
+| `every: "day"` or `every: 300_000` | How often a row should come. One that is not there is then shown as missing. A number is in milliseconds |
+| `domain: [from, to]` | The ends of x, whatever the rows are. Charts under each other line up with the same one |
+| `to: (row) => row.end` | For rows that are a part of x and not a place on it, such as the bins of a histogram |
+
+Rows may come in any order. `chart.skipped` counts the ones whose place is not a number. A `Float64Array` in place of a function is used
+as it is, with no copy, so do not write in it afterwards.
+
+## Marks
+
+| Mark | For |
+| --- | --- |
+| `Chart.line` | Values that follow each other. `curve: "smooth"` never goes past a value, and `"step"` is for what stays until it changes |
+| `Chart.area` | The same, where the amount matters. It always has zero |
+| `Chart.bar` | Amounts |
+| `Chart.band({ low, high })` | The space between two values, such as from p25 to p75 |
+| `Dots.dot` | Rows that do not follow each other |
+
+Each has a `name` that no other mark has, and `y`. Areas or bars with the same `stack` stand on each other. `dash: true` is for what the
+others are compared with, such as a budget or last year. After eight marks the colours come again, with other dashes. More than about
+ten lines say little: `Shares.make` can add up the smallest.
+
+A chart can also have `rules` (a limit at a value), `periods` (something that was true for a while) and `events` (something that happened).
+
+## Values and their words
+
+`y` has the scale:
+
+| | |
+| --- | --- |
+| `format: Format.duration("en")` | How values are written. Also `bytes`, `percent`, `money`, `number`, or your own function |
+| `name: "Requests per second"` | What the numbers are. It stands over the scale |
+| `zero: false` | For a line that never comes near zero. Bars and areas always have it |
+| `include: [1]` | Values that the scale always has. It still grows past them |
+| `domain: [0, 1]` | The exact ends. Marks are cut there |
+| `step: 1` | For things that are counted, or the scale may show half a request |
+| `scale: Log.log` | Each step is ten times the one before. Zero has no place there: it is read out, and not drawn |
+
+A tick and a limit are written exactly, and what is read is as short as people like it: 1.75 GB, and not 1.8 beside a line at 1.75. For an
+amount that has to be exact, give the mark its own words: `text: (row) => row.amountText`.
+
+A `Format` is an object with `write`, and `tick` and `base` if it needs them:
+
+```ts
+const inches: Format.Format = { write: (value) => `${value} in`, base: 12 }
+```
+
+## Language, clock and words
+
+Keep them in one place, and spread them in each chart:
+
+```ts
+export const swedish = {
+  locale: "sv-SE",
+  zone: Zone.make("Europe/Stockholm"),
+  words: { missing: "Uppgift saknas", empty: "Inget att visa", all: "Visa allt", table: "Visa som tabell", total: "Summa", more: (count: number) => `${count} till` }
+}
+
+Chart.make(rows, { ...swedish, x, marks })
+```
+
+[Words.ts](../src/Words.ts) lists all of them. Without a `zone`, times are in UTC, and the box of what is read says so.
+`Zone.ofThisComputer()` is the zone of the reader. On a page from a server it is the zone of the server first, so ask people for theirs, or
+take it from their account.
+
+## What is not known, and what is not settled
+
+| You have | Do this | It becomes |
+| --- | --- | --- |
+| A value that nobody knows | Give `null` | A field with slanted lines, and "No data" where it is read. No line goes across it |
+| A row that a mark has nothing to do with | Give `undefined` | Nothing |
+| A row that may not come at all | Say `every` | The same as `null` |
+| Zero | Give `0` | No ink. It is read as 0 |
+| A forecast, or a month that has not ended | `estimate: { name: "Forecast", when: (row) => row.isForecast }` | Dots or an empty bar, with a name of its own |
+
+## Reading, pressing and zooming
+
+A `Figure` tells what a person does. Handle what you need with a function:
+
+```ts
+Figure(h, {
+  props: { chart, label: "Latency", zoom: true },
+  onEmit: (event) => (event._tag === "Pressed" ? Message.OpenedTraces({ at: event.x, service: event.name }) : undefined)
+})
+```
+
+| Event | When |
+| --- | --- |
+| `Read: { row, x }` | Another row is read, or none. `row` is its index in your rows |
+| `Pressed: { row, x, name }` | A click, a tap or Enter. `name` is the mark under the pointer, or `null` |
+| `Zoomed: { window }` | Another part of x was chosen: `{ from, to }`, or `null` for all of it. Once, at the end of a drag or a turn of the wheel |
+
+`effect/ui` wants a handler for every event when `onEmit` is a record, so a function is shorter here.
+
+To decide yourself what is in view or what is read, give `window` or `reading`. The chart then only tells what a person wants, and shows
+what you give it.
+
+## Charts that belong together
+
+Put them in a `PlotGroup`. They are read and zoomed at the same place on x. The one under the pointer has the full box, and the others show
+their values. Only charts with the same kind of x are linked, so a histogram among charts over time is left alone.
+
+This one keeps the period in the address, loads finer rows for the part in view, and can always go back to the whole day. What makes that
+work is `domain`: all of the day, also when the rows are only from a part of it.
+
+```ts
+import { Effect, Schema } from "effect"
+import { Chart, Figure, Format, PlotGroup, Zone } from "effect-charts"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+
+interface Row {
+  readonly at: number
+  readonly p95: number | null
+  readonly errors: number
+}
+/** In an app, this is a `Command.Service`, so that a test can have another. */
+declare const loadRows: (from: number, to: number, everyMs: number) => Effect.Effect<ReadonlyArray<Row>>
+
+const Period = Schema.Struct({ from: Schema.Number, to: Schema.Number })
+type Period = typeof Period.Type
+
+/** One place for the language, the clock and the words of every chart. */
+const english = { locale: "en-GB", zone: Zone.make("Europe/Stockholm"), words: { missing: "Not measured" } } as const
+
+// `domain` is all of the day, also when the rows are only for the part in view. So a person can always zoom out again.
+const chartsOf = (day: Period, rows: ReadonlyArray<Row>, every: number) => {
+  const x = Chart.time<Row>((row) => row.at, { every, domain: [day.from, day.to] })
+  return {
+    latency: Chart.make(rows, { ...english, x, y: { format: Format.duration("en-GB") }, marks: [Chart.line({ name: "p95", y: (row) => row.p95 })] }),
+    errors: Chart.make(rows, { ...english, x, y: { step: 1 }, marks: [Chart.bar({ name: "Errors", y: (row) => row.errors })] })
+  }
+}
+const Charts = Schema.Struct({ latency: Chart.ChartSchema, errors: Chart.ChartSchema })
+
+const Message = UiSchema.TaggedEnum({
+  ChosePeriod: { window: Schema.NullOr(Period) },
+  LoadedCharts: { charts: Charts }
+})
+
+const LoadCharts = Command.make("LoadCharts", { args: { day: Period, period: Period } }, ({ day, period }) => {
+  // About as many rows as there are pixels, whatever the period is.
+  const every = Math.max(1000, Math.round((period.to - period.from) / 600))
+  return Effect.map(loadRows(period.from, period.to, every), (rows) => Message.LoadedCharts({ charts: chartsOf(day, rows, every) }))
+})
+
+export const Dashboard = Html.component({
+  name: "Dashboard",
+  // The period comes from the address, so that a link shows what its sender saw.
+  props: Schema.Struct({ day: Period, period: Schema.NullOr(Period) }),
+  model: Schema.Struct({ charts: Schema.NullOr(Charts) }),
+  message: Message,
+  events: UiSchema.TaggedEnum({ ChosePeriod: { window: Schema.NullOr(Period) } })
+}).make({
+  init: ($) => $.set({ charts: null }).run(LoadCharts.make({ day: $.props.day, period: $.props.period ?? $.props.day })),
+  update: {
+    // The owner puts it in the address, and gives it back as `period`. Until finer rows are here, the old ones are shown closer.
+    ChosePeriod: ($, { window }) =>
+      $.emit({ _tag: "ChosePeriod", window }).run(LoadCharts.make({ day: $.props.day, period: window ?? $.props.day })),
+    LoadedCharts: ($, { charts }) => $.evolve({ charts })
+  },
+  view: (h, { charts }) =>
+    charts === null ? h.p("Loading") : PlotGroup(h, {
+      props: { zoom: true, window: h.props.period },
+      onEmit: (event) => (event._tag === "Zoomed" ? Message.ChosePeriod({ window: event.window }) : undefined),
+      view: ({ reset, window }) =>
+        h.div.children(
+          window !== null && reset(h.button).children("The whole day"),
+          Figure(h, { key: "latency", props: { chart: charts.latency, label: "Latency" } }),
+          Figure(h, { key: "errors", props: { chart: charts.errors, label: "Errors" } })
+        )
+    })
+})
+```
+
+## Live data
+
+Make a new chart for each new row or batch. For a million points that takes about 7 ms. `column.subarray(0, n)` of a longer array costs no copy:
+
+```ts
+const chartOf = (at: Float64Array, value: Float64Array, count: number) =>
+  Chart.make(at.subarray(0, count), {
+    x: Chart.time(at.subarray(0, count)),
+    marks: [Chart.line({ name: "Requests", y: value.subarray(0, count) })]
+  })
+```
+
+While a pointer rests on the chart, the place on the screen stays, and what is read is what is under it now. Someone who reads with the keys
+stays on their row. A chart that is out of sight does not draw what passes.
+
+## A look of your own
+
+`Plot` has the behaviour and no look. You get what to draw, and draw it with the parts in `Draw` or with your own elements.
+
+```ts
+import { Schema } from "effect"
+import { Chart, Draw, Plot } from "effect-charts"
+import { Html } from "effect/ui/html"
+
+// The behaviour of a chart, with a look of your own. What is read stands over the plot here, with the sum of the row.
+export const Sales = Html.component({
+  name: "Sales",
+  props: Schema.Struct({ sales: Chart.ChartSchema }),
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    Plot(h, {
+      props: { chart: h.props.sales, label: "Sales by shop" },
+      view: ({ area, reading, scene }) =>
+        h.section.class("my-chart").children(
+          // The area says the same to a screen reader, so this is hidden from it.
+          h.p.attr("aria-hidden", "true").children(
+            reading === undefined
+              ? "Point at a day"
+              : `${reading.text}: ${reading.items.map(({ name, text }) => `${name} ${text}`).join(", ")}. Together ${
+                scene.chart.valueText(reading.items.reduce((sum, { value }) => sum + (value ?? 0), 0))
+              }`
+          ),
+          // The area is as large as the plot. Give it a height in your CSS.
+          area(h.div.class("my-plot")).children(
+            h.svg.attrs({ width: "100%", height: "100%", overflow: "visible", "aria-hidden": "true" }).children(
+              // `h.lazy` draws these again only when the chart, its size or what is in view changes.
+              h.lazy(Draw.grid, scene),
+              reading !== undefined && Draw.band(h, reading),
+              h.lazy(Draw.marks, scene),
+              reading !== undefined && Draw.cursor(h, reading)
+            )
+          ),
+          h.lazy(Draw.xAxis, scene)
+        )
+    })
+})
+```
+
+| You get | What it is |
+| --- | --- |
+| `area` | The element that is as large as the plot. Give it a height |
+| `scene` | What to draw. The same object until something changes, so give it to `h.lazy` |
+| `reading` | The row that is read: `text`, `place` in percent, and `items` with `name`, `value`, `text`, `place`, `isMissing`, `isEstimate`. `total` is the sum of a stack |
+| `cursor` | Where the place that is read stands, also when this chart has no row there |
+| `near` | The mark that the pointer is on |
+| `marked` | The part that a drag has marked so far |
+| `isHere`, `isLinked`, `isZoomed` | Whether it is read here, stands in a group, and shows only a part |
+| `reset` | A button that shows all of it again |
+
+[Draw.ts](../src/Draw.ts) lists its parts, the order to draw them in, and the class of each. `Draw.beside` puts a box beside a place without
+a style. For a finished chart in your colours, set the CSS variables at the top of [charts.css](../src/charts.css).
+
+## Heatmaps, histograms and the rest
+
+```ts
+// Columns over time, so it can stand in a group and be zoomed. The first row is at the top.
+Grid.make(cells, {
+  column: Chart.time((cell) => cell.at, { every: 300_000 }),
+  row: (cell) => cell.bucket,
+  rows: ["over 1 s", "300 ms to 1 s", "100 to 300 ms", "under 100 ms"],
+  value: (cell) => cell.count,
+  name: "Requests"
+})
+
+// How long requests take is far apart, so the bins go 1, 2, 5, 10, 20, and each has the same room.
+const { write } = Format.duration("en")
+Chart.make(Bins.of(durations, { isInTens: true }), {
+  x: Chart.category((bin) => `${write(bin.from)} – ${write(bin.to)}`),
+  y: { step: 1 },
+  marks: [Chart.bar({ name: "Requests", y: (bin) => bin.count })]
+})
+```
+
+In a heatmap, zero has no colour, what is above it is blue and what is below is orange. `Bins.of(values)` without options makes even bins, for
+`Chart.number((bin) => bin.from, { to: (bin) => bin.to })`.
+
+## Server, security and speed
+
+- A page from a server has the whole chart in it. Give the plot its height in CSS, and `size` if it is far from 640 by 240 pixels, so that
+  nothing moves when the page comes alive.
+- Nothing has a style in the HTML or in the page, so a policy with `style-src 'self'` works.
+- Text from your data is never read as HTML. A colour in `Chart.make` is used as you give it, and `Spec` takes only plain colours.
+- `npm run speed` checks the limits, and [bench/rivals](../bench/rivals) compares this library with others.
+
+## For everyone
+
+- Each plot is one stop for the Tab key. The arrow keys go from row to row, + and - zoom, Enter presses, and a screen reader says each row.
+- `label` is what a screen reader calls the chart. Say what it shows.
+- Under a `Figure` there is a table with every row, or with the first, last, lowest and highest value of a long one. `table: false` leaves it
+  out. Do that only where the page has the numbers in another way.
+- Colours have 3:1 against the page in light and dark, and are told apart with any common colour blindness when they stand beside each other.

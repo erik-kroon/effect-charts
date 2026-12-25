@@ -16,4 +16,11 @@ describe("a page from a server", () => {
         assert.notMatch(html, /style|NaN|undefined/)
       }
     }))
+
+  it.live("has no such style either when the owner says what is read, and what is marked", () =>
+    Effect.gen(function*() {
+      const { html } = yield* HtmlServer.renderToHtml(Figure, { chart: data.latency(145), label: "A chart", reading: Date.UTC(2026, 11, 24, 1) }, { budget: 0 })
+      assert.include(html, "ec-reading")
+      assert.notMatch(html, /style/)
+    }))
 })

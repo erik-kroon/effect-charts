@@ -8,7 +8,7 @@
  * Zero and what is below have no place on it. They are read out as they are, are not drawn, and `series.unplaced` counts them.
  */
 import type { YScale } from "./Scale.ts"
-import { nice, numberFormat, numberTexts, stepOf, ticks } from "./Scale.ts"
+import { nice, stepOf, ticks } from "./Scale.ts"
 
 const back = (place: number): number => Number((10 ** place).toPrecision(12))
 
@@ -35,11 +35,5 @@ export const log: YScale = {
       for (const part of every > 1 ? [1] : chosen) if (ten < high || part === 1) all.push(back(ten + Math.log10(part)))
     }
     return { from: low, to: high, ticks: all }
-  },
-  texts: (all, locale) => {
-    const highest = all.reduce((high, each) => Math.max(high, each), 0)
-    if (all.length > 1 && all[all.length - 1]! / all[0]! < 20) return numberTexts(all, locale)
-    const format = numberFormat(locale, highest >= 10_000 ? { notation: "compact" } : { maximumSignificantDigits: 3 })
-    return all.map((each) => format.format(each))
   }
 }

@@ -1,24 +1,21 @@
-// Which part of x is in view, and how it moves. Pure functions of a window and the whole.
+// The part of x that is in view, and how it changes.
 import type { Window } from "../Scene.ts"
 
-/** A window that stays inside the whole, or `null` when it is all of it. `least` is the smallest that it gets. */
+/** A window of at least `least`, inside `whole`. `null` when it would be all of it. */
 export const kept = ({ from, to }: Window, whole: Window, least: number): Window | null => {
   const all = whole.to - whole.from
   const wide = Math.min(all, Math.max(least, to - from))
-  if (!(wide < all * (1 - 1e-9))) return null
-  // One that was too small grows from its middle.
+  if (!(wide < all * 0.999999999)) return null
+  // One that is too narrow grows on both sides.
   const start = to - from < least ? (from + to) / 2 - wide / 2 : from
-  const first = Math.min(whole.to - wide, Math.max(whole.from, start))
-  return { from: first, to: first + wide }
+  const inside = Math.min(whole.to - wide, Math.max(whole.from, start))
+  return { from: inside, to: inside + wide }
 }
 
-/** The window made larger or smaller around a place that stays where it is. */
-export const scaled = ({ from, to }: Window, at: number, by: number): Window => ({
-  from: at - (at - from) * by,
-  to: at + (to - at) * by
-})
+/** The window `by` times as wide, with the same place under `at`. */
+export const scaled = ({ from, to }: Window, at: number, by: number): Window => ({ from: at - (at - from) * by, to: at + (to - at) * by })
 
-/** The window moved so that a place is in it, with some room, or as it was when the place is in it already. */
+/** The window moved just so far that a place is in it, a tenth of it from the edge. */
 export const moved = (window: Window, at: number): Window => {
   if (at >= window.from && at <= window.to) return window
   const wide = window.to - window.from
@@ -26,6 +23,9 @@ export const moved = (window: Window, at: number): Window => {
   return { from, to: from + wide }
 }
 
-/** Whether two windows show the same. */
 export const isSame = (one: Window | null, other: Window | null): boolean =>
   one === other || (one !== null && other !== null && one.from === other.from && one.to === other.to)
+
+/** From the first place of both to the last. */
+export const union = (one: Window | null, other: Window): Window =>
+  one === null ? other : { from: Math.min(one.from, other.from), to: Math.max(one.to, other.to) }

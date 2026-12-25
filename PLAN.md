@@ -222,6 +222,53 @@ Not done, or not known:
 - A heatmap has one colour in twelve steps, and no scale of two colours around zero.
 - A phone and a screen reader are still **not tried**.
 
+### A second pass, before any release
+
+Two reviewers got the library cold on 25 December 2026. One tried to break it, and one built five dashboards with it. They found 37
+faults with proof, and 25 things that were missing or wrong for a dashboard. That was the answer to whether it was ready. All of the
+faults are fixed, and each has a test. Among them:
+
+| It did | It does |
+| --- | --- |
+| Bars at four minutes of a day were one block over the whole day | Thin bars keep their gaps, their estimates and their neighbours, and the highest one is never lost |
+| 15,000 was 2万 in Japanese, and 0.04% was 0% | Every tick has all of its digits, in every language |
+| A chart that was removed from a group left its cursor, its drag or a locked zoom behind | Each chart reports what passes on it, and a report is gone with its chart |
+| Times in nanoseconds never finished | They are refused, and the error says why |
+| Zero looked like one | Zero has no ink, and a heatmap has a colour above zero and another below |
+| Labels stood beside their ticks, and some were left out | One step for all of them, in the middle of their ticks, with the day or the year on a line under them |
+| A drag to a part with no rows was a dead end, and nothing said that a chart was zoomed | The scales stay, and there is a button that shows all of it |
+| Live data slid away under a pointer that stood still | The place on the screen stays, and what is under it is read |
+| Two fingers did nothing | They zoom |
+| A press on a chart was not told | `Pressed`, with the row and the mark |
+
+New: ranges (`Chart.band`), lines to compare with, more than eight marks, heatmaps over time that can stand in a group, bins of 1, 2, 5 and 10,
+sums, the last value in the legend, your words in one place, and [a guide](docs/guide.md) whose examples are compiled and run.
+
+| What | Result |
+| --- | --- |
+| Tests | 235, and 50 checks in a browser |
+| Planted mistakes | 160, and each is found |
+| Effect 4.2.1 and a policy that refuses styles | Works now: nothing in the page has a style |
+| One cursor on a page of 20 charts | 1.0 ms of work for each move, and 95 of 100 moves under 1.4 ms by the clock. Charts out of sight draw nothing |
+| One cursor on 20 charts that can all be seen | 2.7 to 2.9 ms of work, with painting |
+| Size | **Over the limits** of 18 and 15 KiB: 21.4 for a finished chart and 17.6 for the behaviour alone. The limits wait for a person |
+
+**Against others**, with [bench/rivals](bench/rivals): each library draws the same lines with both scales, and shows the values under the
+pointer. The numbers are milliseconds that the main thread of Chrome worked, with painting. The Mac was busy, so all of them are high, and
+only the order between them means something. A page that opens for the first time is measured, so effect/ui is in our numbers: 4.7 ms.
+
+| ms | effect-charts | uPlot 1.6 | Chart.js 4.6 | TanStack 1.6 | ECharts 6.1 | Recharts 3.11 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 20 charts of 3 x 145 values appear | 39 | **18** | 30 | 25 | 72 | 106 |
+| 1 chart of 3 x 100,000 values appears | 26 | **14** | 24 | 291 | 137 | 561 |
+| 1 chart, one move of the pointer | 0.75 | **0.49** | 0.82 | 1.78 | 1.47 | 1.33 |
+| 20 linked charts, one move of the pointer | 3.9 | **1.8** | - | - | 10.1 | 6.1 |
+
+uPlot is the fastest. It draws on a canvas, so it has no elements that CSS, a server, a test or a screen reader could use. Of the libraries
+with elements, this one is the fastest with large data and with the pointer, and TanStack is the fastest to show many small charts.
+
+Still not done, or not known: a real phone, a screen reader, the examples inside Maple, and charts of more than a few hundred marks.
+
 ## Gates
 
 Each one is an automatic check, and each has a planted mistake that must make it fail.
@@ -229,12 +276,13 @@ Each one is an automatic check, and each has a planted mistake that must make it
 | Gate | Limit |
 | --- | --- |
 | 20 charts of 3 × 145 points mount, with axes and hover | 5 ms |
-| One cursor on 20 charts, 95th percentile | 2 ms |
+| One cursor on a page of 20 charts, 95th percentile | 2 ms |
+| One cursor on 20 charts that can all be seen, the work of the main thread | 3 ms |
 | 3 × 1,000,000 points: mount, and each zoom step | 16 ms |
 | A finished chart with hover and keys, gzip, without Effect | 18 KiB, and 15 KiB for the behaviour alone |
 | Line with reduced points against the full line | A pixel comparison, at 1x and 2x screens. Not tried yet |
 | Page from the server, then live | No layout shift |
-| Keyboard, screen reader words, contrast, forced colours, less motion | All pass |
+| Keyboard, screen reader words, contrast, forced colours, less motion, paper | All pass |
 | Chrome, Safari and Firefox, and a real phone | All pass |
 
 ## Risks

@@ -8,7 +8,10 @@
 import * as Equal from "effect/Equal"
 import * as Hash from "effect/Hash"
 import * as Schema from "effect/Schema"
+import type { Write } from "./Format.ts"
 import { numberFormat, numberText } from "./Scale.ts"
+import type { Words } from "./Words.ts"
+import { wordsOf } from "./Words.ts"
 
 export interface Options<in A> {
   readonly name: (row: A, index: number) => string
@@ -18,15 +21,14 @@ export interface Options<in A> {
   readonly text?: (row: A, index: number) => string
   readonly color?: (row: A, index: number) => string | undefined
   /** Writes the amounts that have no `text`. */
-  readonly format?: (value: number) => string
+  readonly format?: Write
   /** How many are shown on their own. The smallest of the rest are added up as one. 8 unless you say. */
   readonly most?: number
-  /** The name of the ones that are added up. "Other" unless you say. */
-  readonly other?: string
   /** Whether the order of the rows stays. Without it, the largest comes first. */
   readonly inOrder?: boolean
   readonly locale?: string
-  readonly missing?: string
+  /** The words that this library says itself. `other` is the name of the ones that are added up. */
+  readonly words?: Partial<Words>
 }
 
 export interface Share {
@@ -37,7 +39,7 @@ export interface Share {
   readonly part: number
   readonly partText: string
   readonly color: string | undefined
-  /** Which colour of the theme it has. What was added up has none of its own, so it is 0. */
+  /** Which colour of the theme it has, from 1 to 8. What was added up has none of its own, so it is 0. */
   readonly tone: number
   /** The indexes in the rows given to `make`. More than one for what was added up. */
   readonly rows: ReadonlyArray<number>
@@ -47,8 +49,10 @@ export class Shares {
   readonly all: ReadonlyArray<Share>
   readonly total: number
   readonly totalText: string
+  readonly words: Words
 
-  constructor(all: ReadonlyArray<Share>, total: number, totalText: string) {
+  constructor(all: ReadonlyArray<Share>, total: number, totalText: string, words: Words) {
+    this.words = words
     this.all = all
     this.total = total
     this.totalText = totalText
@@ -72,8 +76,11 @@ export const SharesSchema: Schema.declare<Shares> = Schema.declare((value): valu
 
 /** Reads the rows into shares. An amount below zero has no part of a whole, so it is an error. So are two rows with one name. */
 export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Shares => {
-  const { inOrder = false, locale = "en", missing = "No data", most = 8, other = "Other" } = options
-  const write = options.format ?? numberText(locale)
+  const { format, inOrder = false, locale = "en", most = 8 } = options
+  const words = wordsOf(options.words)
+  const { missing, other } = words
+  const own = typeof format === "object" ? format.write : format
+  const write = (value: number) => (own ?? numberText(locale))(value)
   const percent = numberFormat(locale, { style: "percent", maximumFractionDigits: 1 })
   const seen = new Set<string>()
   const read = Array.from(rows, (row, index) => {
@@ -106,10 +113,11 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Shares => {
         ...each,
         part,
         partText: each.value === null ? "" : percent.format(part),
-        tone: (isMany && index === shown.length - 1) || index > 7 ? 0 : index + 1
+        tone: isMany && index === shown.length - 1 ? 0 : (index % 8) + 1
       }
     }),
     total,
-    write(total)
+    write(total),
+    words
   )
 }

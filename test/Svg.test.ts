@@ -32,7 +32,7 @@ describe("a chart as an image", () => {
       assertXml(image)
       return image
     }
-    assert.include(words(Svg.chart(Chart.make([], { x, marks: [], missing: "Inget" }), { title: "T" })), ">Inget</text>")
+    assert.include(words(Svg.chart(Chart.make([], { x, marks: [], words: { empty: "Inget" } }), { title: "T" })), ">Inget</text>")
     words(Svg.pie(Shares.make([], { name: String, value: () => 0 }), { title: "T" }))
     words(Svg.ranking(Shares.make([], { name: String, value: () => 0 }), { title: "T" }))
     assert.include(words(Svg.heatmap(Grid.make([], { row: String, column: String, value: () => 0 }), { title: "T" })), ">No data</text>")

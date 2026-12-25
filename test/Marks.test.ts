@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Schema } from "effect"
-import { Chart, Log, Scene } from "../src/index.ts"
+import { Effect, Schema } from "effect"
+import { Html, HtmlServer } from "effect/ui/html"
+import { Chart, Figure, Log, Scene } from "../src/index.ts"
 
 const x = Chart.number<number>((_, i) => i)
 const a = { name: "A", y: (value: number) => value }
@@ -93,7 +94,7 @@ describe("a part of time in words", () => {
   it("says what both ends share only once", () => {
     const at = (time: string) => Date.parse(`2026-10-01T${time}Z`)
     const chart = Chart.make([at("13:18"), at("13:35")], { x: Chart.time((each) => each), locale: "en-GB", marks: [Chart.line({ name: "A", y: () => 1 })] })
-    assert.match(Scene.markedOf(Scene.make(chart), { from: at("13:00"), to: at("14:00") }).text, /^1 Oct 2026, 13:18\s*–\s*13:35$/)
+    assert.match(Scene.markedOf(Scene.make(chart), { from: at("13:00"), to: at("14:00") }).text, /^1 Oct 2026, 13:18\s*–\s*13:35 UTC$/)
   })
 })
 
@@ -130,7 +131,7 @@ describe("the ends of x", () => {
 
 describe("a scale of bytes", () => {
   it("has ticks at whole units", () => {
-    const { yTicks } = Scene.make(Chart.make([33e6], { x, y: { base: 1024, format: (value) => `${value / 1024 ** 2} MB` }, marks: [Chart.line(a)] }), size)
+    const { yTicks } = Scene.make(Chart.make([33e6], { x, y: { format: { base: 1024, write: (value) => `${value / 1024 ** 2} MB` } }, marks: [Chart.line(a)] }), size)
     assert.deepStrictEqual(yTicks.map(({ text }) => text), ["0 MB", "10 MB", "20 MB", "30 MB", "40 MB"])
   })
 })
@@ -145,4 +146,41 @@ describe("a stack of bars", () => {
     assert.deepStrictEqual(cornersOf(2, 3, 0), [0, 2, 0])
     assert.deepStrictEqual(cornersOf(2, -3, 4, -1), [0, 0, 2, 2])
   })
+})
+
+describe("a mark with a look of its own", () => {
+  const rows = [1, 2, 3]
+  const drawnOf = (marks: ReadonlyArray<Chart.Mark<number>>, props: object = {}) => {
+    const One = Html.component({ name: "One", model: Schema.Null, message: Schema.Never }).make({
+      init: () => null,
+      update: ($) => $.model,
+      view: (h) => Figure(h, { props: { chart: Chart.make(rows, { x, marks }), label: "one", ...props } })
+    })
+    return Effect.map(HtmlServer.renderToHtml(One, {}, { budget: 0 }), ({ html }) => html)
+  }
+
+  it.live("can have long dashes, a width, and after eight marks the colours again with another dash", () =>
+    Effect.gen(function*() {
+      const html = yield* drawnOf(Array.from({ length: 10 }, (_, k) => Chart.line<number>({ name: `m${k}`, y: (value) => value + k, ...(k === 0 && { dash: true, width: 3 }) })))
+      const marks = [...html.matchAll(/<g[^>]*class="ec-mark"[^>]*>/g)].map(([tag]) => [/data-tone="(\d)"/.exec(tag)![1], /data-round="(\d)"/.exec(tag)?.[1]])
+      assert.deepStrictEqual([marks[0], marks[7], marks[8], marks[9]], [["1", undefined], ["8", undefined], ["1", "1"], ["2", "1"]])
+      assert.match(html, /<path(?=[^>]*class="ec-line")(?=[^>]*stroke-width="3")(?=[^>]*data-dash)/)
+    }))
+
+  it.live("can be the space between two values, read as both, and has no line", () =>
+    Effect.gen(function*() {
+      const band = Chart.band<number>({ name: "Range", low: (value) => value, high: (value) => value * 10 })
+      const chart = Chart.make(rows, { x, marks: [band] })
+      assert.strictEqual(chart.series[0]!.textAt(2), "3 – 30")
+      assert.deepStrictEqual([Scene.make(chart).layers[0]!.line, Scene.make(chart).to], ["", 30])
+      assert.match(yield* drawnOf([band]), /class="ec-range"/)
+    }))
+
+  it.live("shows its last settled value beside its name, and leaves out the table, when you say so", () =>
+    Effect.gen(function*() {
+      const mark = Chart.line<number>({ name: "Cash", y: (value) => value * 11, estimate: { name: "Guess", when: (value) => value === 3 } })
+      const [plain, told] = [yield* drawnOf([mark]), yield* drawnOf([mark], { values: true, table: false })]
+      assert.deepStrictEqual([plain, told].map((html) => (html.match(/<b[^>]*>22<\/b>/g) ?? []).length), [0, 1])
+      assert.deepStrictEqual([plain, told].map((html) => html.includes("<details")), [true, false])
+    }))
 })

@@ -31,6 +31,8 @@ const mount = async (component: ReturnType<typeof pageOf>, count: number) => {
   return { root, took: performance.now() - from }
 }
 
+let held: HTMLElement | undefined
+
 const speed = {
   mount: async (count: number, rows: number, runs: number) => {
     const all: Array<number> = []
@@ -43,10 +45,16 @@ const speed = {
     }
     return { p50: at(all, 0.5), p95: at(all, 0.95) }
   },
-  move: async (count: number, rows: number, isLinked: boolean) => {
-    const { root } = await mount(pageOf(Array.from({ length: count }, (_, i) => latency(rows, i + 1)), isLinked), count)
+  /** Mounts the charts that `moves` moves over, so that what is measured has no mounting in it. */
+  hold: async (count: number, rows: number, isLinked: boolean) => {
+    held?.remove()
+    held = (await mount(pageOf(Array.from({ length: count }, (_, i) => latency(rows, i + 1)), isLinked), count)).root
     await frame()
     await frame()
+  },
+  /** The pointer goes across the first chart, one move for each frame. */
+  moves: async () => {
+    const root = held!
     const plot = root.querySelector(".ec-plot")!
     const box = plot.getBoundingClientRect()
     const all: Array<number> = []
@@ -55,7 +63,9 @@ const speed = {
       // The chart hears of the pointer in the next frame. What runs between two callbacks of that frame is its work.
       let from = 0
       requestAnimationFrame(() => (from = performance.now()))
-      plot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: box.left + 10 + i * 5, clientY: box.top + 40, pointerType: "mouse" }))
+      plot.dispatchEvent(
+        new PointerEvent("pointermove", { bubbles: true, clientX: box.left + 4 + (i * (box.width - 8)) / 90, clientY: box.top + 40, pointerType: "mouse" })
+      )
       await new Promise<void>((resolve) => requestAnimationFrame(() => {
         const wait = new MessageChannel()
         wait.port1.onmessage = () => {
@@ -65,9 +75,8 @@ const speed = {
         }
         wait.port2.postMessage(0)
       }))
-      seen = Math.max(seen, root.querySelectorAll(".ec-reading").length)
+      seen = Math.max(seen, root.querySelectorAll(".ec-reading, .ec-chip").length)
     }
-    root.remove()
     return { p50: at(all, 0.5), p95: at(all, 0.95), charts: seen }
   },
   /** From new columns of numbers to paths: what a live chart or a zoom costs on each frame. */

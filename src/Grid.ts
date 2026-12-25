@@ -2,85 +2,90 @@
  * Values in rows and columns, for a `Heatmap`.
  *
  * ```ts
- * const errors = Grid.make(rows, {
- *   column: (row) => row.hour,
- *   row: (row) => row.service,
- *   value: (row) => row.errors
+ * const requests = Grid.make(cells, {
+ *   column: Chart.time((cell) => cell.at, { every: 300_000 }),
+ *   row: (cell) => cell.service,
+ *   value: (cell) => cell.count,
+ *   name: "Requests"
  * })
  * ```
  *
- * Each value has one of a few steps of colour, from the lowest to the highest. A place with no row, or whose value nobody knows,
- * has no colour, and is said to be missing.
+ * Columns are places on x, like the rows of a chart, or names. Zero has no colour. What is above it has one of twelve steps of a
+ * colour, and what is below has another colour. A place whose value nobody knows is marked, so that it does not look like a low one.
  */
 import * as Equal from "effect/Equal"
 import * as Hash from "effect/Hash"
 import * as Schema from "effect/Schema"
+import type { Chart, Mark, Time, X } from "./Chart.ts"
+import * as Charts from "./Chart.ts"
+import type { Write } from "./Format.ts"
 import type { Tick } from "./internal/labels.ts"
-import { percent, placedTicks } from "./internal/labels.ts"
+import { percent, shortened } from "./internal/labels.ts"
+import { placeX, round } from "./internal/path.ts"
 import type { YScale } from "./Scale.ts"
-import { numberText, widthOf } from "./Scale.ts"
-import type { Size } from "./Scene.ts"
+import type { Scene } from "./Scene.ts"
+import { inView } from "./Scene.ts"
+import type { Words } from "./Words.ts"
+import type { Zone } from "./Zone.ts"
 
-/** How many steps of colour there are. More could not be told apart. */
+/** How many steps each colour has. More could not be told apart. */
 export const steps = 12
 
 export interface Options<in A> {
-  readonly column: (row: A, index: number) => string
+  /** Where a value stands from left to right: a place on x, or a name. */
+  readonly column: X<A> | ((row: A, index: number) => string)
   readonly row: (row: A, index: number) => string
+  /** `null` is a value that nobody knows. */
   readonly value: (row: A, index: number) => number | null
-  /** The columns from left to right, and the rows from the top. Without them, they come in the order of the data. */
-  readonly columns?: ReadonlyArray<string>
+  /** What the values are, such as "Requests". */
+  readonly name?: string
+  /** The rows from the top, and the columns when they are names. Without them, they come in the order of the data. */
   readonly rows?: ReadonlyArray<string>
+  readonly columns?: ReadonlyArray<string>
   /** `Log.log` gives each ten the same number of steps, for values that are far apart. */
   readonly scale?: YScale
   /** The ends of the colours. Without it, the lowest and the highest value. */
   readonly domain?: readonly [from: number, to: number]
-  /** Writes a value. */
-  readonly format?: (value: number) => string
+  readonly format?: Write
   readonly locale?: string
-  readonly missing?: string
+  readonly zone?: Zone
+  readonly words?: Partial<Words>
 }
 
+type Fields = Pick<Grid, "chart" | "low" | "high" | "name">
+
 export class Grid {
-  readonly columns: ReadonlyArray<string>
-  readonly rows: ReadonlyArray<string>
-  /** The values, row after row. NaN is one that nobody knows. */
-  readonly values: Float64Array
-  readonly low: number
-  readonly high: number
-  readonly missing: string
-  readonly write: (value: number) => string
+  /** The columns as the rows of a chart, with a mark for each row of the grid. */
+  declare readonly chart: Chart
+  declare readonly low: number
+  declare readonly high: number
+  declare readonly name: string | undefined
   readonly #place: (value: number) => number
 
-  constructor(fields: Pick<Grid, "columns" | "rows" | "values" | "low" | "high" | "missing" | "write"> & { readonly place: (value: number) => number }) {
-    this.columns = fields.columns
-    this.rows = fields.rows
-    this.values = fields.values
-    this.low = fields.low
-    this.high = fields.high
-    this.missing = fields.missing
-    this.write = fields.write
-    this.#place = fields.place
+  constructor(fields: Fields, place: (value: number) => number) {
+    Object.assign(this, fields)
+    this.#place = place
   }
 
-  valueAt(column: number, row: number): number {
-    return this.values[row * this.columns.length + column]!
+  get rows(): ReadonlyArray<string> {
+    return this.chart.series.map(({ name }) => name)
   }
 
-  textAt(column: number, row: number): string {
-    const value = this.valueAt(column, row)
-    return value === value ? this.write(value) : this.missing
-  }
-
-  /** The step of colour of a value, from 0. A value with no place on the scale, such as zero on a scale of tens, has the first. */
+  /** The step of colour of a value: 1 to 12 above zero, -1 to -12 below, and 0 for zero or for what has no place on the scale. */
   stepOf(value: number): number {
-    const [low, high, at] = [this.#place(this.low), this.#place(this.high), this.#place(value)]
-    if (at !== at || high <= low) return at === at && high <= low ? steps - 1 : 0
-    return Math.min(steps - 1, Math.max(0, Math.floor(((at - low) / (high - low)) * steps)))
+    const at = this.#place(Math.abs(value))
+    if (at !== at) return 0
+    // With values on both sides of zero, the same distance from it has the same strength.
+    const [near, far] = this.low < 0 && this.high > 0
+      ? [this.#place(0), this.#place(Math.max(-this.low, this.high))]
+      : [this.#place(Math.min(Math.abs(this.low), Math.abs(this.high))), this.#place(Math.max(Math.abs(this.low), Math.abs(this.high)))]
+    const from = near === near ? near : 0
+    const strength = far > from ? Math.ceil(((at - from) / (far - from)) * steps - 1e-9) : steps
+    return Math.sign(value) * Math.min(steps, Math.max(1, strength))
   }
 
   get isEmpty(): boolean {
-    return this.values.every((value) => value !== value)
+    return this.chart.isEmpty
   }
 
   [Equal.symbol](that: Equal.Equal): boolean {
@@ -94,94 +99,153 @@ export class Grid {
 
 export const GridSchema: Schema.declare<Grid> = Schema.declare((value): value is Grid => value instanceof Grid)
 
+/** More cells than this would fill the memory, and nobody could see them. */
+const mostCells = 4_000_000
+
 /** Reads the rows into a grid. Two rows for the same place are an error, since one of them would be lost. */
 export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
-  const { domain, locale = "en", missing = "No data", scale } = options
-  const names = (given: ReadonlyArray<string> | undefined, of: (row: A, index: number) => string) =>
-    given ?? [...new Set(Array.from(data, of))]
-  const columns = names(options.columns, options.column)
-  const rows = names(options.rows, options.row)
-  const columnAt = new Map(columns.map((name, i) => [name, i]))
-  const rowAt = new Map(rows.map((name, i) => [name, i]))
-  const values = new Float64Array(columns.length * rows.length).fill(NaN)
-  const seen = new Uint8Array(values.length)
+  const { domain, format, locale, scale, words, zone } = options
+  const x: X<A> = typeof options.column === "function" ? Charts.category(options.column) : options.column
+  const all = Array.from(data, (each, index) => ({
+    each,
+    row: options.row(each, index),
+    at: x.name !== undefined ? x.name(each, index) : x.at instanceof Float64Array ? x.at[index]! : x.at!(each, index),
+    to: x.to?.(each, index),
+    value: options.value(each, index)
+  }))
+  const keyOf = (at: Time | string) => (typeof at === "object" ? ("epochMilliseconds" in at ? at.epochMilliseconds : at.getTime()) : at)
+  const columns = new Map<string | number, { readonly at: Time | string; readonly to: Time | undefined; readonly index: number }>()
+  for (const name of options.columns ?? []) columns.set(name, { at: name, to: undefined, index: columns.size })
+  for (const { at, to } of all) {
+    const key = keyOf(at)
+    if (!columns.has(key) && options.columns === undefined) columns.set(key, { at, to, index: columns.size })
+  }
+  const names = options.rows ?? [...new Set(all.map(({ row }) => row))]
+  if (columns.size * names.length > mostCells) {
+    throw new RangeError(`Grid.make: ${columns.size} columns and ${names.length} rows are more cells than anyone can see. Put values together first`)
+  }
+  const lanes = new Map(names.map((name) => [name, new Float64Array(columns.size).fill(NaN)]))
+  const seen = new Map(names.map((name) => [name, new Uint8Array(columns.size)]))
   const place = scale?.place ?? ((value: number) => value)
   let low = Infinity
   let high = -Infinity
-  Array.from(data, (each, index) => {
-    const [columnName, rowName] = [options.column(each, index), options.row(each, index)]
-    const [column, row] = [columnAt.get(columnName), rowAt.get(rowName)]
+  for (const { at, row, value } of all) {
+    const [column, lane] = [columns.get(keyOf(at)), lanes.get(row)]
     // A row or a column that was not asked for.
-    if (column === undefined || row === undefined) return
-    const at = row * columns.length + column
-    if (seen[at] === 1) throw new RangeError(`Grid.make: there are two rows for "${columnName}" and "${rowName}"`)
-    seen[at] = 1
-    const value = options.value(each, index)
-    if (value === null || !Number.isFinite(value)) return
-    values[at] = value
-    if (Number.isNaN(place(value))) return
+    if (column === undefined || lane === undefined) continue
+    if (seen.get(row)![column.index] === 1) throw new RangeError(`Grid.make: there are two rows for "${keyOf(at)}" and "${row}"`)
+    seen.get(row)![column.index] = 1
+    if (value === null || !(Math.abs(value) < 1e300)) continue
+    lane[column.index] = value
+    if (Number.isNaN(place(Math.abs(value)))) continue
     low = Math.min(low, value)
     high = Math.max(high, value)
-  })
+  }
   const ends = domain ?? (low <= high ? [low, high] : [0, 0])
-  return new Grid({ columns, rows, values, low: ends[0], high: ends[1], missing, write: options.format ?? numberText(locale), place })
+  if (domain !== undefined && !(place(domain[0]) < place(domain[1]))) {
+    throw new RangeError(`Grid.make: a domain has to go up, not from ${domain[0]} to ${domain[1]}. A scale of tens has no zero`)
+  }
+  type Column = { readonly at: Time | string; readonly to: Time | undefined; readonly index: number }
+  const chart = Charts.make<Column>([...columns.values()], {
+    x: {
+      ...x,
+      at: x.name === undefined ? ({ at }) => at as Time : undefined,
+      name: x.name === undefined ? undefined : ({ at }) => String(at),
+      to: x.to === undefined ? undefined : ({ to }) => to!
+    },
+    y: format === undefined ? {} : { format },
+    marks: names.map((name): Mark<Column> => ({ kind: "cell", options: { name, y: ({ index }) => lanes.get(name)![index]! } })),
+    ...(locale !== undefined && { locale }),
+    ...(zone !== undefined && { zone }),
+    ...(words !== undefined && { words })
+  })
+  return new Grid({ chart, low: ends[0], high: ends[1], name: options.name }, place)
 }
 
-export interface GridScene extends Size {
+/** How much of the colour a step has. The first can still be seen. */
+export const strengthOf = (step: number): string => String(Math.round((0.12 + (0.88 * (Math.abs(step) - 1)) / (steps - 1)) * 100) / 100)
+
+/** The steps from the lowest value to the highest. */
+export const rampOf = ({ high, low }: Grid): ReadonlyArray<number> => {
+  const up = Array.from({ length: steps }, (_, i) => i + 1)
+  const down = up.map((step) => -step).reverse()
+  return low < 0 && high > 0 ? [...down, ...up] : high <= 0 && low < 0 ? down : up
+}
+
+export interface GridScene {
   readonly grid: Grid
+  readonly scene: Scene
   /** One path for each step of colour, for all the cells that have it. */
   readonly layers: ReadonlyArray<{ readonly step: number; readonly d: string }>
   /** The cells whose value nobody knows, and a line across each of them. */
   readonly missing: { readonly outline: string; readonly hatching: string }
-  /** The names of the columns and of the rows, as the ticks of a chart. */
-  readonly xTicks: ReadonlyArray<Tick>
+  /** The names of the rows, as the ticks of a chart. */
   readonly yTicks: ReadonlyArray<Tick>
 }
 
-const round = (value: number): number => Math.round(value * 10) / 10
-
-/** The longest name of a row, in pixels. A longer one is cut, and is whole where it is read. */
+/** The longest name of a row, in pixels. */
 const longest = 140
 
-const short = (name: string): string => {
-  if (widthOf(name) <= longest) return name
-  let end = name.length
-  while (end > 1 && widthOf(name.slice(0, end)) > longest - 10) end--
-  return `${name.slice(0, end)}…`
-}
+/** A cell smaller than this cannot be seen. It then stands for the strongest of the ones that it covers. */
+const least = 3
 
-const made = new WeakMap<Grid, GridScene>()
+const made = new WeakMap<Scene, GridScene>()
 
-/** The scene of a grid at a size. The last one is kept, so a view can call this on every render. */
-export const sceneOf = (grid: Grid, size: Size): GridScene => {
-  const [width, height] = [Math.max(1, Math.round(size.width)), Math.max(1, Math.round(size.height))]
-  const kept = made.get(grid)
-  if (kept !== undefined && kept.width === width && kept.height === height) return kept
-  const [columns, rows] = [grid.columns.length, grid.rows.length]
-  const [wide, tall] = [width / Math.max(1, columns), height / Math.max(1, rows)]
-  // A pixel or two between the cells, while they are large enough to have it.
-  const gap = Math.min(2, Math.floor(Math.min(wide, tall) / 5))
-  const paths = new Array<string>(steps + 1).fill("")
+/** The cells of a grid, for the part of x and the size of a scene of its chart. The last one is kept, so a view can call this on every render. */
+export const sceneOf = (grid: Grid, scene: Scene): GridScene => {
+  const kept = made.get(scene)
+  if (kept?.grid === grid) return kept
+  const { chart, height, width, window } = scene
+  const { ends, series, step, xs } = chart
+  const view = { width, height, fromX: window.from, toX: window.to, fromY: 0, toY: 1 }
+  const [first, last] = inView(scene)
+  const tall = height / Math.max(1, series.length)
+  const lanes = Math.max(1, Math.ceil(least / tall))
+  const paths = new Map<number, string>()
+  let outline = ""
   let hatching = ""
-  for (let row = 0; row < rows; row++) {
-    for (let column = 0; column < columns; column++) {
-      const value = grid.valueAt(column, row)
-      const [x, y] = [round(column * wide), round(row * tall)]
-      const [w, h] = [round((column + 1) * wide) - x - gap, round((row + 1) * tall) - y - gap]
-      paths[value === value ? grid.stepOf(value) : steps] += `M${x} ${y}h${round(w)}v${round(h)}h${round(-w)}Z`
-      if (value !== value && Math.min(w, h) >= 6) hatching += `M${x} ${round(y + h)}L${round(x + w)} ${y}`
+  for (let lane = 0; lane < series.length; lane += lanes) {
+    const y = round(lane * tall)
+    const bottom = round(Math.min(height, (lane + lanes) * tall))
+    for (let i = first; i < last;) {
+      const from = placeX(view, ends === undefined ? xs[i]! - step / 2 : xs[i]!)
+      let to = from
+      let strongest = NaN
+      // Cells that share a few pixels are one.
+      do {
+        to = placeX(view, ends === undefined ? xs[i]! + step / 2 : ends[i]!)
+        for (let k = lane; k < Math.min(series.length, lane + lanes); k++) {
+          const value = series[k]!.values[i]!
+          if (value === value && !(Math.abs(value) <= Math.abs(strongest))) strongest = value
+        }
+        i++
+      } while (i < last && to - from < least)
+      const [left, right] = [Math.max(0, round(from)), Math.min(width, round(to))]
+      // A pixel or two between the cells, while they are large enough to have it.
+      const gap = Math.min(2, Math.max(0, Math.floor(Math.min(right - left, bottom - y) / 5)))
+      const [w, h] = [round(right - left - gap), round(bottom - y - gap)]
+      if (w <= 0) continue
+      const d = `M${left} ${y}h${w}v${h}h${round(-w)}Z`
+      if (strongest !== strongest) {
+        outline += d
+        if (Math.min(w, h) >= 6) hatching += `M${left} ${round(y + h)}L${round(left + w)} ${y}`
+        continue
+      }
+      const at = grid.stepOf(strongest)
+      if (at !== 0) paths.set(at, (paths.get(at) ?? "") + d)
     }
   }
   const every = Math.max(1, Math.ceil(16 / tall))
-  const scene: GridScene = {
+  const result: GridScene = {
     grid,
-    width,
-    height,
-    layers: paths.slice(0, steps).flatMap((d, step) => (d === "" ? [] : [{ step, d }])),
-    missing: { outline: paths[steps]!, hatching },
-    xTicks: placedTicks(grid.columns.map((_, i) => i + 0.5), grid.columns, { from: 0, to: Math.max(1, columns) }, width),
-    yTicks: grid.rows.flatMap((name, i) => (i % every === 0 ? [{ value: i, place: percent((i + 0.5) / rows), text: short(name), anchor: "end" as const }] : []))
+    scene,
+    layers: [...paths].sort(([one], [other]) => one - other).map(([step, d]) => ({ step, d })),
+    missing: { outline, hatching },
+    yTicks: series.flatMap(({ name }, i) => {
+      const place = percent((i + 0.5) / series.length)
+      return i % every === 0 ? [{ value: i, place, middle: place, text: shortened(name, longest), under: "" }] : []
+    })
   }
-  made.set(grid, scene)
-  return scene
+  made.set(scene, result)
+  return result
 }

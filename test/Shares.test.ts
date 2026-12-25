@@ -122,9 +122,9 @@ layer(TestHost.layer(), { buildPerTest: true })("a pie", (it) => {
 
   it.effect("says that there is nothing when there is nothing", () =>
     Effect.gen(function*() {
-      const play = yield* HtmlPlay.make(Pie, { shares: of([["A", 0]]), label: "Visits", empty: "Nobody came" })
+      const play = yield* HtmlPlay.make(Pie, { shares: of([["A", 0]], { words: { empty: "Nobody came" } }), label: "Visits" })
       yield* play.expect(pie).toBeAbsent()
-      yield* play.expect(Locator.className("ec-empty")).toHaveText("Nobody came")
+      yield* play.expect(Locator.className("ec-nothing")).toHaveText("Nobody came")
     }))
 })
 
@@ -132,7 +132,7 @@ const chart = Chart.make([1, 2, 3], { x: Chart.number((at) => at), marks: [Chart
 const Page = Html.component({ name: "Page", model: Schema.Null, message: Schema.Never }).make({
   init: () => null,
   update: ($) => $.model,
-  view: (h) => h.div.children(Ranking(h, of([["/a", 200], ["/b", 50], ["/c", 0], ["/d", null]]), "Routes"), Spark(h, chart, "It goes up"))
+  view: (h) => h.div.children(Ranking(h, of([["/a", 200], ["/b", 50], ["/tiny", 0.01], ["/c", 0], ["/d", null]]), "Routes"), Spark(h, chart, "It goes up"))
 })
 
 describe("a ranking and a small chart", () => {

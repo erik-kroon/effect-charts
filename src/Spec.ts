@@ -16,8 +16,10 @@ import * as Charts from "./Chart.ts"
 import { dot } from "./Dots.ts"
 import * as Format from "./Format.ts"
 import * as Grids from "./Grid.ts"
-import { isPlainColor } from "./internal/color.ts"
+import { isKnownColor } from "./internal/color.ts"
 import { log } from "./Log.ts"
+import type { Every } from "./Scale.ts"
+import { lastTime } from "./Scale.ts"
 import * as Share from "./Shares.ts"
 import * as Zone from "./Zone.ts"
 
@@ -25,8 +27,8 @@ import * as Zone from "./Zone.ts"
 const field = <S extends Schema.Top>(schema: S, description: string) => schema.annotate({ description })
 const optional = <S extends Schema.Top>(schema: S, description: string) => Schema.optionalKey(schema.annotate({ description }))
 
-const Color = Schema.String.check(Schema.makeFilter(isPlainColor, { message: "Expected a plain CSS colour, such as #257de0" }))
-const color = optional(Color, "A plain CSS colour, such as #257de0. Leave it out unless the colour means something: each mark then gets one of its own")
+const Color = Schema.String.check(Schema.makeFilter(isKnownColor, { message: "Expected a colour such as #257de0" }))
+const color = optional(Color, "A colour such as #257de0. Leave it out unless the colour means something: each mark then gets one of its own")
 
 const written = {
   format: optional(
@@ -43,16 +45,26 @@ const about = {
   missing: optional(Schema.String, "What stands in place of a value that nobody knows. \"No data\" without it")
 }
 
+const every = optional(
+  Schema.Union([Schema.Literals(["year", "month", "week", "day", "hour", "minute", "second"]), Schema.Finite.check(Schema.isGreaterThan(0))]),
+  "How often a row should come, for times. A row that is not there is then shown as missing. A number is in milliseconds"
+)
+
 const Place = Schema.Union([Schema.Finite, Schema.String])
 
 const Rows = Schema.Array(Schema.Record(Schema.String, Schema.Union([Schema.Finite, Schema.String, Schema.Boolean, Schema.Null])))
 
 export const Mark = Schema.Struct({
-  kind: field(Schema.Literals(["line", "area", "bar", "dot"]), "Lines and areas are for values that follow each other, bars for amounts, dots for rows that do not follow each other"),
+  kind: field(
+    Schema.Literals(["line", "area", "band", "bar", "dot"]),
+    "Lines and areas are for values that follow each other, bars for amounts, dots for rows that do not follow each other. A band is the space between two values"
+  ),
   field: field(Schema.String, "The field of a row that has the value: a number, or null when nobody knows it. Never write zero for a value that is not known"),
+  low: optional(Schema.String, "For a band: the field with its lower value. `field` then has the higher one"),
   name: optional(Schema.String, "What the values are. Without it, the name of the field. No two marks have the same"),
   stack: optional(Schema.String, "Areas or bars with the same word here stand on each other. Only for parts of one sum"),
   curve: optional(Schema.Literals(["straight", "smooth", "step"]), "How a line goes from one value to the next"),
+  dash: optional(Schema.Boolean, "Long dashes, for a line that the others are compared with, such as a budget or last year"),
   color,
   estimate: optional(
     Schema.Struct({ field: Schema.String, name: Schema.String }),
@@ -72,14 +84,12 @@ export const ChartSpec = Schema.Struct({
       "A time is text such as 2026-01-31 or 2026-01-31T12:00:00Z, or milliseconds since 1970. A text with no zone in it is in UTC. A category is a name"
     ),
     to: optional(Schema.String, "The field where a row ends, for rows that are parts of x, such as the bins of a histogram"),
-    every: optional(
-      Schema.Union([Schema.Literals(["year", "month", "week", "day", "hour", "minute", "second"]), Schema.Finite.check(Schema.isGreaterThan(0))]),
-      "How often a row should come, for times. A row that is not there is then shown as missing. A number is in milliseconds"
-    )
+    every
   }),
   marks: Schema.Array(Mark).check(Schema.isMinLength(1)),
   y: optional(
     Schema.Struct({
+      name: optional(Schema.String, "What the values are, such as \"Requests per second\", over the scale"),
       ...written,
       scale: optional(Schema.Literals(["even", "tens"]), "On a scale of tens, each step is ten times the one before. For values that are very far apart"),
       zero: optional(Schema.Boolean, "Whether the scale always has zero. It does, unless this is false"),
@@ -121,6 +131,9 @@ export const HeatmapSpec = Schema.Struct({
     Schema.Array(Schema.Struct({ row: Schema.String, column: Schema.String, value: field(Schema.NullOr(Schema.Finite), "Null when nobody knows it") })),
     "One object for each cell, in the order that rows and columns should have"
   ),
+  columns: optional(Schema.Literals(["category", "time"]), "What the columns are. A time is text such as 2026-01-31T12:00:00Z. Names without it"),
+  every,
+  name: optional(Schema.String, "What the values are, such as Requests"),
   scale: optional(Schema.Literals(["even", "tens"]), "On a scale of tens, a colour goes as far from 1 to 10 as from 10 to 100")
 }).annotate({ description: "Values in rows and columns, as colours, to find where something is high" })
 export type HeatmapSpec = typeof HeatmapSpec.Type
@@ -142,21 +155,23 @@ export class SpecError extends Schema.TaggedError<SpecError>()("SpecError", {
   message: Schema.String
 }) {}
 
-/** A date and a clock with no zone after it. One computer would read it as a time in Sweden, and another as one in Japan. */
-const withoutZone = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?$/
+/** A date, or a date and a clock with a zone or without. Every engine reads other forms in its own way. */
+const isoTime = /^(\d{4})(?:-(\d\d)(?:-(\d\d)(?:[T ](\d\d:\d\d(?::\d\d(?:\.\d+)?)?)(Z|[+-]\d\d:?\d\d)?)?)?)?$/i
 
 const timeOf = (value: unknown): number => {
-  if (typeof value === "number") return value
-  // Only the ISO form, since every engine reads others in its own way.
-  if (typeof value !== "string" || !/^\d{4}(-\d\d(-\d\d)?)?($|[T ])/.test(value)) return NaN
-  return Date.parse(withoutZone.test(value) ? `${value.replace(" ", "T")}Z` : value)
+  if (typeof value === "number") return Math.abs(value) <= lastTime ? value : NaN
+  const [, year, month = "01", day = "01", clock = "00:00", zone = "Z"] = (typeof value === "string" ? isoTime.exec(value.trim()) : null) ?? []
+  // The 30th of February would become the 2nd of March.
+  if (year === undefined || new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).getUTCDate() !== Number(day)) return NaN
+  // With no zone in it, one computer would read it as a time in Sweden, and another as one in Japan.
+  return Date.parse(`${year}-${month}-${day}T${clock}${zone.toUpperCase()}`)
 }
 
 const fail = (path: string, message: string) => Result.fail(new SpecError({ path, message }))
 
 const formatOf = (locale: string, { after = "", currency, format }: { readonly after?: string; readonly currency?: string; readonly format?: string }): Format.Format | undefined => {
   if (currency === undefined && format === undefined && after === "") return undefined
-  const { base, write } = currency !== undefined
+  const { base, tick, write } = currency !== undefined
     ? Format.money(locale, currency)
     : format === "percent"
     ? Format.percent(locale)
@@ -165,7 +180,11 @@ const formatOf = (locale: string, { after = "", currency, format }: { readonly a
     : format === "milliseconds"
     ? Format.duration(locale)
     : Format.number(locale)
-  return { write: after === "" ? write : (value) => write(value) + after, ...(base !== undefined && { base }) }
+  return {
+    write: (value, exactness) => write(value, exactness) + after,
+    ...(tick !== undefined && { tick: (value) => tick(value) + after }),
+    ...(base !== undefined && { base })
+  }
 }
 
 const isLocale = (locale: string): boolean => {
@@ -178,17 +197,44 @@ const isLocale = (locale: string): boolean => {
 
 const makers = { line: Charts.line, area: Charts.area, bar: Charts.bar, dot }
 
+/** What a mark or a scale cannot have. To leave it out without a word would show another chart than the one that was asked for. */
+const unfit = ({ marks, x }: ChartSpec): readonly [path: string, message: string] | undefined => {
+  if (x.every !== undefined && x.kind !== "time") return ["x.every", "Only times come every so often"]
+  if (x.to !== undefined && x.kind === "category") return ["x.to", "A name has no end. Use a number or a time"]
+  for (const [i, { curve, dash, kind, low, stack }] of marks.entries()) {
+    if (stack !== undefined && kind !== "area" && kind !== "bar") return [`marks[${i}].stack`, "Only areas and bars stand on each other"]
+    if (curve !== undefined && (kind === "bar" || kind === "dot")) return [`marks[${i}].curve`, `A ${kind} has no curve`]
+    if (dash !== undefined && kind !== "line" && kind !== "area") return [`marks[${i}].dash`, "Only lines have dashes"]
+    if ((low === undefined) === (kind === "band")) return [`marks[${i}].low`, "A band needs the field of its lower value, and nothing else has one"]
+  }
+  return undefined
+}
+
 const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, SpecError> => {
   const { events = [], marks, periods = [], rows, rules = [], x, y = {} } = spec
+  const odd = unfit(spec)
+  if (odd !== undefined) return fail(...odd)
   const has = (field: string) => rows.length === 0 || rows.some((row) => Object.hasOwn(row, field))
   if (!has(x.field)) return fail("x.field", `No row has a field "${x.field}"`)
   if (x.to !== undefined && !has(x.to)) return fail("x.to", `No row has a field "${x.to}"`)
   const names = marks.map(({ field, name }) => name ?? field)
-  for (const [i, { estimate, field, stack }] of marks.entries()) {
-    if (!has(field)) return fail(`marks[${i}].field`, `No row has a field "${field}"`)
-    const wrong = rows.findIndex((row) => row[field] !== undefined && row[field] !== null && typeof row[field] !== "number")
-    if (wrong >= 0) return fail(`rows[${wrong}].${field}`, `Expected a number or null, and got ${JSON.stringify(rows[wrong]![field])}`)
-    if (estimate !== undefined && !has(estimate.field)) return fail(`marks[${i}].estimate.field`, `No row has a field "${estimate.field}"`)
+  /** The first row with something else than a kind of value, or nothing, in a field. */
+  const wrongIn = (field: string, kind: "number" | "boolean") => {
+    const row = rows.findIndex((row) => row[field] !== undefined && row[field] !== null && typeof row[field] !== kind)
+    return row < 0 ? undefined : ([`rows[${row}].${field}`, `Expected a ${kind} or null, and got ${JSON.stringify(rows[row]![field])}`] as const)
+  }
+  for (const [i, { estimate, field, low, stack }] of marks.entries()) {
+    for (const [key, each] of [["field", field], ["low", low]] as const) {
+      if (each === undefined) continue
+      if (!has(each)) return fail(`marks[${i}].${key}`, `No row has a field "${each}"`)
+      const wrong = wrongIn(each, "number")
+      if (wrong !== undefined) return fail(...wrong)
+    }
+    if (estimate !== undefined) {
+      if (!has(estimate.field)) return fail(`marks[${i}].estimate.field`, `No row has a field "${estimate.field}"`)
+      const wrong = wrongIn(estimate.field, "boolean")
+      if (wrong !== undefined) return fail(...wrong)
+    }
     if (names.indexOf(names[i]!) !== i) return fail(`marks[${i}].name`, `Two marks have the name "${names[i]}"`)
     if (stack !== undefined && y.scale === "tens") return fail(`marks[${i}].stack`, "Marks cannot stand on each other on a scale of tens, which has no zero")
   }
@@ -197,7 +243,7 @@ const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, S
   const nameOf = (row: Row) => String(row[x.field] ?? "")
   const placeOf = (value: unknown): number =>
     x.kind === "time" ? timeOf(value) : x.kind === "number" ? (typeof value === "number" ? value : NaN) : rows.findIndex((row) => nameOf(row) === String(value))
-  const wanted = x.kind === "time" ? "a time such as 2026-01-31T12:00:00Z" : x.kind === "number" ? "a number" : "the name of a row"
+  const wanted = x.kind === "time" ? "a time such as 2026-01-31T12:00:00Z, or in milliseconds" : x.kind === "number" ? "a number" : "the name of a row"
   const isPlace = (at: number) => Number.isFinite(at) && (x.kind !== "category" || at >= 0)
   if (x.kind !== "category") {
     for (const [i, row] of rows.entries()) {
@@ -231,29 +277,31 @@ const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, S
         ? Charts.number((row) => placeOf(row[x.field]), ends)
         : Charts.category(nameOf),
       y: {
-        ...(format !== undefined && Format.y(format)),
+        ...(y.name !== undefined && { name: y.name }),
+        ...(format !== undefined && { format }),
         ...(y.scale === "tens" && { scale: log }),
         ...(y.zero !== undefined && { zero: y.zero }),
         ...(y.include !== undefined && { include: y.include }),
         ...(y.step !== undefined && { step: y.step })
       },
-      marks: marks.map(({ color, curve, estimate, field, kind, stack }, i) =>
-        makers[kind]<Row>({
+      marks: marks.map(({ color, curve, dash, estimate, field, kind, low, stack }, i) => {
+        // A field that a row does not have has nothing to do with it. One that is null is not known.
+        const valueOf = (field: string) => (row: Row) => row[field] as number | null | undefined
+        const about = {
           name: names[i]!,
-          // A field that a row does not have has nothing to do with it. One that is null is not known.
-          y: (row) => row[field] as number | null | undefined,
           ...(color !== undefined && { color }),
           ...(curve !== undefined && { curve }),
-          ...(stack !== undefined && { stack }),
           ...(estimate !== undefined && { estimate: { name: estimate.name, when: (row: Row) => row[estimate.field] === true } })
-        })
-      ),
+        }
+        if (kind === "band") return Charts.band<Row>({ ...about, low: valueOf(low!), high: valueOf(field) })
+        return makers[kind]<Row>({ ...about, y: valueOf(field), ...(stack !== undefined && { stack }), ...(dash !== undefined && { dash }) })
+      }),
       rules,
       periods: periods.map((period) => ({ ...period, from: placeOf(period.from) - half, to: placeOf(period.to) + half })),
       events: events.map((event) => ({ ...event, at: placeOf(event.at) })),
       locale,
       ...(zone !== undefined && { zone }),
-      ...(spec.missing !== undefined && { missing: spec.missing })
+      ...(spec.missing !== undefined && { words: { missing: spec.missing } })
     }))
   } catch (error) {
     // What only the whole of the rows shows, such as an interval that would need a million rows.
@@ -267,12 +315,21 @@ export const make = (spec: Spec): Result.Result<Drawing, SpecError> => {
   if (!isLocale(locale)) return fail("locale", `"${locale}" is not the name of a language`)
   if (spec.type === "chart") return Result.map(chartOf(spec, locale), (chart) => ({ type: "chart", title, chart }))
   const format = formatOf(locale, spec)
-  const more = { locale, ...(format !== undefined && { format: format.write }), ...(spec.missing !== undefined && { missing: spec.missing }) }
+  const more = { locale, ...(format !== undefined && { format }) }
+  const words = { ...(spec.missing !== undefined && { missing: spec.missing }) }
   try {
     if (spec.type === "heatmap") {
-      const grid = Grids.make(spec.rows, {
+      const isTime = spec.columns === "time"
+      if (spec.every !== undefined && !isTime) return fail("every", "Only times come every so often")
+      const wrong = isTime ? spec.rows.findIndex(({ column }) => !Number.isFinite(timeOf(column))) : -1
+      if (wrong >= 0) return fail(`rows[${wrong}].column`, `Expected a time such as 2026-01-31T12:00:00Z, and got ${JSON.stringify(spec.rows[wrong]!.column)}`)
+      const grid = Grids.make<HeatmapSpec["rows"][number]>(spec.rows, {
         ...more,
-        column: ({ column }) => column,
+        words,
+        ...(spec.name !== undefined && { name: spec.name }),
+        column: isTime
+          ? Charts.time(({ column }) => timeOf(column), spec.every === undefined ? {} : { every: spec.every as Every })
+          : ({ column }) => column,
         row: ({ row }) => row,
         value: ({ value }) => value,
         ...(spec.scale === "tens" && { scale: log })
@@ -281,11 +338,11 @@ export const make = (spec: Spec): Result.Result<Drawing, SpecError> => {
     }
     const shares = Share.make(spec.rows, {
       ...more,
+      words: { ...words, ...(spec.other !== undefined && { other: spec.other }) },
       name: ({ name }) => name,
       value: ({ value }) => value,
       color: ({ color }) => color,
       ...(spec.most !== undefined && { most: spec.most }),
-      ...(spec.other !== undefined && { other: spec.other }),
       ...(spec.inOrder !== undefined && { inOrder: spec.inOrder })
     })
     return Result.succeed(spec.type === "pie" ? { type: "pie", title, shares, hole: spec.hole === true } : { type: "ranking", title, shares })

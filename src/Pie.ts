@@ -25,7 +25,9 @@ const PieMessage = UiSchema.TaggedEnum({
 
 export const PieEvents = UiSchema.TaggedEnum({
   /** A person reads another part, or none. `rows` are its indexes in the rows given to `Shares.make`. */
-  Read: { name: Schema.NullOr(Schema.String), rows: Schema.Array(Schema.Number) }
+  Read: { name: Schema.NullOr(Schema.String), rows: Schema.Array(Schema.Number) },
+  /** A click, a tap or Enter on a part. */
+  Pressed: { name: Schema.String, rows: Schema.Array(Schema.Number) }
 })
 
 const PieProps = Schema.Struct({
@@ -33,11 +35,7 @@ const PieProps = Schema.Struct({
   /** What the pie shows, for a screen reader. */
   label: Schema.String,
   /** Whether it is a ring. The whole then stands in the middle, or the part that is read. */
-  hole: Schema.optionalKey(Schema.Boolean),
-  /** What stands in place of a pie with nothing in it. "No data" unless you say. */
-  empty: Schema.optionalKey(Schema.String),
-  /** The name of the whole. "Total" unless you say. */
-  total: Schema.optionalKey(Schema.String)
+  hole: Schema.optionalKey(Schema.Boolean)
 })
 
 /** What the person reads with. Each ends only what it began, since word that the pointer left the pie can come after it is on a name. */
@@ -57,27 +55,31 @@ export const Pie = Html.component({
     const { model, props } = $
     const slices = slicesOf(props.shares, holeOf(props.hole))
     const now = slices.findIndex(({ share }) => share.name === model.read)
+    const rowsOf = (name: string | null) => slices.find(({ share }) => share.name === name)?.share.rows ?? []
     const go = (name: string | null, by: typeof By.Type) => {
       const next = $.evolve({ read: name, by })
-      return name === model.read
-        ? next
-        : next.emit(PieEvents.Read({ name, rows: slices.find(({ share }) => share.name === name)?.share.rows ?? [] }))
+      return name === model.read ? next : next.emit(PieEvents.Read({ name, rows: rowsOf(name) }))
+    }
+    const press = (name: string | undefined) => (name === undefined ? model : $.set(model).emit(PieEvents.Pressed({ name, rows: rowsOf(name) })))
+    const under = (across: number, down: number) => {
+      const [x, y] = [across - 0.5, down - 0.5]
+      const away = Math.hypot(x, y) * 2
+      // The hole and the corners belong to no part.
+      if (away > 1 || away < holeOf(props.hole)) return undefined
+      const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1
+      return slices.find(({ from, to }) => turn >= from && turn < to)?.share.name
     }
     return PieMessage.match(message, {
       FollowedPie: ({ followed }) => {
         if (followed._tag === "Left") return model.by === "pie" ? go(null, "pie") : model
-        if (followed._tag !== "Moved") return model
-        const [x, y] = [followed.across - 0.5, followed.down - 0.5]
-        const away = Math.hypot(x, y) * 2
-        // The hole and the corners belong to no part.
-        if (away > 1 || away < holeOf(props.hole)) return go(null, "pie")
-        const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1
-        return go(slices.find(({ from, to }) => turn >= from && turn < to)?.share.name ?? null, "pie")
+        if (followed._tag === "Pressed") return press(under(followed.across, followed.down))
+        return followed._tag === "Moved" ? go(under(followed.across, followed.down) ?? null, "pie") : model
       },
       FocusedPie: () => (model.read === null ? go(slices[0]?.share.name ?? null, "keys") : model),
       BlurredPie: () => go(null, "keys"),
       PressedKey: ({ key }) => {
         if (key === "Escape") return go(null, "keys")
+        if (key === "Enter") return press(slices[now]?.share.name)
         const last = slices.length - 1
         // It goes around, as the pie does.
         const next = key === "Home" ? 0 : key === "End" ? last : key === "ArrowRight" || key === "ArrowDown" ? (now + 1) % slices.length : now <= 0 ? last : now - 1
@@ -89,13 +91,16 @@ export const Pie = Html.component({
       }
     })
   },
-  view: (h, { read }) => {
-    const { empty = "No data", hole, label, shares, total = "Total" } = h.props
-    if (shares.isEmpty) return h.div.class("ec-figure").children(h.p.class("ec-empty").children(empty))
+  view: (h, model) => {
+    const { hole, label, shares } = h.props
+    const { words } = shares
+    if (shares.isEmpty) return h.div.class("ec-figure").children(h.p.class("ec-nothing").children(words.empty))
     const slices = slicesOf(shares, holeOf(hole))
+    // What was read can be gone from new data.
+    const read = slices.some(({ share }) => share.name === model.read) ? model.read : null
     const position = Math.max(0, slices.findIndex(({ share }) => share.name === read))
     const said = slices[position]!.share
-    const middle = read === null ? { name: total, text: shares.totalText } : said
+    const middle = read === null ? { name: words.total, text: shares.totalText } : said
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]
     const tone = ({ color, tone }: Share) => (color === undefined ? { "data-tone": String(tone) } : { color })
     return h.div.class("ec-figure ec-pie").children(
@@ -114,7 +119,7 @@ export const Pie = Html.component({
         .on(
           "keydown",
           ({ alt, ctrl, key, meta }) =>
-            !alt && !ctrl && !meta && (keys.includes(key) || (key === "Escape" && read !== null)) ? PieMessage.PressedKey({ key }) : undefined,
+            !alt && !ctrl && !meta && (keys.includes(key) || ((key === "Escape" || key === "Enter") && read !== null)) ? PieMessage.PressedKey({ key }) : undefined,
           { preventDefault: true }
         )
         .children(

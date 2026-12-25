@@ -56,6 +56,22 @@ describe("a chart as JSON", () => {
       for (const time of ["2026-01-31T12:00", "2026-01-31 12:00:00", "2026-01-31T12:00:00.000", "2026-01-31T12:00:00Z", "2026-01-31T13:00:00+01:00", noon]) assert.strictEqual(yield* at(time), noon)
     }))
 
+  it.effect("can have a band, and a line that the others are compared with", () =>
+    Effect.gen(function*() {
+      const [range, budget] = (yield* chartOf({
+        ...base,
+        marks: [{ kind: "band", field: "high", low: "a", name: "Range" }, { kind: "line", field: "a", name: "Budget", dash: true }],
+        rows: [{ at: "2026-01-01", a: 1, high: 4 }]
+      })).series
+      assert.deepStrictEqual([range!.textAt(0), range!.kind, budget!.dash], ["1 – 4", "band", true])
+    }))
+
+  it.effect("can be a heatmap over time", () =>
+    Effect.gen(function*() {
+      const drawing = yield* Spec.decode({ type: "heatmap", title: "T", columns: "time", every: "hour", name: "Errors", rows: [{ row: "r", column: "2026-01-01T10:00", value: 1 }, { row: "r", column: "2026-01-01T12:00", value: 2 }] })
+      assert.isTrue(drawing.type === "heatmap" && drawing.grid.chart.kind === "time" && drawing.grid.chart.length === 3)
+    }))
+
   it.effect("can have names on x, and then a period goes over all of its names", () =>
     Effect.gen(function*() {
       const chart = yield* chartOf({
@@ -75,11 +91,11 @@ describe("a chart as JSON", () => {
       const histogram = yield* chartOf({ ...base, x: { field: "from", kind: "number", to: "to" }, marks: [{ kind: "bar", field: "a" }], rows: [{ from: 0, to: 5, a: 1 }] })
       assert.deepStrictEqual([...histogram.ends!], [5])
       const ranking = yield* Spec.decode(ranked)
-      assert.isTrue(ranking.type === "ranking" && ranking.shares.all[0]!.text === "1.8s")
+      assert.isTrue(ranking.type === "ranking" && ranking.shares.all[0]!.text === "1.84s")
       const pie = yield* Spec.decode({ type: "pie", title: "T", hole: true, most: 2, other: "Rest", rows: [{ name: "a", value: 3 }, { name: "b", value: 2, color: "red" }, { name: "c", value: 1 }] })
       assert.isTrue(pie.type === "pie" && pie.hole && pie.shares.all[1]!.name === "Rest")
       const heatmap = yield* Spec.decode({ type: "heatmap", title: "T", scale: "tens", after: " st", rows: [{ row: "r", column: "c", value: 10 }] })
-      assert.isTrue(heatmap.type === "heatmap" && heatmap.grid.textAt(0, 0) === "10 st")
+      assert.isTrue(heatmap.type === "heatmap" && heatmap.grid.chart.series[0]!.textAt(0) === "10 st")
     }))
 
   it.effect("says where it is wrong", () =>
@@ -92,6 +108,17 @@ describe("a chart as JSON", () => {
         [{ rows: [{ at: "2026-01-01", a: 1 }, { at: "yesterday", a: 1 }] }, /^rows\[1\]\.at: Expected a time .*"yesterday"$/],
         [{ rows: [{ at: "01/02/2026", a: 1 }] }, /^rows\[0\]\.at/],
         [{ rows: [{ at: "2026-13-45", a: 1 }] }, /^rows\[0\]\.at/],
+        [{ rows: [{ at: "2026-02-30", a: 1 }] }, /^rows\[0\]\.at/],
+        [{ rows: [{ at: "2026-01-31 9:00", a: 1 }] }, /^rows\[0\]\.at/],
+        [{ rows: [{ at: 1.7e18, a: 1 }] }, /^rows\[0\]\.at: .*in milliseconds/],
+        [{ marks: [{ ...mark, estimate: { field: "guess", name: "G" } }], rows: [{ at: "2026-01-01", a: 1, guess: "true" }] }, /^rows\[0\]\.guess: Expected a boolean/],
+        [{ marks: [{ ...mark, stack: "s" }] }, /^marks\[0\]\.stack: Only areas and bars/],
+        [{ marks: [{ ...mark, kind: "band" }] }, /^marks\[0\]\.low: A band needs/],
+        [{ marks: [{ ...mark, kind: "bar", curve: "smooth" }] }, /^marks\[0\]\.curve/],
+        [{ x: { field: "a", kind: "number", every: "day" } }, /^x\.every/],
+        [{ x: { field: "at", kind: "category", to: "a" } }, /^x\.to/],
+        [{ marks: [{ ...mark, color: "brand" }] }, /a colour such as/],
+        [{ marks: [{ ...mark, color: "#12345" }] }, /a colour such as/],
         [{ marks: [mark, mark] }, /^marks\[1\]\.name: Two marks have the name "a"$/],
         [{ marks: [{ ...mark, kind: "bar", stack: "s" }], y: { scale: "tens" } }, /^marks\[0\]\.stack/],
         [{ marks: [{ ...mark, estimate: { field: "guess", name: "G" } }] }, /^marks\[0\]\.estimate\.field/],
@@ -101,7 +128,7 @@ describe("a chart as JSON", () => {
         [{ locale: "not a language" }, /^locale: /],
         [{ x: { field: "at", kind: "time", every: 0.001 } }, /^rows: .*more than a million/],
         [{ marks: [] }, /marks/],
-        [{ marks: [{ ...mark, color: "url(https://example.com/x)" }] }, /plain CSS colour/],
+        [{ marks: [{ ...mark, color: "url(https://example.com/x)" }] }, /a colour such as/],
         [{ marks: [{ ...mark, colour: "red" }] }, /colour/],
         [{ type: "bubbles" }, /type|union|Expected/]
       ]
@@ -109,6 +136,8 @@ describe("a chart as JSON", () => {
       assert.match(yield* said({ type: "pie", title: "T", rows: [{ name: "a", value: -1 }] }), /value/)
       assert.match(yield* said({ type: "ranking", title: "T", rows: [{ name: "a", value: 1 }, { name: "a", value: 2 }] }), /^rows: .*two rows for "a"/)
       assert.match(yield* said({ type: "heatmap", title: "T", rows: [{ row: "a", column: "b", value: 1 }, { row: "a", column: "b", value: 1 }] }), /^rows: /)
+      assert.match(yield* said({ type: "heatmap", title: "T", columns: "time", rows: [{ row: "a", column: "soon", value: 1 }] }), /^rows\[0\]\.column/)
+      assert.match(yield* said({ type: "heatmap", title: "T", every: "day", rows: [{ row: "a", column: "b", value: 1 }] }), /^every/)
       yield* said(null)
       yield* said("text")
     }))

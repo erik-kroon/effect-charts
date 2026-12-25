@@ -1,0 +1,63 @@
+// The short examples of docs/guide.md, so that they compile.
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Bins, Chart, Figure, Format, Grid, Zone } from "effect-charts"
+
+interface Row {
+  readonly at: Date
+  readonly value: number | null
+}
+interface Cell {
+  readonly at: number
+  readonly bucket: string
+  readonly count: number
+}
+declare const rows: ReadonlyArray<Row>
+declare const cells: ReadonlyArray<Cell>
+declare const durations: Float64Array
+
+export const Message = UiSchema.TaggedEnum({ OpenedTraces: { at: Schema.Number, service: Schema.NullOr(Schema.String) } })
+
+export const inches: Format.Format = { write: (value) => `${value} in`, base: 12 }
+
+export const swedish = {
+  locale: "sv-SE",
+  zone: Zone.make("Europe/Stockholm"),
+  words: { missing: "Uppgift saknas", empty: "Inget att visa", all: "Visa allt", table: "Visa som tabell", total: "Summa", more: (count: number) => `${count} till` }
+}
+
+export const inSwedish = (x: Chart.X<Row>, marks: ReadonlyArray<Chart.Mark<Row>>) =>
+  Chart.make(rows, { ...swedish, x, marks })
+
+export const pressed = (h: Html.H<typeof Message.Type>, chart: Chart.Chart) =>
+  Figure(h, {
+    props: { chart, label: "Latency", zoom: true },
+    onEmit: (event) => (event._tag === "Pressed" ? Message.OpenedTraces({ at: event.x, service: event.name }) : undefined)
+  })
+
+export const chartOf = (at: Float64Array, value: Float64Array, count: number) =>
+  Chart.make(at.subarray(0, count), {
+    x: Chart.time(at.subarray(0, count)),
+    marks: [Chart.line({ name: "Requests", y: value.subarray(0, count) })]
+  })
+
+export const heat = () =>
+  // Columns over time, so it can stand in a group and be zoomed. The first row is at the top.
+  Grid.make(cells, {
+    column: Chart.time((cell) => cell.at, { every: 300_000 }),
+    row: (cell) => cell.bucket,
+    rows: ["over 1 s", "300 ms to 1 s", "100 to 300 ms", "under 100 ms"],
+    value: (cell) => cell.count,
+    name: "Requests"
+  })
+
+export const histogram = () => {
+  // How long requests take is far apart, so the bins go 1, 2, 5, 10, 20, and each has the same room.
+  const { write } = Format.duration("en")
+  return Chart.make(Bins.of(durations, { isInTens: true }), {
+    x: Chart.category((bin) => `${write(bin.from)} – ${write(bin.to)}`),
+    y: { step: 1 },
+    marks: [Chart.bar({ name: "Requests", y: (bin) => bin.count })]
+  })
+}

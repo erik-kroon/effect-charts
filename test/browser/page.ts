@@ -9,7 +9,7 @@ import { drawings, Kinds } from "./kinds.ts"
 
 // What the browser checks call. `run.mjs` opens the page and asks.
 
-const charts = { cash: data.cash, result: data.result, flow: data.flow, latency: data.latency(145) }
+const charts = { cash: data.cash, result: data.result, flow: data.flow, latency: data.latency(145), cpu: data.cpu }
 export type Name = keyof typeof charts
 
 const app = () => document.getElementById("app")!
@@ -89,7 +89,22 @@ const Pair = Html.component({ name: "Pair", model: Schema.Struct({ clicks: Schem
     })
 })
 
+/** Numbers that go on: each press shows the next ones, as live data does. */
+const hundred = (from: number) => Chart.make(Array.from({ length: 101 }, (_, i) => from + i), { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (at) => at })] })
+const Live = Html.component({ name: "Live", model: Schema.Number, message: Schema.Literal("ClickedNext") }).make({
+  init: () => 0,
+  update: ($) => $.model + 30,
+  view: (h, from) => h.div.children(h.button.class("next").on("click", "ClickedNext").children("Next"), Figure(h, { props: { chart: hundred(from), label: "live" } }))
+})
+
 const page = {
+  live: () => void Effect.runFork(Layer.launch(BrowserHost.mount(Live, {}, app()))),
+  next: () => app().querySelector<HTMLButtonElement>(".next")!.click(),
+  longNames: () => {
+    const name = "a".repeat(120)
+    const chart = Chart.make([1, 2, 3], { x: Chart.number((at) => at), marks: [Chart.line({ name, y: (at) => at }), Chart.line({ name: `${name}b`, y: (at) => at })] })
+    Effect.runFork(Layer.launch(BrowserHost.mount(Figure, { chart, label: "long" }, app())))
+  },
   kinds: (only: string | null) => void Effect.runFork(Layer.launch(BrowserHost.mount(Kinds, { only }, app()))),
   hydrateKinds: (only: string, state: unknown) => void Effect.runFork(Layer.launch(HtmlHydrate.hydrate(Kinds, { only }, app(), state as never))),
   /** Reads each image as a browser does, and gives back what is wrong with them. */

@@ -5,22 +5,46 @@ import * as UiSchema from "effect/ui/UiSchema"
 
 export const WindowSchema = Schema.Struct({ from: Schema.Number, to: Schema.Number })
 
-/** What a person looks at: the place that is read, and the part of x that is in view. */
-export const Look = Schema.Struct({
+/** What charts can have on x. Only charts with the same kind of x can be read and zoomed together. */
+export const KindSchema = Schema.Literals(["time", "number", "category"])
+
+/** What passes on a plot: it is there while a person points, drags or turns the wheel, and is gone with the plot. */
+const passing = {
+  /** The place that is read. */
   x: Schema.NullOr(Schema.Number),
-  window: Schema.NullOr(WindowSchema),
-  /** The part in view while the wheel still turns. */
-  moving: Schema.NullOr(WindowSchema),
   /** The part that a drag has marked so far. */
-  drag: Schema.NullOr(WindowSchema)
+  drag: Schema.NullOr(WindowSchema),
+  /** The part in view while the wheel still turns. */
+  moving: Schema.NullOr(WindowSchema)
+}
+
+/** What each plot of a group says about itself. */
+export const Report = Schema.Struct({
+  ...passing,
+  kind: KindSchema,
+  isByKeys: Schema.Boolean,
+  /** All of x that it has. */
+  whole: WindowSchema
 })
-export type Look = typeof Look.Type
+export type Report = typeof Report.Type
 
-export const nowhere: Look = { x: null, window: null, moving: null, drag: null }
+export const Shared = Schema.Struct({
+  ...passing,
+  /** The kind of x that the linked plots have, or `null` until one has said. */
+  kind: Schema.NullOr(KindSchema),
+  zoom: Schema.Boolean,
+  /** The part of x that a person or the app chose, or `null` for all of it. */
+  window: Schema.NullOr(WindowSchema),
+  /** From the first place of any plot to the last. */
+  whole: Schema.NullOr(WindowSchema)
+})
+export type Shared = typeof Shared.Type
 
-export const GroupMessage = UiSchema.TaggedEnum({ LookedElsewhere: { look: Look } })
-
-export const Shared = Schema.Struct({ look: Look, zoom: Schema.Boolean })
+export const GroupMessage = UiSchema.TaggedEnum({
+  ChoseWindow: { window: Schema.NullOr(WindowSchema) },
+  HeardPlots: {},
+  PressedReset: {}
+})
 
 export const groupName = "effect-charts/PlotGroup"
 
@@ -29,5 +53,6 @@ export const GroupKey = Component.sharedKey({
   name: groupName,
   schema: Shared,
   message: GroupMessage,
-  receives: ["LookedElsewhere"]
+  receives: ["ChoseWindow"],
+  reports: Report
 })

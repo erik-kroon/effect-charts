@@ -34,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         effect: ["4.2.1", "4.2.2"]
-        part: ["1/2", "2/2"]
+        part: ["1/3", "2/3", "3/3"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

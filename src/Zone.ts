@@ -93,3 +93,9 @@ export const make = (name: string): Zone => {
     }
   }
 }
+
+/**
+ * The zone of the computer that this runs on. A page that comes from a server is then drawn in the zone of the server first, and can
+ * change when it comes alive. To avoid that, keep the zone of each person, and give it to `make` in both places.
+ */
+export const ofThisComputer = (): Zone => make(Intl.DateTimeFormat().resolvedOptions().timeZone)
