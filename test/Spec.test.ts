@@ -18,7 +18,7 @@ const chartOf = (spec: object) =>
     return drawing.type === "chart" ? drawing.chart : undefined!
   })
 /** What is said about a spec that cannot be drawn. */
-const said = (spec: unknown) => Effect.map(Effect.flip(Spec.decode(spec)), (error) => (error._tag === "SpecError" ? `${error.path}: ${error.message}` : String(error.message)))
+const said = (spec: unknown) => Effect.map(Effect.flip(Spec.decode(spec)), (error) => (assert.isTrue(error._tag !== "SpecError" || error.message.startsWith(`${error.path}: `)), error.message))
 
 describe("a chart as JSON", () => {
   it.effect("is the chart that it says", () =>
@@ -130,7 +130,7 @@ describe("a chart as JSON", () => {
         [{ marks: [] }, /marks/],
         [{ marks: [{ ...mark, color: "url(https://example.com/x)" }] }, /a colour such as/],
         [{ marks: [{ ...mark, colour: "red" }] }, /colour/],
-        [{ type: "bubbles" }, /type|union|Expected/]
+        [{ type: "bubbles" }, /^type: Expected one of chart, ranking, pie, heatmap, and got "bubbles"$/]
       ]
       for (const [change, words] of wrong) assert.match(yield* said({ ...base, ...change }), words)
       assert.match(yield* said({ type: "pie", title: "T", rows: [{ name: "a", value: -1 }] }), /value/)
@@ -138,7 +138,10 @@ describe("a chart as JSON", () => {
       assert.match(yield* said({ type: "heatmap", title: "T", rows: [{ row: "a", column: "b", value: 1 }, { row: "a", column: "b", value: 1 }] }), /^rows: /)
       assert.match(yield* said({ type: "heatmap", title: "T", columns: "time", rows: [{ row: "a", column: "soon", value: 1 }] }), /^rows\[0\]\.column/)
       assert.match(yield* said({ type: "heatmap", title: "T", every: "day", rows: [{ row: "a", column: "b", value: 1 }] }), /^every/)
-      yield* said(null)
+      // Only of the type that was asked for, and not of the others too.
+      const { length } = (yield* said({ ...base, marks: [{ ...mark, kind: "lines" }] })).split("\n")
+      assert.isAtMost(length, 3)
+      assert.match(yield* said(null), /^type: .*got nothing/)
       yield* said("text")
     }))
 

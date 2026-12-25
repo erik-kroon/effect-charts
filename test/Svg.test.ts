@@ -47,4 +47,28 @@ describe("a chart as an image", () => {
     const long = Shares.make(["n".repeat(300)], { name: String, value: () => 1 })
     for (const image of [Svg.pie(long, { title: "T" }), Svg.ranking(long, { title: "T" })]) assert.match(image, />n+…</)
   })
+
+  it("says what happened by name, on as many lines as that needs", () => {
+    const chart = Chart.make([0, 1, 2, 3], {
+      x,
+      marks: [Chart.line({ name: "A", y: (y) => y })],
+      periods: [{ name: "Incident 431", from: 1, to: 2, color: "critical" }],
+      events: [{ name: "Release 2.14.0", at: 1.05 }, { name: "Release 2.14.1", at: 1.1 }]
+    })
+    const image = Svg.chart(chart, { title: "T", width: 500 })
+    assertXml(image)
+    const lines = ["Incident 431", "Release 2.14.0", "Release 2.14.1"].map((name) => new RegExp(`<text x="([\\d.]+)" y="(-[\\d.]+)"[^>]*>${name}<`).exec(image)!.slice(1).map(Number))
+    assert.deepStrictEqual(lines.map(([, y]) => y), [-38, -23, -8])
+  })
+
+  it("has the values on bars and cells where they fit, unless you say no", () => {
+    const bars = (count: number) => Chart.make(Array.from({ length: count }, (_, i) => 1000 + i), { x, marks: [Chart.bar({ name: "A", y: (y) => y })] })
+    assert.include(Svg.chart(bars(6), { title: "T" }), ">1,003</text>")
+    assert.notInclude(Svg.chart(bars(60), { title: "T" }), ">1,003</text>")
+    assert.notInclude(Svg.chart(bars(6), { title: "T", values: false }), ">1,003</text>")
+    const grid = Grid.make([1, 12], { row: () => "r", column: (value) => `c${value}`, value: (value) => value })
+    for (const [theme, ink] of [["light", Svg.light.ink], ["dark", Svg.dark.surface]] as const) {
+      assert.match(Svg.heatmap(grid, { title: "T", theme }), new RegExp(`fill="${ink}">12</text>`))
+    }
+  })
 })

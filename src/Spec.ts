@@ -28,7 +28,7 @@ const field = <S extends Schema.Top>(schema: S, description: string) => schema.a
 const optional = <S extends Schema.Top>(schema: S, description: string) => Schema.optionalKey(schema.annotate({ description }))
 
 const Color = Schema.String.check(Schema.makeFilter(isKnownColor, { message: "Expected a colour such as #257de0" }))
-const color = optional(Color, "A colour such as #257de0. Leave it out unless the colour means something: each mark then gets one of its own")
+const color = optional(Color, "critical, warning or good, or a colour such as #257de0. Leave it out unless the colour means something: each mark then gets one of its own")
 
 const written = {
   format: optional(
@@ -98,7 +98,10 @@ export const ChartSpec = Schema.Struct({
     }),
     "The scale of the values"
   ),
-  rules: optional(Schema.Array(Schema.Struct({ name: Schema.String, y: Schema.Finite, color })), "Limits and goals: a line across the chart at a value"),
+  rules: optional(
+    Schema.Array(Schema.Struct({ name: Schema.String, y: Schema.Finite, to: optional(Schema.Finite, "The other end of a range that is good or bad"), color })),
+    "Limits and goals: a line across the chart at a value, or a field between two"
+  ),
   periods: optional(Schema.Array(Schema.Struct({ name: Schema.String, from: Place, to: Place, color })), "Parts of x that something was true for, such as an incident"),
   events: optional(Schema.Array(Schema.Struct({ name: Schema.String, at: Place, color })), "What happened at one place on x, such as a release"),
   zone: optional(Schema.String, "The time zone to show times in, such as Europe/Stockholm. UTC without it")
@@ -116,7 +119,7 @@ export const SharesSpec = Schema.Struct({
     color
   })),
   hole: optional(Schema.Boolean, "Whether a pie is a ring"),
-  most: optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), "How many are shown. The smallest of the rest are added up as one. 8 without it"),
+  most: optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), "How many are listed. When there are more, the last one listed is the sum of the smallest. 8 without it"),
   other: optional(Schema.String, "What the ones that are added up are called. \"Other\" without it"),
   inOrder: optional(Schema.Boolean, "Whether the rows keep their order, in place of the largest first")
 }).annotate({ description: "Named amounts, as bars from the left or as the parts of a whole" })
@@ -150,7 +153,7 @@ export type Drawing =
 
 /** A spec that has the right shape, and still cannot be drawn. */
 export class SpecError extends Schema.TaggedError<SpecError>()("SpecError", {
-  /** Where in the spec, such as `marks[1].field`. */
+  /** Where in the spec, such as `marks[1].field`. The message begins with it too. */
   path: Schema.String,
   message: Schema.String
 }) {}
@@ -167,7 +170,7 @@ const timeOf = (value: unknown): number => {
   return Date.parse(`${year}-${month}-${day}T${clock}${zone.toUpperCase()}`)
 }
 
-const fail = (path: string, message: string) => Result.fail(new SpecError({ path, message }))
+const fail = (path: string, message: string) => Result.fail(new SpecError({ path, message: `${path}: ${message}` }))
 
 const formatOf = (locale: string, { after = "", currency, format }: { readonly after?: string; readonly currency?: string; readonly format?: string }): Format.Format | undefined => {
   if (currency === undefined && format === undefined && after === "") return undefined
@@ -351,7 +354,22 @@ export const make = (spec: Spec): Result.Result<Drawing, SpecError> => {
   }
 }
 
-const decodeSpec = Schema.decodeUnknownEffect(Spec, { errors: "all", onExcessProperty: "error" })
+const strict = { errors: "all", onExcessProperty: "error" } as const
+const decoders = {
+  chart: Schema.decodeUnknownEffect(ChartSpec, strict),
+  ranking: Schema.decodeUnknownEffect(SharesSpec, strict),
+  pie: Schema.decodeUnknownEffect(SharesSpec, strict),
+  heatmap: Schema.decodeUnknownEffect(HeatmapSpec, strict)
+}
+const types = Object.keys(decoders)
+
+/** What is wrong is said of the type that was asked for, and not of the others too. */
+const decodeSpec = (input: unknown): Effect.Effect<Spec, Schema.SchemaError | SpecError> => {
+  const type = typeof input === "object" && input !== null && "type" in input ? input.type : undefined
+  return typeof type === "string" && types.includes(type)
+    ? decoders[type as keyof typeof decoders](input)
+    : Effect.fromResult(fail("type", `Expected one of ${types.join(", ")}, and got ${JSON.stringify(type) ?? "nothing"}`))
+}
 
 /** Reads anything into a drawing. A field that nobody knows is an error too, since it is most often a name with a mistake in it. */
 export const decode = (input: unknown): Effect.Effect<Drawing, Schema.SchemaError | SpecError> =>

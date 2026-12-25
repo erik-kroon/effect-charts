@@ -127,7 +127,10 @@ export interface MarkOptions<in A> {
   readonly y: Values<A>
   /** The words for the value of a row. Give them when a value must be read exactly, such as an amount of money. */
   readonly text?: (row: A, index: number) => string
-  /** A CSS colour. Without one, the mark gets the next colour of the theme. */
+  /**
+   * A CSS colour, or "critical", "warning" or "good" for the ones of the theme that mean this. Without one, the mark gets the next
+   * colour of the theme.
+   */
   readonly color?: string
   readonly estimate?: Estimate<A>
 }
@@ -186,6 +189,8 @@ export const bar = <A>(options: BarOptions<A>): Mark<A> => ({ kind: "bar", optio
 export interface Rule {
   readonly name: string
   readonly y: number
+  /** For a range that is good or bad: its other end. It is then a field, and not a line. */
+  readonly to?: number
   /** The words for the value. */
   readonly text?: string
   readonly color?: string
@@ -287,10 +292,14 @@ export interface Series {
 const isTimeObject = (at: Time): at is { readonly epochMilliseconds: number } =>
   typeof at === "object" && "epochMilliseconds" in at
 
+const refuse = (why: string): never => {
+  throw new RangeError(`Chart.make: ${why}`)
+}
+
 const toNumber = (at: Time): number => {
   if (typeof at === "number") return at
   if (typeof at !== "object" || at === null) {
-    throw new TypeError(`Chart.make: ${JSON.stringify(at)} is no place on x. Give a number, a Date or a DateTime, such as new Date("2026-01-31")`)
+    refuse(`${JSON.stringify(at)} is no place on x. Give a number, a Date or a DateTime`)
   }
   return isTimeObject(at) ? at.epochMilliseconds : at.getTime()
 }
@@ -302,7 +311,7 @@ const isUsable = (value: unknown): value is number => typeof value === "number" 
 
 const checkLength = (column: Float64Array, length: number, what: string): Float64Array => {
   if (column.length === length) return column
-  throw new RangeError(`Chart.make: ${what} has ${column.length} values for ${length} rows`)
+  return refuse(`${what} has ${column.length} values for ${length} rows`)
 }
 
 /** A column that the caller made. Only a number without end makes a copy, where it is a value that nobody knows. */
@@ -358,7 +367,7 @@ const withMissing = ({ order, xs }: Placed, every: Every, zone: Zone | undefined
     if (i > 0) {
       const missing = missingBetween(xs[i - 1]!, xs[i]!, every, mostAdded - added, zone)
       added += missing.length
-      if (added > mostAdded) throw new RangeError(`Chart.make: with every ${every}, more than a million rows are missing`)
+      if (added > mostAdded) refuse(`with every ${every}, more than a million rows are missing`)
       for (const at of missing) {
         places.push(at)
         indexes.push(-1)
@@ -607,18 +616,18 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const { scale } = y
   const names = marks.map(({ options: { name } }) => name)
   const twice = names.find((name, index) => names.indexOf(name) !== index)
-  if (twice !== undefined) throw new RangeError(`Chart.make: two marks have the name "${twice}", and nobody could tell them apart`)
+  if (twice !== undefined) refuse(`two marks have the name "${twice}"`)
   if (scale !== undefined && marks.some(({ kind, options }) => options.stack !== undefined || kind === "band")) {
-    throw new RangeError("Chart.make: marks cannot stand on each other on a scale with no zero")
+    refuse("marks cannot stand on each other on a scale with no zero")
   }
   const domain = x.domain && ([toNumber(x.domain[0]), toNumber(x.domain[1])] as const)
   for (const each of [domain, y.domain, scale && y.domain && ([scale.place(y.domain[0]), scale.place(y.domain[1])] as const)]) {
-    if (each && !(each[0] < each[1])) throw new RangeError(`Chart.make: a domain has to go up, not from ${each[0]} to ${each[1]}. A scale of tens has no zero`)
+    if (each && !(each[0] < each[1])) refuse(`a domain has to go up, not from ${each[0]} to ${each[1]}. A scale of tens has no zero`)
   }
   const known = inOrder(rows, x)
   if (x.kind === "time") {
     const odd = [known.xs[0], known.xs[known.xs.length - 1], domain?.[0], domain?.[1]].find((at) => at !== undefined && Math.abs(at) > lastTime)
-    if (odd !== undefined) throw new RangeError(`Chart.make: ${odd} is no time in milliseconds since 1970. Is it in microseconds or nanoseconds?`)
+    if (odd !== undefined) refuse(`${odd} is no time in milliseconds. Is it in nanoseconds?`)
   }
   const { xs, order } = x.every === undefined ? known : withMissing(known, x.every, zone)
   const length = xs.length
@@ -711,12 +720,12 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const ends = toOf === undefined ? undefined : Float64Array.from(xs, (at, position) => {
     const row = rowOf(position)
     const end = row < 0 ? at : toNumber(toOf(rows[row]!, row))
-    if (!(end >= at)) throw new RangeError(`Chart.make: a row ends at ${end}, before it starts at ${at}`)
+    if (!(end >= at)) refuse(`a row ends at ${end}, before it starts at ${at}`)
     return end
   })
   ends?.forEach((end, i) => {
     // The last digits of a number that was added up do not make two rows lie over each other.
-    if (end - xs[i + 1]! > (end - xs[i]!) * 1e-6) throw new RangeError(`Chart.make: a row ends at ${end}, after the next one starts at ${xs[i + 1]}`)
+    if (end - xs[i + 1]! > (end - xs[i]!) * 1e-6) refuse(`a row ends at ${end}, after the next one starts at ${xs[i + 1]}`)
   })
 
   const usual = usualStep(xs)
@@ -742,7 +751,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   return new Chart({
     hidden: [],
     tickText: x.kind === "number" && x.text !== undefined ? (at) => x.text!(at, { fine: 0 }) : undefined,
-    rules: rules.filter(({ y }) => isUsable(y)),
+    rules: rules.filter(({ to = 0, y }) => isUsable(y) && isUsable(to)),
     periods: periods.map((period) => ({ period, from: toNumber(period.from), to: toNumber(period.to) })).filter(({ from, to }) => from <= to),
     events: events.map((event) => ({ event, at: toNumber(event.at) })).filter(({ at }) => Number.isFinite(at)).sort((one, other) => one.at - other.at),
     zone,

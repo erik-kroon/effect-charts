@@ -11,6 +11,7 @@ import * as Struct from "effect/Struct"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
 import * as Draw from "./Draw.ts"
+import { detailsOf } from "./internal/details.ts"
 import { hiddenAfter, Plot, PlotEvents, PlotProps } from "./Plot.ts"
 
 export const FigureMessage = UiSchema.TaggedEnum({
@@ -28,12 +29,13 @@ export const FigureProps = Schema.Struct({
    * Whether the rows can be opened as a table, which some people read in place of the chart. It is there unless this is `false`. Leave
    * it out only where your page has the same numbers in another way.
    */
-  table: Schema.optionalKey(Schema.Boolean)
+  table: Schema.optionalKey(Schema.Boolean),
+  /** Whether a zoomed chart has a button that shows all of it. Say `false` where a group has one for all of its charts. */
+  reset: Schema.optionalKey(Schema.Boolean),
+  /** Whether it is as high as the element around it, in place of the CSS variable `--chart-height`. */
+  fills: Schema.optionalKey(Schema.Boolean)
 })
 export type FigureProps = typeof FigureProps.Type
-
-/** A table with more rows than this helps nobody, and is slow to open. The chart then has a short one of what matters. */
-const mostRows = 500
 
 export const Figure = Html.component({
   name: "effect-charts/Figure",
@@ -52,14 +54,13 @@ export const Figure = Html.component({
   },
   // Only what `Plot` draws is drawn again when the pointer moves. The names and the table stand outside it.
   view: (h, { isTableOpen, pointed, ...model }) => {
-    const { table = true, values = false, ...props } = h.props
+    const { fills = false, reset: hasReset = true, table = true, values = false, ...props } = h.props
     const { chart, label } = props
     const { words, y } = chart
     // New data can have other marks than the ones that a person has hidden.
     const { hidden } = chart.without(model.hidden)
-    const hasNotes = chart.rules.length + chart.periods.length + chart.events.length > 0
     const lit = pointed !== null && !hidden.includes(pointed) ? pointed : undefined
-    return h.div.class("ec-figure").children(
+    return h.div.class(fills ? "ec-figure ec-fills" : "ec-figure").children(
       Draw.hasLegend(chart, values) && Draw.legend(h, chart, hidden, {
         onPress: (name, isMore) => FigureMessage.PressedName({ name, isMore }),
         onPoint: (name) => FigureMessage.PointedAtName({ name })
@@ -68,7 +69,7 @@ export const Figure = Html.component({
       Plot(h, {
         props: { ...props, hidden },
         onEmit: (event) => FigureMessage.EmittedPlot({ event }),
-        view: ({ area, cursor, isHere, isLinked, isZoomed, marked, near, reading, reset, scene }) =>
+        view: ({ area, cursor, isHere, isLinked, isMarking, isZoomed, marked, near, reading, reset, scene }) =>
           h.div.class("ec-frame").children(
             h.lazy(Draw.yAxis, scene),
             area(h.div.class("ec-plot")).children(
@@ -85,26 +86,21 @@ export const Figure = Html.component({
               scene.isEmpty && h.p.key("empty").class("ec-empty").children(words.empty),
               // While a part is marked, what matters is which part. On a chart beside the one that is read, only the values are new.
               marked !== undefined
-                ? marked.text !== "" && Draw.beside(h, marked.from + marked.width / 2, h.p.class("ec-part").children(marked.text))
+                ? isMarking && marked.text !== "" && Draw.centred(h, marked.from + marked.width / 2, h.p.class("ec-part").children(marked.text))
                 : reading !== undefined &&
                   Draw.beside(
                     h,
                     reading.place,
                     isLinked && !isHere
-                      ? h.p.class("ec-chip").children(...Draw.brief(h, reading))
+                      ? h.p.class("ec-chip").children(...Draw.brief(h, reading, scene.width))
                       : h.div.class("ec-reading").children(...Draw.readout(h, reading, words, near))
                   )
             ),
-            isZoomed && reset(h.button.class("ec-reset")).attr("data-linked", isLinked ? "" : undefined).children(words.all),
+            hasReset && isZoomed && reset(h.button.class("ec-reset")).attr("data-linked", isLinked ? "" : undefined).children(words.all),
             h.lazy(Draw.xAxis, scene)
           )
       }),
-      table &&
-        h.details.class("ec-details").on("toggle", ({ open }) => FigureMessage.ToggledTable({ isOpen: open })).children(
-          h.summary(words.table),
-          isTableOpen && h.lazy(chart.length <= mostRows ? Draw.table : Draw.summary, chart, label),
-          isTableOpen && hasNotes && h.lazy(Draw.notes, chart)
-        )
+      table && detailsOf(h, chart, label, isTableOpen, (isOpen) => FigureMessage.ToggledTable({ isOpen }))
     )
   }
 })

@@ -3,7 +3,7 @@ import { BrowserHost, HtmlHydrate } from "effect/ui/html"
 import * as data from "../../demo/data.ts"
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { Chart, Figure, PlotGroup, Scene, Svg } from "../../src/index.ts"
+import { Chart, Draw, Figure, Plot, PlotGroup, Ranking, Scene, Shares, Svg } from "../../src/index.ts"
 import * as path from "../../src/internal/path.ts"
 import { drawings, Kinds } from "./kinds.ts"
 
@@ -97,7 +97,48 @@ const Live = Html.component({ name: "Live", model: Schema.Number, message: Schem
   view: (h, from) => h.div.children(h.button.class("next").on("click", "ClickedNext").children("Next"), Figure(h, { props: { chart: hundred(from), label: "live" } }))
 })
 
+let pressed: unknown = null
+/** Something that keeps no state of its own. */
+const still = (view: (h: Html.H<{ readonly pressed: unknown }>) => unknown) =>
+  Html.component({ name: "Still", model: Schema.Null, message: Schema.Struct({ pressed: Schema.Unknown }) }).make({
+    init: () => null,
+    update: ($, message) => {
+      pressed = message.pressed
+      return $.model
+    },
+    view: (h) => h.div.children(view(h) as never)
+  })
+const launch = (component: ReturnType<typeof still>) => void Effect.runFork(Layer.launch(BrowserHost.mount(component, {}, app())))
+const style = (text: string) => {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(text)
+  document.adoptedStyleSheets.push(sheet)
+}
+
 const page = {
+  lastPressed: () => pressed,
+  wall: () => {
+    style(".wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px } .ec-figure { --chart-height: 5rem } body { margin: 0 }")
+    launch(still((h) =>
+      PlotGroup(h, { props: { zoom: true }, view: () => h.div.class("wall").children(Array.from({ length: 24 }, (_, i) => Figure(h, { key: String(i), props: { chart: data.latency(145, i + 1), label: `chart ${i}`, table: false } }))) })
+    ))
+  },
+  pressed: () => {
+    const chart = Chart.make(Array.from({ length: 400 }, (_, i) => i), { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (at) => at })] })
+    launch(still((h) => Figure(h, { props: { chart, label: "press" }, onEmit: (event) => (event._tag === "Pressed" ? { pressed: event.x } : undefined) })))
+  },
+  panels: () => {
+    style(".panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px } .panel { height: 480px }")
+    launch(still((h) => h.div.class("panels").children([data.result, data.wait].map((chart, i) => h.div.class("panel").key(String(i)).children(Figure(h, { key: String(i), props: { chart: i === 0 ? chart : chart.without(["p50"]), label: `panel ${i}`, fills: true, table: false } }))))))
+  },
+  ranking: () => {
+    const shares = Shares.make([["Exempelbolaget Norr AB", 812_400], ["Exempelbolaget Söder AB", 304_100], ["Exempelbolaget Väst AB", 98_000]] as const, { name: ([name]) => name, value: ([, value]) => value, format: (value) => `${value} kr` })
+    launch(still((h) => Ranking(h, shares, "Customers", { onPress: ({ name }) => ({ pressed: name }) })))
+  },
+  bare: () => {
+    const chart = Chart.make([1, null, 3, 4], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value }), Chart.line({ name: "B", y: (value) => value && value * 2 })] })
+    launch(still((h) => Plot(h, { props: { chart, label: "bare" }, view: ({ area, scene }) => area(h.div.class("ec-plot")).children(h.svg.attrs({ width: "100%", height: "200" }).children(Draw.grid(h, scene), Draw.marks(h, scene))) })))
+  },
   live: () => void Effect.runFork(Layer.launch(BrowserHost.mount(Live, {}, app()))),
   next: () => app().querySelector<HTMLButtonElement>(".next")!.click(),
   longNames: () => {

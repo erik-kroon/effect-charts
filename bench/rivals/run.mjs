@@ -10,7 +10,8 @@ await build({
   entryPoints: [at("page.js")], bundle: true, minify: !process.env.PLAIN, format: "iife", outfile: at("out/page.js"), logLevel: "error",
   define: { "process.env.NODE_ENV": `"production"` }, alias: { "effect-charts": at("../../src/index.ts") }
 })
-writeFileSync(at("out/charts.css"), readFileSync(at("../../src/charts.css"), "utf8") + readFileSync(at("node_modules/uplot/dist/uPlot.min.css"), "utf8"))
+await build({ entryPoints: [at("../../src/charts.css")], bundle: true, outdir: at("out"), logLevel: "error" })
+writeFileSync(at("out/charts.css"), readFileSync(at("out/charts.css"), "utf8") + readFileSync(at("node_modules/uplot/dist/uPlot.min.css"), "utf8"))
 writeFileSync(at("out/index.html"), `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="charts.css"><style>
 body { margin: 0; font: 12px system-ui } .grid { display: grid; grid-template-columns: repeat(4, 380px); gap: 8px } .grid .grid { grid-column: 1 / -1 } .ec-figure { --chart-height: 130px }</style><body><script src="page.js"></script>`)
 

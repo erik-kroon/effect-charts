@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { Html, HtmlServer } from "effect/ui/html"
-import { Chart, Figure, Log, Scene } from "../src/index.ts"
+import { Chart, Figure, Log, Scene, Svg } from "../src/index.ts"
+import { spokenOf } from "../src/Plot.ts"
 
 const x = Chart.number<number>((_, i) => i)
 const a = { name: "A", y: (value: number) => value }
@@ -164,15 +165,16 @@ describe("a mark with a look of its own", () => {
       const html = yield* drawnOf(Array.from({ length: 10 }, (_, k) => Chart.line<number>({ name: `m${k}`, y: (value) => value + k, ...(k === 0 && { dash: true, width: 3 }) })))
       const marks = [...html.matchAll(/<g[^>]*class="ec-mark"[^>]*>/g)].map(([tag]) => [/data-tone="(\d)"/.exec(tag)![1], /data-round="(\d)"/.exec(tag)?.[1]])
       assert.deepStrictEqual([marks[0], marks[7], marks[8], marks[9]], [["1", undefined], ["8", undefined], ["1", "1"], ["2", "1"]])
-      assert.match(html, /<path(?=[^>]*class="ec-line")(?=[^>]*stroke-width="3")(?=[^>]*data-dash)/)
+      assert.match(html, /<path(?=[^>]*class="ec-line")(?=[^>]*stroke-width="3")(?=[^>]*stroke-dasharray="7 4")/)
     }))
 
-  it.live("can be the space between two values, read as both, and has no line", () =>
+  it.live("can be the space between two values, read as both, with an edge on each side", () =>
     Effect.gen(function*() {
       const band = Chart.band<number>({ name: "Range", low: (value) => value, high: (value) => value * 10 })
       const chart = Chart.make(rows, { x, marks: [band] })
       assert.strictEqual(chart.series[0]!.textAt(2), "3 – 30")
-      assert.deepStrictEqual([Scene.make(chart).layers[0]!.line, Scene.make(chart).to], ["", 30])
+      const { layers, to } = Scene.make(chart)
+      assert.deepStrictEqual([layers[0]!.line.match(/M/g)!.length, layers[0]!.points, to], [2, "", 30])
       assert.match(yield* drawnOf([band]), /class="ec-range"/)
     }))
 
@@ -183,4 +185,53 @@ describe("a mark with a look of its own", () => {
       assert.deepStrictEqual([plain, told].map((html) => (html.match(/<b[^>]*>22<\/b>/g) ?? []).length), [0, 1])
       assert.deepStrictEqual([plain, told].map((html) => html.includes("<details")), [true, false])
     }))
+})
+
+describe("an incident", () => {
+  it("is read with every row that it touches, until it ends, or on if it has not", () => {
+    const chart = Chart.make([0, 1, 2, 3, 4], {
+      x,
+      marks: [Chart.line(a)],
+      periods: [{ name: "Incident 431", from: 1, to: 2 }, { name: "Slow", from: 3.5, to: Infinity }],
+      events: [{ name: "Release", at: 2 }]
+    })
+    const scene = Scene.make(chart, size)
+    assert.deepStrictEqual([0, 1, 2, 3, 4].map((at) => Scene.read(scene, at)!.periods.map(({ name }) => name)), [[], ["Incident 431"], ["Incident 431"], [], ["Slow"]])
+    assert.strictEqual(spokenOf(Scene.read(scene, 2)!), "2, A: 2, Incident 431, Release")
+  })
+})
+
+describe("a range that is good or bad", () => {
+  const chart = Chart.make([1, 2, 3], { x, marks: [Chart.line(a)], rules: [{ name: "Usual", y: 6, to: 2, color: "good" }] })
+
+  it("is a field from one end to the other, on the scale, and says both", () => {
+    const { rules: [rule], to } = Scene.make(chart, size)
+    assert.deepStrictEqual([to, rule!.place, rule!.until, rule!.text], [6, 0, 66.667, "2 – 6"])
+  })
+
+  it("has the colour of the theme that means it, on a page and in an image", () => {
+    assert.include(Svg.chart(chart, { title: "T" }), `fill="${Svg.light.tones[5]}" fill-opacity="0.12"`)
+    assert.include(Svg.chart(chart, { title: "T", theme: "dark" }), `fill="${Svg.dark.tones[5]}" fill-opacity="0.12"`)
+  })
+})
+
+describe("the names of bars", () => {
+  it("all stand there when they have room, also on a phone", () => {
+    const codes = ["200", "201", "304", "404", "429", "500"]
+    const ticksAt = (width: number, names: ReadonlyArray<string>) =>
+      Scene.make(Chart.make(names, { x: Chart.category((name) => name), marks: [Chart.bar({ name: "A", y: () => 1 })] }), { width, height: 200 }).xTicks.map(({ text }) => text)
+    assert.deepStrictEqual(ticksAt(300, codes), codes)
+    assert.deepStrictEqual(ticksAt(300, codes.map((code) => `status code ${code}`)).length, 3)
+  })
+})
+
+describe("a dense stack", () => {
+  it("has no space between its parts and no round corners, where that would leave only specks", () => {
+    const rows = Array.from({ length: 300 }, (_, i) => i)
+    const chart = Chart.make(rows, { x, marks: [98, 1, 1].map((value, k) => Chart.bar<number>({ name: `${k}`, stack: "s", y: () => value })) })
+    const { layers } = Scene.make(chart, { width: 600, height: 200 })
+    assert.isTrue(layers.every(({ area }) => !area.includes("q")))
+    // Two pixels each, one on the other.
+    assert.deepStrictEqual(layers.map(({ area }) => /^M\S+ (\S+)v(\S+?)h/.exec(area)!.slice(1).map(Number)), [[200, -196], [4, -2], [2, -2]])
+  })
 })

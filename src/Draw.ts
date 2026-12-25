@@ -20,6 +20,7 @@
 import type { Html } from "effect/ui/html"
 import type { Chart, Series } from "./Chart.ts"
 import { entriesOf } from "./internal/labels.ts"
+import { colored, dashOf, dotOf, hatchingOpacity, sampleDashOf, strengthOf, thicknessOf } from "./internal/style.ts"
 import { widthOf } from "./Scale.ts"
 import type { Item, Layer, Marked, Reading, Scene } from "./Scene.ts"
 import type { Words } from "./Words.ts"
@@ -32,8 +33,7 @@ const level = (place: number) => ({ x1: "0%", x2: "100%", y1: at(place), y2: at(
 const over = ({ from, width }: { readonly from: number; readonly width: number }) => ({ x: at(from), width: at(width), y: "0%", height: "100%" })
 
 /** The colour of a mark: the next one of the theme, or its own. */
-export const colorOf = ({ color, round, tone }: Series) =>
-  color === undefined ? { "data-tone": String(tone), "data-round": round === 0 ? undefined : String(Math.min(round, 3)) } : { color }
+export const colorOf = ({ color, round, tone }: Series) => colored(color, color === undefined ? tone : undefined, round)
 
 const flag = (is: boolean) => (is ? "" : undefined)
 
@@ -41,18 +41,28 @@ const flag = (is: boolean) => (is ? "" : undefined)
 const pen = { fill: "none", stroke: "currentColor", "vector-effect": "non-scaling-stroke" }
 
 const layer = <M>(h: Html.H<M>, { area, estimate, isDense, line, points, series }: Layer, isFaded: boolean) => {
-  const fill = series.kind === "bar" ? "ec-bars" : series.kind === "band" ? "ec-range" : "ec-area"
+  const isBar = series.kind === "bar"
+  const fill = isBar ? "ec-bars" : series.kind === "band" ? "ec-range" : "ec-area"
   const dots = series.kind === "dot" ? "ec-dots" : "ec-points"
-  const part = (name: string, d: string, isEstimate: boolean) =>
-    d !== "" &&
-    h.path.key(`${name} ${isEstimate}`).class(name).attrs({
-      ...(name === fill ? { fill: "currentColor" } : { ...pen, "stroke-linecap": "round", "stroke-linejoin": "round" }),
-      ...(name === "ec-line" && { "stroke-width": series.width === undefined ? undefined : String(series.width), "data-dense": flag(isDense), "data-dash": flag(series.dash) }),
-      "data-estimate": flag(isEstimate),
-      "data-stack": flag(series.stack !== undefined),
-      d
-    })
-  return h.g.key(series.name).class("ec-mark").attrs({ ...colorOf(series), "data-mark": series.name, "data-faded": isFaded ? "" : undefined }).children(
+  const part = (name: string, d: string, isEstimate: boolean) => {
+    const dot = dotOf(isEstimate, isDense)
+    return d !== "" &&
+      h.path.key(`${name} ${isEstimate}`).class(name).attrs({
+        ...(name === fill
+          ? { fill: "currentColor", "fill-opacity": String(strengthOf(series, isEstimate)), ...(isBar && isEstimate && { stroke: "currentColor", "vector-effect": "non-scaling-stroke" }) }
+          : {
+            ...pen,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            ...(name === "ec-line"
+              ? { "stroke-width": String(thicknessOf(series, isDense)), "stroke-dasharray": dashOf(series, isEstimate) }
+              : { "stroke-width": String(dots === "ec-dots" ? dot.width : 6), "stroke-opacity": dots === "ec-dots" ? String(dot.opacity) : undefined })
+          }),
+        "data-estimate": flag(isEstimate),
+        d
+      })
+  }
+  return h.g.key(series.name).class("ec-mark").attrs({ ...colorOf(series), "data-mark": series.name, "data-faded": flag(isFaded) }).children(
     part(fill, area, false),
     part(fill, estimate.area, true),
     part("ec-line", line, false),
@@ -62,6 +72,12 @@ const layer = <M>(h: Html.H<M>, { area, estimate, isDense, line, points, series 
   )
 }
 
+/** The field of each value that nobody knows, and the lines in it. */
+export const missing = <M>(h: Html.H<M>, { hatching, outline }: Pick<Scene["missing"], "hatching" | "outline">) => [
+  outline !== "" && h.path.key("missing").class("ec-missing").attrs({ fill: "currentColor", "fill-opacity": "0.05", d: outline }),
+  hatching !== "" && h.path.key("hatching").class("ec-hatching").attrs({ ...pen, "stroke-opacity": String(hatchingOpacity), d: hatching })
+]
+
 /** The marks, and where values are missing. The others fade when one of them is `lit`. */
 export const marks = <M>(h: Html.H<M>, scene: Scene, lit?: string) =>
   h.svg.key("marks").class("ec-marks").attrs({
@@ -70,34 +86,30 @@ export const marks = <M>(h: Html.H<M>, scene: Scene, lit?: string) =>
     width: "100%",
     height: "100%",
     overflow: scene.isCut ? "hidden" : "visible"
-  }).children(
-    scene.missing.outline !== "" &&
-      h.path.key("missing").class("ec-missing").attrs({ fill: "currentColor", d: scene.missing.outline }),
-    scene.missing.hatching !== "" &&
-      h.path.key("hatching").class("ec-hatching").attrs({ ...pen, d: scene.missing.hatching }),
-    ...scene.layers.map((each) => layer(h, each, lit !== undefined && each.series.name !== lit))
-  )
+  }).children(...missing(h, scene.missing), ...scene.layers.map((each) => layer(h, each, lit !== undefined && each.series.name !== lit)))
 
 /** A line across the plot for each tick of the y scale, and a stronger one at zero. */
 export const grid = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("grid").children(
     scene.yTicks.map(({ place, value }) =>
       h.line.key(String(value)).class(value === 0 ? "ec-zero" : "ec-grid")
-        .attrs(level(place))
+        .attrs({ ...level(place), stroke: "currentColor", "stroke-opacity": value === 0 ? "0.5" : "0.12" })
     )
   )
 
 /** The room of the row that is read, for a chart with bars. Draw it under the marks. */
 export const band = <M>(h: Html.H<M>, { band }: Reading) =>
   band !== undefined &&
-  h.rect.key("band").class("ec-band").attrs(over(band))
+  h.rect.key("band").class("ec-band").attrs({ ...over(band), fill: "currentColor", "fill-opacity": "0.1" })
 
 /** Where something was true for a while. Draw it under the marks. */
 export const periods = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("periods").children(
     scene.periods.map(({ from, index, period: { color, name }, width }) =>
       h.rect.key(String(index)).class("ec-period").attrs({
-        color,
+        ...colored(color),
+        fill: "currentColor",
+        "fill-opacity": "0.1",
         "data-period": name,
         // What was over at once can still be seen.
         ...over({ from, width: Math.max(width, 0.3) })
@@ -105,13 +117,17 @@ export const periods = <M>(h: Html.H<M>, scene: Scene) =>
     )
   )
 
-/** A line at each limit, with its name and its value beside it. Draw it over the marks. */
+/** A line at each limit, with its name and its value beside it. Draw it over the marks. A limit with a `to` is a field. */
 export const rules = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("rules").children(
-    scene.rules.map(({ middle, place, rule: { color, name }, text }, i) =>
-      h.g.key(String(i)).class("ec-rule").attrs({ color, "data-rule": name }).children(
-        h.line.attrs(level(place)),
-        h.svgText.class("ec-note").attrs({ x: "100%", y: at(middle), dy: "0.35em", "text-anchor": "end" }).children(`${name} ${text}`.trim())
+    scene.rules.map(({ isLeft, middle, place, rule: { color, name }, text, until }, i) =>
+      h.g.key(String(i)).class("ec-rule").attrs({ ...colored(color), "data-rule": name }).children(
+        until === undefined
+          ? h.line.attrs({ ...level(place), stroke: "currentColor", "stroke-width": "1.5", "stroke-dasharray": "6 4" })
+          : h.rect.attrs({ x: "0%", width: "100%", y: at(Math.min(place, until)), height: at(Math.abs(until - place)), fill: "currentColor", "fill-opacity": "0.12" }),
+        h.svgText.class("ec-note")
+          .attrs({ x: isLeft ? "0%" : "100%", y: at(middle), dy: "0.35em", "text-anchor": isLeft ? "start" : "end", fill: "currentColor", "font-size": "12" })
+          .children(`${name} ${text}`.trim())
       )
     )
   )
@@ -120,30 +136,30 @@ export const rules = <M>(h: Html.H<M>, scene: Scene) =>
 export const events = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("events").children(
     scene.events.map(({ events, place }) =>
-      h.g.key(String(events[0]!.at)).class("ec-event").attrs({ color: events[0]!.event.color, "data-event": events[0]!.event.name })
+      h.g.key(String(events[0]!.at)).class("ec-event").attrs({ ...colored(events[0]!.event.color), "data-event": events[0]!.event.name })
         .children(
-          h.line.attrs(upright(place)),
-          h.circle.attrs({ cx: at(place), cy: "0%", r: events.length > 1 ? "7" : "3.5" }),
+          h.line.attrs({ ...upright(place), stroke: "currentColor", "stroke-opacity": "0.6", "stroke-dasharray": "2 2" }),
+          h.circle.attrs({ cx: at(place), cy: "0%", r: events.length > 1 ? "7" : "3.5", fill: "currentColor" }),
           events.length > 1 &&
-            h.svgText.attrs({ x: at(place), y: "0%", dy: "0.33em", "text-anchor": "middle" }).children(String(events.length))
+            h.svgText.attrs({ x: at(place), y: "0%", dy: "0.33em", "text-anchor": "middle", fill: "Canvas", "font-size": "10" }).children(String(events.length))
         )
     )
   )
 
 /** The part that a drag has marked so far. Draw it over the marks. */
 export const marked = <M>(h: Html.H<M>, marked: Marked) =>
-  h.rect.key("marked").class("ec-marked").attrs(over(marked))
+  h.rect.key("marked").class("ec-marked").attrs({ ...over(marked), fill: "currentColor", "fill-opacity": "0.12" })
 
 /** A line at a place that is read in another chart, where this one has no row. */
 export const place = <M>(h: Html.H<M>, across: number) =>
-  h.line.key("place").class("ec-cursor").attrs(upright(across))
+  h.line.key("place").class("ec-cursor").attrs({ ...upright(across), stroke: "currentColor", "stroke-opacity": "0.6" })
 
 /** A line at the row that is read, and a point on each line. Draw it over the marks. */
 export const cursor = <M>(h: Html.H<M>, reading: Reading) =>
   h.g.key("cursor").children(
     // Dots do not stand over each other, so there is nothing to line up.
     reading.band === undefined && !reading.items.every(({ series }) => series.kind === "dot") &&
-      h.line.class("ec-cursor").attrs(upright(reading.place)),
+      h.line.class("ec-cursor").attrs({ ...upright(reading.place), stroke: "currentColor", "stroke-opacity": "0.6" }),
     ...reading.items.map(({ isEstimate, place, series }) =>
       place !== undefined && series.kind !== "bar" && series.kind !== "band" &&
       h.circle.key(series.name).class("ec-dot").attrs({
@@ -151,10 +167,14 @@ export const cursor = <M>(h: Html.H<M>, reading: Reading) =>
         "data-estimate": isEstimate ? "" : undefined,
         cx: at(reading.place),
         cy: at(place),
-        r: "4"
+        r: "4",
+        ...(isEstimate ? { fill: "Canvas", stroke: "currentColor" } : { fill: "currentColor", stroke: "Canvas" }),
+        "stroke-width": "2"
       })
     )
   )
+
+const words = { fill: "currentColor", "font-size": "12" }
 
 /** The words of the y scale, in an element of its own at the side of the plot, as wide as the longest of them. */
 export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
@@ -166,7 +186,7 @@ export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
     "aria-hidden": "true"
   }).children(
     yTicks.map(({ place, text, value }) =>
-      h.svgText.key(String(value)).class("ec-tick").attrs({ x: "100%", y: at(place), dy: "0.32em", "text-anchor": "end" })
+      h.svgText.key(String(value)).class("ec-tick").attrs({ x: "100%", y: at(place), dy: "0.32em", "text-anchor": "end", ...words })
         .children(text)
     )
   )
@@ -178,9 +198,9 @@ export const xAxis = <M>(h: Html.H<M>, { chart, xTicks }: { readonly chart?: Pic
     .children(
       xTicks.map(({ middle, place, text, under, value }) =>
         h.g.key(String(value)).children(
-          h.line.class("ec-notch").attrs({ x1: at(place), x2: at(place), y1: "0", y2: "4" }),
-          h.svgText.class("ec-tick").attrs({ x: at(middle), y: "1.35em", "text-anchor": "middle" }).children(text),
-          under !== "" && h.svgText.class("ec-tick ec-under").attrs({ x: at(middle), y: "2.55em", "text-anchor": "middle" }).children(under)
+          h.line.class("ec-notch").attrs({ x1: at(place), x2: at(place), y1: "0", y2: "4", stroke: "currentColor", "stroke-opacity": "0.6" }),
+          h.svgText.class("ec-tick").attrs({ x: at(middle), y: "1.35em", "text-anchor": "middle", ...words }).children(text),
+          under !== "" && h.svgText.class("ec-tick ec-under").attrs({ x: at(middle), y: "2.55em", "text-anchor": "middle", ...words }).children(under)
         )
       )
     )
@@ -198,21 +218,25 @@ export const sample = <M>(h: Html.H<M>, series: Series, isEstimate = false) =>
   }).children(
     isField(series)
       ? h.rect.class(series.kind === "band" ? "ec-range" : "ec-bars").attrs({
-        width: "10",
-        height: "10",
-        rx: "2.5",
+        x: "0.5",
+        y: "0.5",
+        width: "9",
+        height: "9",
+        rx: "2",
         fill: "currentColor",
-        "data-estimate": flag(isEstimate)
+        "fill-opacity": isEstimate || series.kind === "band" ? "0.2" : undefined,
+        // Its edge says that it is the same colour, where the field is faint.
+        stroke: "currentColor"
       })
       : series.kind === "dot"
-      ? h.circle.class("ec-dots").attrs({ cx: "7", cy: "5", r: "3.5", fill: "currentColor" })
+      ? h.circle.class("ec-dots").attrs({ cx: "7", cy: "5", r: isEstimate ? "2" : "3.5", fill: "currentColor" })
       : h.path.class("ec-line").attrs({
         d: "M1 5H13",
         fill: "none",
         stroke: "currentColor",
+        "stroke-width": String(Math.min(3, thicknessOf(series, false))),
         "stroke-linecap": "round",
-        "data-dash": flag(series.dash),
-        "data-estimate": flag(isEstimate)
+        "stroke-dasharray": sampleDashOf(series, isEstimate)
       })
   )
 
@@ -267,7 +291,7 @@ const listed = (items: ReadonlyArray<Item>, near: Series | undefined, most: numb
  * What the chart says about a row: its time or name, then the name and the value of each mark, then what happened. Of very many
  * marks it says the highest, and the one that the pointer is on.
  */
-export const readout = <M>(h: Html.H<M>, { events, items, text, total }: Reading, words: Words, near?: Series, most = 8) => {
+export const readout = <M>(h: Html.H<M>, { events, items, periods, text, total }: Reading, words: Words, near?: Series, most = 8) => {
   const shown = listed(items, near, most)
   return [
     h.p.key("row").class("ec-row").children(text),
@@ -280,20 +304,35 @@ export const readout = <M>(h: Html.H<M>, { events, items, text, total }: Reading
     ),
     total !== undefined && h.p.key("total").class("ec-total").children(h.span(words.total), h.b(total.text)),
     shown.length < items.length && h.p.key("more").class("ec-row").children(words.more(items.length - shown.length)),
-    ...events.map(({ name }, i) => h.p.key(`event ${i}`).class("ec-happened").children(name))
+    ...[...periods, ...events].map(({ name }, i) => h.p.key(`happened ${i}`).class("ec-happened").children(name))
   ]
 }
 
 /** Only the values of a row, for a chart that is read together with another one, where the names and the time stand already. */
-export const brief = <M>(h: Html.H<M>, { items }: Reading, most = 4) =>
-  listed(items, undefined, most).map(({ isEstimate, isMissing, series, text }) =>
+export const brief = <M>(h: Html.H<M>, { items, place }: Reading, width: number) => {
+  // As many as fit on one line, on the side with more room.
+  const each = items.reduce((most, { text }) => Math.max(most, widthOf(text)), 0) * 1.1 + 28
+  const most = Math.max(1, Math.min(4, Math.floor((Math.max(place, 100 - place) * width) / 100 / each)))
+  return listed(items, undefined, most).map(({ isEstimate, isMissing, series, text }) =>
     h.span.key(series.name).class("ec-value").attr("data-missing", flag(isMissing)).children(h.lazy(sample, series, isEstimate), text)
   )
+}
 
-/** Puts something beside a place in the plot, on the side with more room, and never wider than that side. It needs no style. */
+/** An image with nothing in it, as wide as a part of the plot. So what stands after it needs no style to be at its place. */
+const spacer = <M>(h: Html.H<M>, width: number) => h.svg.attrs({ width: at(width), height: "1" })
+
+/**
+ * Puts something beside a place in the plot, given in percent from the left, on the side with more room. It needs
+ * `effect-charts/layout.css`, or the rules of `ec-beside` in your own.
+ */
 export const beside = <M, C>(h: Html.H<M>, place: number, child: C) =>
   h.div.key("beside").class("ec-beside").attrs({ "aria-hidden": "true", "data-side": place > 50 ? "left" : "right" })
-    .children(h.svg.attrs({ width: at(place > 50 ? 100 - place : place), height: "1" }), child as never)
+    .children(spacer(h, place > 50 ? 100 - place : place), child as never)
+
+/** Puts something over a place in the plot, with its middle there. */
+export const centred = <M, C>(h: Html.H<M>, place: number, child: C) =>
+  h.div.key("beside").class("ec-beside ec-centred").attrs({ "aria-hidden": "true", "data-side": place > 50 ? "right" : "left" })
+    .children(spacer(h, Math.abs(2 * place - 100)), child as never)
 
 /** The limits, the periods and the events of a chart as a list, for those who would rather read it, or cannot see the chart. */
 export const notes = <M>(h: Html.H<M>, chart: Chart) =>

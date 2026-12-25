@@ -101,7 +101,9 @@ export const PlotModel = Schema.Struct({
    * The row that is read on this plot, and not on another of the group. `down` is how far down the pointer is, from 0 to 1. The keys
    * read on when the mouse leaves, and the mouse does not.
    */
-  read: Schema.NullOr(Schema.Struct({ position: Schema.Number, x: Schema.Number, isByKeys: Schema.Boolean, down: Schema.NullOr(Schema.Number) }))
+  read: Schema.NullOr(Schema.Struct({ position: Schema.Number, x: Schema.Number, isByKeys: Schema.Boolean, down: Schema.NullOr(Schema.Number) })),
+  /** Whether the plot stands in the right half of the page. */
+  isRight: Schema.Boolean
 })
 export type PlotModel = typeof PlotModel.Type
 
@@ -219,8 +221,8 @@ const nearestItem = (scene: Scene, { items }: Reading, down: number): Series | u
 const cellOf = ({ items, text }: Reading, { name }: Series): string => `${name}, ${text}: ${items.find(({ series }) => series.name === name)?.text ?? ""}`
 
 /** One row as a sentence: its time or name, then each value, then what happened. */
-export const spokenOf = ({ events, items, text }: Reading): string =>
-  [text, ...items.map((item) => `${item.name}: ${item.text}`), ...events.map(({ name }) => name)].join(", ")
+export const spokenOf = ({ events, items, periods, text }: Reading): string =>
+  [text, ...items.map((item) => `${item.name}: ${item.text}`), ...[...periods, ...events].map(({ name }) => name)].join(", ")
 
 /**
  * Which marks are hidden after a press on the name of one. A press shows only that mark, and a press on the only one shows all
@@ -244,7 +246,7 @@ export const Plot = Html.component({
   events: PlotEvents,
   reads: { group: { provider: GroupKey, optional: true, report: reportOf } }
 }).make({
-  init: () => ({ size: null, isSeen: true, window: null, moving: null, drag: null, read: null }),
+  init: () => ({ size: null, isSeen: true, window: null, moving: null, drag: null, read: null, isRight: false }),
   update: ($, message) => {
     const { model, props } = $
     const state = stateOf(props, model, $.reads.group)
@@ -264,7 +266,7 @@ export const Plot = Html.component({
         : group !== undefined
         ? $.evolve(next).send(GroupKey, GroupMessage.ChoseWindow({ window }))
         : $.evolve({ ...next, window }).emit(PlotEvents.Zoomed({ window }))
-    const go = (position: number | undefined, isByKeys: boolean, down: number | null = null) => {
+    const go = (position: number | undefined, isByKeys: boolean, down: number | null = null, isRight = model.isRight) => {
       if (position === undefined) return model
       const x = chart.xs[position]!
       const read = { position, x, isByKeys, down }
@@ -272,7 +274,7 @@ export const Plot = Html.component({
       const isSameLane = name === null || (model.read !== null && laneOf(chart, model.read.down ?? 0) === laneOf(chart, down ?? 0))
       // The keys can go on to a row that is out of view. The view then follows.
       const next = isByKeys && state.window !== null ? fit(moved(state.window, x)) : state.window
-      const step = choose(next, { read })
+      const step = choose(next, { read, isRight })
       return model.read?.position === position && model.read.x === x && isSameLane
         ? step
         : step.emit(PlotEvents.Read({ row: chart.rowAt(position), x, ...(name !== null && { name }) }))
@@ -294,11 +296,11 @@ export const Plot = Html.component({
         Followed.match(followed, {
           Resized: ({ height, width }) => $.evolve({ size: { width, height } }),
           Seen: ({ isSeen }) => $.evolve({ isSeen }),
-          Moved: ({ across, down, isAgain }) => {
+          Moved: ({ across, down, isAgain, isRight = false }) => {
             // A pointer that rests does not take the row from someone who reads with the keys.
             if (isAgain === true && model.read?.isByKeys !== false) return model
             const row = rowUnder(across, down)
-            return row === undefined ? stop() : go(row, false, down)
+            return row === undefined ? stop() : go(row, false, down, isRight)
           },
           Left: () => (model.read?.isByKeys === true ? model : stop()),
           // The start is kept as a place on x, since the chart can move while a person drags.
@@ -369,6 +371,8 @@ export const Plot = Html.component({
       cursor: x === null ? undefined : reading?.place ?? Scenes.placeOfX(scene, x),
       /** The mark that the pointer is on. */
       near,
+      /** Whether the drag is on this plot, and not on another of the group. */
+      isMarking: model.drag !== null,
       /** The part that a drag has marked so far. */
       marked: drag === null ? undefined : Scenes.markedOf(scene, drag),
       /** Whether only a part of the chart is in view. */
@@ -392,7 +396,8 @@ export const Plot = Html.component({
               ? cellOf(said, chart.series[laneOf(chart, model.read?.down ?? 0)]!)
               : spokenOf(said),
             "data-zoom": canZoom ? "" : undefined,
-            "data-here": model.read === null ? undefined : ""
+            "data-here": model.read === null ? undefined : "",
+            "data-edge": model.isRight ? "right" : undefined
           })
           .onMount(
             Follow({ zoom: canZoom, from: scene.window.from, to: scene.window.to })

@@ -16,7 +16,7 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
 - **Your words.** Each value can have its own text, so an amount of money is shown as you wrote it.
 - **For everyone.** Every row can be reached with the keys and heard, and there is a table.
 - **No style in the HTML,** neither from a server nor in the page, so a strict security policy can stay on.
-- About 21 KiB with gzip for a finished chart, beside Effect. No other package. What you do not import is not there.
+- About 23 KiB with gzip for a finished chart, beside Effect. No other package. What you do not import is not there.
 
 ## A finished chart
 
@@ -118,14 +118,14 @@ export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { theme: "
 | Charts that are read and zoomed together | `PlotGroup` | 0.3 |
 | Dots | `Dots.dot`, a mark like the others. The pointer reads the nearest one | 0.4 |
 | A histogram | `Bins.of(values)`, then bars with `Chart.number((bin) => bin.from, { to: (bin) => bin.to })` | 0.2 |
-| Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it | 0.8 |
-| Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.0 |
-| Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.2 |
+| Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it, and its rows can be pressed | 1.0 |
+| Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.2 |
+| Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.8 |
 | A small chart beside a number | `Spark` | 0.1 |
 | Bytes, money, percent, how long something took | `y: { format: Format.bytes("en") }` | 0.5 |
 | A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.4, 0.5 |
-| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 6.4 |
-| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap` | 3.7 |
+| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 8.0 |
+| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap` | 5.0 |
 
 [demo/kinds.ts](demo/kinds.ts) has 27 working examples, among them one for each kind of chart that a real dashboard draws. `npm run demo` shows
 them.

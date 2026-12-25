@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
 import { Svg } from "../src/index.ts"
+import { dotOf, hatchingOpacity } from "../src/internal/style.ts"
 
 const css = readFileSync(new URL("../src/charts.css", import.meta.url), "utf8")
 
@@ -19,7 +20,6 @@ const over = (top: Rgb, opacity: number, ground: Rgb): Rgb => top.map((each, i) 
 
 /** The colour of a variable, in light and in dark. */
 const colorOf = (name: string) => new RegExp(`--ec-${name}: var\\(--chart-[a-z0-9]+, light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\)\\)`).exec(css)!.slice(1).map(rgbOf)
-const opacityOf = (selector: string, property: string) => Number(new RegExp(`\\n  \\${selector} \\{[^}]*${property}: ([\\d.]+)`).exec(css)![1])
 
 const tones = [1, 2, 3, 4, 5, 6, 7, 8].map((tone) => colorOf(String(tone)))
 const [surface, quiet, ink] = [colorOf("surface"), colorOf("quiet"), colorOf("ink")]
@@ -30,9 +30,9 @@ describe("the colours", () => {
       const ground = surface[theme]!
       for (const [i, tone] of tones.entries()) {
         assert.isAtLeast(contrast(tone[theme]!, ground), 3, `tone ${i + 1}`)
-        assert.isAtLeast(contrast(over(tone[theme]!, opacityOf(".ec-dots", "stroke-opacity"), ground), ground), 3, `dots of tone ${i + 1}`)
+        assert.isAtLeast(contrast(over(tone[theme]!, dotOf(false, false).opacity, ground), ground), 3, `dots of tone ${i + 1}`)
       }
-      assert.isAtLeast(contrast(over(quiet[theme]!, opacityOf(".ec-hatching", "stroke-opacity"), ground), ground), 3, "what is missing")
+      assert.isAtLeast(contrast(over(quiet[theme]!, hatchingOpacity, ground), ground), 3, "what is missing")
       for (const words of [quiet, ink]) assert.isAtLeast(contrast(words[theme]!, ground), 4.5)
     })
   }

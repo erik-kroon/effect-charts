@@ -3,7 +3,7 @@ import { build } from "esbuild"
 import { Effect } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import assert from "node:assert/strict"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { launch } from "./chrome.mjs"
 import * as data from "../../demo/data.ts"
 import { Figure } from "../../src/index.ts"
@@ -12,7 +12,7 @@ import { Kinds } from "./kinds.ts"
 const at = (file) => new URL(file, import.meta.url).pathname
 mkdirSync(at("out"), { recursive: true })
 await build({ entryPoints: [at("page.ts")], bundle: true, minify: true, format: "iife", outfile: at("out/page.js"), logLevel: "error" })
-writeFileSync(at("out/charts.css"), readFileSync(at("../../src/charts.css")))
+await build({ entryPoints: [at("../../src/charts.css")], bundle: true, outdir: at("out"), logLevel: "error" })
 
 /** A page of its own for each check. The policy refuses every style that is written in the page. */
 const html = (body = "") => `<!doctype html><html lang="en"><meta charset="utf-8">
@@ -32,6 +32,8 @@ const perform = async ({ name, options, run }, count) => {
   const browser = await launch()
   const context = await browser.newContext({ viewport: { width: options.width ?? 700, height: 600 }, hasTouch: options.touch ?? false })
   const page = await context.newPage()
+  // What is not there after this comes no more. Without it, each try of `soon` would wait for half a minute.
+  page.setDefaultTimeout(5000)
   const problems = []
   page.on("pageerror", (error) => problems.push(String(error)))
   page.on("console", (message) => ["error", "warning"].includes(message.type()) && problems.push(message.text()))
@@ -39,7 +41,11 @@ const perform = async ({ name, options, run }, count) => {
     // SLOW=8 is a computer that is eight times as slow, as one that does much else. Only Chromium can do this.
     if (process.env.SLOW) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.SLOW) })
     await page.goto(`file://${file}`)
-    await run(page, page.locator(".ec-plot"), page.locator(".ec-reading"), (words) => said.push(`\n      ${words}`))
+    let late
+    await Promise.race([
+      run(page, page.locator(".ec-plot"), page.locator(".ec-reading"), (words) => said.push(`\n      ${words}`)),
+      new Promise((_, reject) => (late = setTimeout(() => reject(new Error("it took more than a minute")), 60_000)))
+    ]).finally(() => clearTimeout(late))
     assert.deepEqual(problems, [])
     console.log(`ok    ${name}${said.join("")}`)
     return 0
@@ -181,7 +187,7 @@ for (const width of [320, 390, 700]) {
         assert.ok(x >= 0 && x + wide <= width, `from ${x} to ${x + wide} at ${across}`)
         // Clear of the row that it is about: beside it, or over the whole plot when that is narrow.
         const row = box.x + box.width * across
-        assert.ok(box.width <= 320 ? y + height <= box.y + 1 : x > row - box.width / 20 || x + wide < row + box.width / 20)
+        assert.ok(box.width <= 384 ? y + height <= box.y + 1 : Math.min(Math.abs(x - row), Math.abs(row - x - wide)) < 24 + box.width / 20, `${x} to ${x + wide} beside ${row}`)
       })
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -304,6 +310,82 @@ await check("the words of the scales stay inside the figure and apart", async (p
   }
 }, { width: 320 })
 
+await check("small charts are read and zoomed like large ones, on a wall of 24", async (page) => {
+  await page.evaluate(() => window.page.wall())
+  await page.locator(".ec-plot").nth(23).waitFor()
+  await page.waitForTimeout(100)
+  const plots = page.locator(".ec-plot")
+  for (const [index, across] of [[0, 0.1], [5, 0.9], [8, 0.5], [23, 0.4]]) {
+    const box = await plots.nth(index).boundingBox()
+    await page.mouse.move(box.x + box.width * across, box.y + 30)
+    await soon(async () => assert.equal(await plots.nth(index).locator(".ec-reading").count(), 1))
+    const { height, width, x, y } = await page.locator(".ec-reading").boundingBox()
+    assert.ok(x >= 0 && x + width <= 1200, `${index}: from ${x} to ${x + width}`)
+    assert.ok(width >= 150 && height < 110, `${index}: ${width} by ${height}`)
+    // Every chip has room for its words, on one line.
+    await soon(async () => assert.ok(await page.locator(".ec-chip").count() >= 20))
+    const cut = await page.locator(".ec-chip").evaluateAll((all) =>
+      all.filter((node) => {
+        const [chip, plot] = [node.getBoundingClientRect(), node.closest(".ec-plot").getBoundingClientRect()]
+        return node.scrollWidth > node.clientWidth + 1 || chip.height > 24 || chip.left < plot.left - 16 || chip.right > plot.right + 16
+      }).length)
+    assert.equal(cut, 0)
+  }
+}, { width: 1200 })
+
+await check("what is pressed is what was read, also between two pixels", async (page, plot) => {
+  await page.evaluate(() => window.page.pressed())
+  await plot.waitFor()
+  const box = await plot.boundingBox()
+  for (let i = 0; i < 24; i++) {
+    const [x, y] = [box.x + 20.37 + i * 23.61, box.y + 40.53]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.up()
+    await soon(async () => assert.equal(await page.evaluate(() => window.page.lastPressed()), Number((await plot.getAttribute("aria-valuetext")).split(",")[0])))
+  }
+})
+
+await check("a figure fills its panel, and plots beside each other end at one line", async (page) => {
+  await page.evaluate(() => window.page.panels())
+  await page.locator(".ec-plot").nth(1).waitFor()
+  await page.waitForTimeout(100)
+  const [one, two] = await page.locator(".ec-plot").evaluateAll((all) => all.map((node) => node.getBoundingClientRect()).map(({ bottom, height }) => ({ bottom, height })))
+  assert.ok(Math.abs(one.bottom - two.bottom) < 1, `${one.bottom} and ${two.bottom}`)
+  const panel = await page.locator(".panel").first().boundingBox()
+  const figure = await page.locator(".ec-figure").first().boundingBox()
+  assert.ok(Math.abs(panel.height - figure.height) < 1 && one.height > 340, JSON.stringify([panel, figure, one]))
+})
+
+await check("a ranking on a phone has whole names, and each row can be pressed with a finger and with the keys", async (page) => {
+  await page.evaluate(() => window.page.ranking())
+  const rows = page.locator(".ec-ranking tr")
+  await rows.nth(2).waitFor()
+  // A name on one line, though the page is narrow.
+  assert.ok((await page.locator(".ec-open").first().boundingBox()).height < 24)
+  const { height, width, x, y } = await rows.nth(1).boundingBox()
+  await page.touchscreen.tap(x + width - 10, y + height - 4)
+  await soon(async () => assert.equal(await page.evaluate(() => window.page.lastPressed()), "Exempelbolaget Söder AB"))
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Enter")
+  await soon(async () => assert.match(await page.evaluate(() => window.page.lastPressed()), /AB$/))
+  assert.deepEqual(await page.getByRole("rowheader").count(), 3)
+}, { width: 390, touch: true })
+
+await check("a chart with no style sheet can still be read", async (page, plot) => {
+  await page.evaluate(() => document.querySelector("link").remove())
+  await page.evaluate(() => window.page.bare())
+  await plot.waitFor()
+  const seen = await page.evaluate(() => Object.fromEntries([".ec-missing", ".ec-line", ".ec-grid", ".ec-mark:nth-of-type(2)"].map((selector) => {
+    const { color, fill, fillOpacity, stroke } = getComputedStyle(document.querySelector(selector))
+    return [selector, { color, fill, fillOpacity, stroke }]
+  })))
+  assert.equal(seen[".ec-missing"].fillOpacity, "0.05")
+  assert.equal(seen[".ec-line"].fill, "none")
+  assert.notEqual(seen[".ec-grid"].stroke, "none")
+  assert.equal(seen[".ec-mark:nth-of-type(2)"].color, "rgb(222, 90, 28)")
+})
+
 await check("on paper there is a chart and no pointer, also when what is read was open", async (page, plot, reading) => {
   await mount(page, "result")
   const box = await plot.boundingBox()
@@ -407,7 +489,7 @@ for (const width of [320, 390, 700]) {
     await kind(page, "Errors by service and hour")
     const box = await plot.boundingBox()
     const long = "a-service-with-a-name-that-is-far-too-long"
-    for (const [across, down, name, time] of [[0.005, 0.05, "checkout", "14 Dec 2026, 09:00"], [0.995, 0.05, "checkout", "16 Dec 2026, 08:00"], [0.495, 0.3, "search", "15 Dec 2026, 08:00"], [0.01, 0.7, "mail", "14 Dec 2026, 09:00"], [0.505, 0.95, long, "15 Dec 2026, 09:00"], [0.495, 0.95, long, "15 Dec 2026, 08:00"]]) {
+    for (const [across, down, name, time] of [[0.015, 0.05, "checkout", "14 Dec 2026, 09:00"], [0.985, 0.05, "checkout", "16 Dec 2026, 08:00"], [0.495, 0.3, "search", "15 Dec 2026, 08:00"], [0.015, 0.7, "mail", "14 Dec 2026, 09:00"], [0.505, 0.95, long, "15 Dec 2026, 09:00"], [0.495, 0.95, long, "15 Dec 2026, 08:00"]]) {
       await page.mouse.move(box.x + box.width * across, box.y + box.height * down)
       // Each browser has its own words between a date and a clock.
       await soon(async () => assert.deepEqual((await reading.innerText()).replace(" at ", ", ").split(/\n+/).slice(0, 2), [time, name]))

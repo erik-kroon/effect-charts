@@ -1,3 +1,5 @@
+import { toneOf } from "./style.ts"
+
 /**
  * Whether a text is a plain CSS colour: a name, a hex number, or a function of numbers. A colour can come from data, and must not
  * be able to load something or to end the attribute that it stands in.
@@ -13,5 +15,5 @@ const names = "aqua black blue brown coral crimson cyan gold gray green grey ind
 export const isKnownColor = (text: string): boolean => {
   const color = text.trim().toLowerCase()
   if (color.startsWith("#")) return /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(color)
-  return names.includes(color) || (color.includes("(") && isPlainColor(color))
+  return names.includes(color) || toneOf(color) !== undefined || (color.includes("(") && isPlainColor(color))
 }

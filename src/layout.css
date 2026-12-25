@@ -1,0 +1,77 @@
+/*
+ * Where the parts of a chart stand, with no colour and no letter in it. `charts.css` has it already. Import only this one for a look of
+ * your own that uses `Draw.beside` or `Draw.centred`, or the classes of the frame.
+ */
+@layer effect-charts {
+  /* Time and numbers go from left to right in every language. The words in a chart still go their own way. */
+  .ec-frame, .ec-round, .ec-spark, .ec-beside { direction: ltr; }
+  .ec-frame text, .ec-reading, .ec-chip { unicode-bidi: plaintext; }
+
+  .ec-frame {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 0.625rem;
+    row-gap: 0.25rem;
+    padding-top: 0.5rem;
+  }
+  .ec-frame svg { display: block; }
+
+  .ec-plot {
+    position: relative;
+    height: var(--chart-height, 15rem);
+    /* What is read changes on every move of the pointer, and nothing around the plot has to be laid out again for it. */
+    contain: layout style;
+    container: ec-plot / inline-size;
+  }
+  /* What is read on this chart stands over the charts around it. */
+  .ec-plot[data-here] { z-index: 2; }
+
+  .ec-frame > .ec-axis:first-child {
+    min-width: var(--chart-gutter, 0);
+    /* As high as the plot, and never higher. By itself, an image of no known height is 150 pixels high. */
+    height: 0;
+    min-height: 100%;
+  }
+  .ec-frame > .ec-axis:last-child { grid-column: 2; }
+
+  /* As high as the element around it. The plot takes what the names, the words and the table leave. */
+  .ec-fills { display: flex; flex-direction: column; height: 100%; }
+  .ec-fills > .ec-frame { flex: 1; min-height: 6rem; }
+  .ec-fills .ec-plot { height: 100%; }
+  .ec-fills > .ec-details { overflow-y: auto; }
+
+  /* An image as wide as the way to the place that is read, and then what is said. So nothing here needs a style of its own. */
+  .ec-beside {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+  .ec-beside[data-side="left"] { flex-direction: row-reverse; }
+  .ec-beside > svg:first-child { flex: none; }
+  .ec-beside > * { min-width: 0; }
+  .ec-centred > :last-child { margin-inline: auto; }
+  /* One line, and never less than its words. It has only as many values as there is room for. */
+  .ec-chip { flex: none; }
+
+  /* In a narrow plot there is no room beside a row, and under a hand nobody can read. What is read then stands over the plot. It may be
+     wider than the plot, and then goes to the side where the page has more room. */
+  @container ec-plot (max-width: 24rem) {
+    .ec-beside:has(> .ec-reading) { inset: auto 0 100%; flex-direction: row; }
+    .ec-plot[data-edge="right"] .ec-beside:has(> .ec-reading) { flex-direction: row-reverse; }
+    .ec-beside:has(> .ec-reading) > svg:first-child { display: none; }
+    .ec-beside > .ec-reading { flex: none; min-width: min(100%, 14rem); max-width: max(100%, 17rem); margin: 0 0 0.375rem; }
+  }
+  @media (pointer: coarse) {
+    @container ec-plot (max-width: 40rem) {
+      .ec-beside:has(> .ec-reading) { inset: auto 0 100%; flex-direction: row; }
+      .ec-plot[data-edge="right"] .ec-beside:has(> .ec-reading) { flex-direction: row-reverse; }
+      .ec-beside:has(> .ec-reading) > svg:first-child { display: none; }
+      .ec-beside > .ec-reading { flex: none; min-width: min(100%, 14rem); max-width: max(100%, 17rem); margin: 0 0 0.375rem; }
+    }
+  }
+}

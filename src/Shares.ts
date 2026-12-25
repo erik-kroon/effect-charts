@@ -22,7 +22,7 @@ export interface Options<in A> {
   readonly color?: (row: A, index: number) => string | undefined
   /** Writes the amounts that have no `text`. */
   readonly format?: Write
-  /** How many are shown on their own. The smallest of the rest are added up as one. 8 unless you say. */
+  /** How many are listed. When there are more, the last one listed is the sum of the smallest. 8 unless you say. */
   readonly most?: number
   /** Whether the order of the rows stays. Without it, the largest comes first. */
   readonly inOrder?: boolean

@@ -1,7 +1,7 @@
 import { assert, describe, it, layer } from "@effect/vitest"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { Chart, Follow, Followed, Grid, Heatmap, HeatmapEvents, Log, Scene } from "../src/index.ts"
 
 type Row = readonly [row: string, column: string, value: number | null]
@@ -36,9 +36,11 @@ describe("a grid", () => {
     assert.throws(() => of([["a", "1", 1]], { scale: Log.log, domain: [0, 100] }), /has to go up/)
   })
 
-  it("takes the order that it is given, and leaves out the rest", () => {
-    const some = of([["b", "2", 1], ["a", "1", 2], ["c", "1", 900]], { rows: ["a", "b"], columns: ["1", "2"] })
+  it("takes the order that it is given, and leaves out nothing without a word", () => {
+    const some = of([["b", "2", 1], ["a", "1", 2]], { rows: ["a", "b"], columns: ["1", "2"] })
     assert.deepStrictEqual([textsOf(some), some.high], [[["2", "No data"], ["No data", "1"]], 2])
+    assert.throws(() => of([["b", "2", 1]], { rows: ["a"] }), /"b" is not one of the rows/)
+    assert.throws(() => of([["b", "2", 1]], { columns: ["1"] }), /"2" is not one of the columns/)
   })
 
   it("refuses two values for one place, and more cells than anyone can see", () => {
@@ -115,5 +117,22 @@ layer(TestHost.layer(), { buildPerTest: true })("a heatmap", (it) => {
       yield* play.mounted(Follow, Followed.Moved({ across: 1, down: 1 }))
       yield* play.mounted(Follow, Followed.Left())
       assert.deepStrictEqual(play.root.emitted, [read(tuesday("a")), HeatmapEvents.Pressed({ cell: tuesday("a") }), read(wednesday("b")), read(null)])
+    }))
+
+  it.effect("has its values as a table, and says what happened", () =>
+    Effect.gen(function*() {
+      const told = Grid.make([["a", 0, 7], ["b", 1, 9]] as const, {
+        row: ([row]) => row,
+        column: Chart.number(([, at]) => at),
+        value: ([, , value]) => value,
+        name: "Errors",
+        periods: [{ name: "Incident", from: 1, to: 1 }]
+      })
+      const play = yield* HtmlPlay.make(Heatmap, { grid: told, label: "Errors" })
+      yield* play.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.9 }))
+      yield* play.expect(Locator.className("ec-reading")).toHaveText("1bErrors9Incident")
+      yield* play.fire(Locator.tag("details"), "toggle", { open: true, wasOpen: false })
+      yield* play.expect(Locator.tag("table")).toHaveText("Errorsab07No data1No data9")
+      yield* play.expect(Locator.className("ec-notes")).toHaveText("Incident: 1 – 1")
     }))
 })

@@ -13,10 +13,13 @@ import * as Struct from "effect/Struct"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
 import * as Draw from "./Draw.ts"
+import { FigureProps } from "./Figure.ts"
 import type { Grid, GridScene } from "./Grid.ts"
 import { GridSchema, rampOf, sceneOf, strengthOf } from "./Grid.ts"
+import { detailsOf } from "./internal/details.ts"
 import { WindowSchema } from "./internal/look.ts"
-import { Plot, PlotEvents, PlotProps } from "./Plot.ts"
+import { lightTones } from "./internal/style.ts"
+import { Plot, PlotEvents } from "./Plot.ts"
 
 const CellSchema = Schema.Struct({
   /** The name of the row. */
@@ -35,16 +38,14 @@ export const HeatmapEvents = UiSchema.TaggedEnum({
   Pressed: { cell: CellSchema }
 })
 
-const HeatmapMessage = UiSchema.TaggedEnum({ EmittedPlot: { event: PlotEvents } })
+const HeatmapMessage = UiSchema.TaggedEnum({ EmittedPlot: { event: PlotEvents }, ToggledTable: { isOpen: Schema.Boolean } })
 
-const toneOf = (step: number) => ({ "data-tone": step < 0 ? "2" : "1", "data-step": String(step), fill: "currentColor", "fill-opacity": strengthOf(step) })
+const toneOf = (step: number) => ({ "data-tone": step < 0 ? "2" : "1", color: lightTones[step < 0 ? 1 : 0], "data-step": String(step), fill: "currentColor", "fill-opacity": strengthOf(step) })
 
 const cells = <M>(h: Html.H<M>, { layers, missing, scene: { height, width } }: GridScene) =>
   h.svg.key("cells").attrs({ viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", width: "100%", height: "100%" })
     .children(
-      missing.outline !== "" && h.path.key("missing").class("ec-missing").attrs({ fill: "currentColor", d: missing.outline }),
-      missing.hatching !== "" &&
-        h.path.key("hatching").class("ec-hatching").attrs({ fill: "none", stroke: "currentColor", "vector-effect": "non-scaling-stroke", d: missing.hatching }),
+      ...Draw.missing(h, missing),
       ...layers.map(({ d, step }) => h.path.key(String(step)).attrs({ ...toneOf(step), d }))
     )
 
@@ -63,31 +64,32 @@ const ramp = <M>(h: Html.H<M>, grid: Grid) => {
 
 export const Heatmap = Html.component({
   name: "effect-charts/Heatmap",
-  props: Schema.Struct({ grid: GridSchema, ...Struct.omit(PlotProps.fields, ["chart", "hidden"]) }),
-  model: Schema.Null,
+  props: Schema.Struct({ grid: GridSchema, ...Struct.omit(FigureProps.fields, ["chart", "values"]) }),
+  model: Schema.Struct({ isTableOpen: Schema.Boolean }),
   message: HeatmapMessage,
   events: HeatmapEvents
 }).make({
-  init: () => null,
-  update: ($, { event }) => {
+  init: () => ({ isTableOpen: false }),
+  update: ($, message) => {
+    if (message._tag === "ToggledTable") return $.evolve({ isTableOpen: message.isOpen })
     const { chart } = $.props.grid
     const cellOf = (x: number, name: string | null) => ({ row: name ?? "", column: chart.xWords(x), x })
-    return $.emit(PlotEvents.match(event, {
+    return $.emit(PlotEvents.match(message.event, {
       Read: ({ name = null, x }) => HeatmapEvents.Read({ cell: x === null ? null : cellOf(x, name) }),
       Zoomed: ({ window }) => HeatmapEvents.Zoomed({ window }),
       Pressed: ({ name, x }) => HeatmapEvents.Pressed({ cell: cellOf(x, name) })
     }))
   },
-  view: (h) => {
-    const { grid, ...props } = h.props
+  view: (h, { isTableOpen }) => {
+    const { fills = false, grid, reset: hasReset = true, table = true, ...props } = h.props
     const { chart } = grid
     const { words } = chart
-    return h.div.class("ec-figure").children(
+    return h.div.class(fills ? "ec-figure ec-fills" : "ec-figure").children(
       !grid.isEmpty && h.lazy(ramp, grid),
       Plot(h, {
         props: { ...props, chart },
         onEmit: (event) => HeatmapMessage.EmittedPlot({ event }),
-        view: ({ area, isLinked, isZoomed, marked, near, reading, reset, scene }) => {
+        view: ({ area, isLinked, isMarking, isZoomed, marked, near, reading, reset, scene }) => {
           const drawn = sceneOf(grid, scene)
           const item = reading?.items.find(({ series }) => series.name === near?.name)
           const lane = near === undefined ? -1 : chart.series.findIndex(({ name }) => name === near.name)
@@ -97,6 +99,9 @@ export const Heatmap = Html.component({
             area(h.div.class("ec-plot")).children(
               h.svg.attrs({ width: "100%", height: "100%", overflow: "visible", "aria-hidden": "true" }).children(
                 h.lazy(cells, drawn),
+                // Over the cells, since they leave no room behind them.
+                scene.periods.length > 0 && h.lazy(Draw.periods, scene),
+                scene.events.length > 0 && h.lazy(Draw.events, scene),
                 reading?.band !== undefined &&
                   h.rect.key("read").class("ec-cell").attrs({
                     x: `${reading.band.from}%`,
@@ -109,7 +114,7 @@ export const Heatmap = Html.component({
               ),
               grid.isEmpty && h.p.key("empty").class("ec-empty").children(words.empty),
               marked !== undefined
-                ? marked.text !== "" && Draw.beside(h, marked.from + marked.width / 2, h.p.class("ec-part").children(marked.text))
+                ? isMarking && marked.text !== "" && Draw.centred(h, marked.from + marked.width / 2, h.p.class("ec-part").children(marked.text))
                 : reading !== undefined && item !== undefined &&
                   Draw.beside(
                     h,
@@ -117,15 +122,17 @@ export const Heatmap = Html.component({
                     h.div.class("ec-reading").children(
                       h.p.class("ec-row").children(reading.text),
                       h.p.class("ec-row ec-name").children(item.name),
-                      h.p.class("ec-total").attr("data-missing", item.isMissing ? "" : undefined).children(h.span(grid.name ?? ""), h.b(item.text))
+                      h.p.class("ec-total").attr("data-missing", item.isMissing ? "" : undefined).children(h.span(grid.name ?? ""), h.b(item.text)),
+                      ...[...reading.periods, ...reading.events].map(({ name }, i) => h.p.key(String(i)).class("ec-happened").children(name))
                     )
                   )
             ),
-            isZoomed && reset(h.button.class("ec-reset")).attr("data-linked", isLinked ? "" : undefined).children(words.all),
+            hasReset && isZoomed && reset(h.button.class("ec-reset")).attr("data-linked", isLinked ? "" : undefined).children(words.all),
             h.lazy(Draw.xAxis, scene)
           )
         }
-      })
+      }),
+      table && detailsOf(h, chart, props.label, isTableOpen, (isOpen) => HeatmapMessage.ToggledTable({ isOpen }))
     )
   }
 })

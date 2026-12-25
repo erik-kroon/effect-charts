@@ -14,8 +14,11 @@ export const Followed = UiSchema.TaggedEnum({
   Resized: { width: Schema.Number, height: Schema.Number },
   /** Whether it can be seen, or is nearly on the screen. Until this is told, it can. */
   Seen: { isSeen: Schema.Boolean },
-  /** `isAgain` is a pointer that stands still while what is under it moves. */
-  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean) },
+  /**
+   * `isAgain` is a pointer that stands still while what is under it moves. `isRight` says that the element stands in the right half of
+   * the page, so that something wider than it has more room to the left.
+   */
+  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean), isRight: Schema.optionalKey(Schema.Boolean) },
   Left: {},
   /** A drag goes on. It may go to the left, so `from` can be more than `to`. */
   Dragged: { from: Schema.Number, to: Schema.Number },
@@ -91,7 +94,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     if (at === undefined) return
     const across = part(at[0], box.left, box.width)
     if (drag?.isDrag === true) tell(Followed.Dragged({ from: part(drag.from, box.left, box.width), to: across }))
-    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }) }))
+    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }), ...(box.left + box.right > page!.innerWidth && { isRight: true }) }))
     at = undefined
     isAgain = false
   }
@@ -204,7 +207,10 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     // Two quick drags are no double click.
     if (isZoomable() && event.timeStamp - draggedAt > 500) tell(Followed.PressedTwice())
   })
-  on(node, "click", ({ clientX, clientY }) => {
+  on(node, "click", (event) => {
+    // A click has whole pixels, and the pointer before it parts of one. What is pressed has to be what was read.
+    const isSame = over !== undefined && Math.abs(over[0] - event.clientX) <= 1 && Math.abs(over[1] - event.clientY) <= 1
+    const [clientX, clientY] = isSame ? over! : [event.clientX, event.clientY]
     const box = node.getBoundingClientRect()
     tell(Followed.Pressed({ across: part(clientX, box.left, box.width), down: part(clientY, box.top, box.height) }))
   })

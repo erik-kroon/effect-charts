@@ -2,7 +2,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { Bins, Chart, Figure, Format, Grid, Zone } from "effect-charts"
+import { Bins, Chart, Figure, Format, Grid, Ranking, type Shares, Zone } from "effect-charts"
 
 interface Row {
   readonly at: Date
@@ -17,7 +17,10 @@ declare const rows: ReadonlyArray<Row>
 declare const cells: ReadonlyArray<Cell>
 declare const durations: Float64Array
 
-export const Message = UiSchema.TaggedEnum({ OpenedTraces: { at: Schema.Number, service: Schema.NullOr(Schema.String) } })
+export const Message = UiSchema.TaggedEnum({
+  OpenedTraces: { at: Schema.Number, service: Schema.NullOr(Schema.String) },
+  OpenedCustomer: { name: Schema.String }
+})
 
 export const inches: Format.Format = { write: (value) => `${value} in`, base: 12 }
 
@@ -29,6 +32,20 @@ export const swedish = {
 
 export const inSwedish = (x: Chart.X<Row>, marks: ReadonlyArray<Chart.Mark<Row>>) =>
   Chart.make(rows, { ...swedish, x, marks })
+
+export const against = (x: Chart.X<Row>, marks: ReadonlyArray<Chart.Mark<Row>>) =>
+  Chart.make(rows, {
+    x,
+    marks,
+    // A line at a value, or with `to` a field between two.
+    rules: [{ name: "Limit", y: 0.8, color: "critical" }, { name: "Usual", y: 0.2, to: 0.5, color: "good" }],
+    // From one place on x to another. `Infinity` is a period that has not ended.
+    periods: [{ name: "Incident 431", from: new Date("2026-12-24T10:00Z"), to: Infinity, color: "critical" }],
+    events: [{ name: "Release 2.14", at: new Date("2026-12-24T09:40Z") }]
+  })
+
+export const customers = (h: Html.H<typeof Message.Type>, shares: Shares.Shares) =>
+  Ranking(h, shares, "Largest customers", { onPress: ({ name }) => Message.OpenedCustomer({ name }) })
 
 export const pressed = (h: Html.H<typeof Message.Type>, chart: Chart.Chart) =>
   Figure(h, {

@@ -195,8 +195,8 @@ describe("the finest unit of a million times", () => {
 const x = Chart.number<unknown>((_, i) => i)
 const barsIn = (d: string) =>
   d.split("M").slice(1).map((bar) => {
-    const [, left, wide] = /^(-?[\d.]+) .*? h?.*?h([\d.]+)/.exec(bar)!
-    return { left: Number(left), wide: Number(wide) }
+    const [, left, corner = "0", wide] = /^(-?[\d.]+) [^h]*?(?:q0 \S+ (\S+) [^h]*)?h([\d.]+)/.exec(bar)!
+    return { left: Number(left), wide: Number(wide) + 2 * Number(corner) }
   })
 const known = (...values: ReadonlyArray<number | null>) => Chart.make(values, { x, marks: [Chart.line({ name: "A", y: (value) => value })] })
 
@@ -245,7 +245,7 @@ describe("very many bars", () => {
     const rows = Float64Array.from({ length: 100_000 }, (_, i) => (i === 77_777 ? 50 : 1))
     const scene = Scene.make(Chart.make(rows, { x, marks: [Chart.bar({ name: "A", y: rows })] }), sizeOf)
     assert.strictEqual(scene.to, 50)
-    assert.include(scene.layers[0]!.area, "v-199")
+    assert.include(scene.layers[0]!.area, "v-200")
     assert.isBelow(scene.layers[0]!.area.length, 40_000)
   })
 
@@ -317,15 +317,27 @@ describe("an estimate that nobody knows yet", () => {
 })
 
 describe("the words of limits", () => {
-  const middles = (...ys: ReadonlyArray<number>) =>
+  const rulesOf = (...ys: ReadonlyArray<number>) =>
     Scene.make(Chart.make([0, 100], { x, marks: [Chart.line({ name: "A", y: (v) => v as number })], rules: ys.map((y) => ({ name: "Limit", y })) }), { width: 400, height: 240 })
-      .rules.map(({ middle }) => (middle / 100) * 240)
+      .rules.map(({ isLeft, middle }) => ({ isLeft, middle: (middle / 100) * 240 }))
 
   it("are apart, also when the limits are not", () => {
-    for (const all of [middles(70, 73), middles(98, 99, 100), middles(0, 1, 2, 3)]) {
-      all.forEach((one, i) => all.slice(i + 1).forEach((other) => assert.isAtLeast(Math.abs(one - other), 13)))
-      assert.isTrue(all.every((middle) => middle >= 5 && middle <= 235), all.join())
+    for (const all of [rulesOf(70, 73), rulesOf(98, 99, 100), rulesOf(0, 1, 2, 3), rulesOf(48, 49, 50, 51, 52)]) {
+      all.forEach((one, i) => all.slice(i + 1).filter(({ isLeft }) => isLeft === one.isLeft).forEach((other) => assert.isAtLeast(Math.abs(one.middle - other.middle), 13)))
+      assert.isTrue(all.every(({ middle }) => middle >= 5 && middle <= 235))
     }
+  })
+
+  it("stand where the marks are not, if there is such a place", () => {
+    // The line goes from the lower left to the upper right, so words at the right end of a high limit would be on it.
+    const at = (y: number, mark: Chart.Mark<number>) =>
+      Scene.make(Chart.make(Array.from({ length: 50 }, (_, i) => i * 2), { x, marks: [mark], rules: [{ name: "The least cash", y }] }), { width: 400, height: 240 }).rules[0]!
+    const line = Chart.line<number>({ name: "A", y: (value) => value })
+    assert.isTrue(at(92, line).isLeft)
+    assert.isFalse(at(8, line).isLeft)
+    // Among bars, over the low ones.
+    const { isLeft, middle } = at(50, Chart.bar({ name: "A", y: (value) => value }))
+    assert.isTrue(isLeft && middle < 50)
   })
 
   it("say the limit as it is, and not as a value is read", () => {

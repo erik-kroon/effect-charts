@@ -135,6 +135,22 @@ const Page = Html.component({ name: "Page", model: Schema.Null, message: Schema.
   view: (h) => h.div.children(Ranking(h, of([["/a", 200], ["/b", 50], ["/tiny", 0.01], ["/c", 0], ["/d", null]]), "Routes"), Spark(h, chart, "It goes up"))
 })
 
+layer(TestHost.layer(), { buildPerTest: true })("a ranking that can be pressed", (it) => {
+  it.effect("tells which rows were pressed, also of the ones that were added up", () =>
+    Effect.gen(function*() {
+      const Pressed = Schema.Struct({ rows: Schema.Array(Schema.Number) })
+      const shares = of([["A", 1], ["B", 50], ["C", 2], ["D", 40]], { most: 3 })
+      const Page = Html.component({ name: "Page", model: Schema.Null, message: Pressed, events: Pressed }).make({
+        init: () => null,
+        update: ($, message) => $.emit(message),
+        view: (h) => Ranking(h, shares, "Customers", { onPress: ({ rows }) => ({ rows }) })
+      })
+      const play = yield* HtmlPlay.make(Page, {})
+      for (const name of ["D", "Other"]) yield* play.click(HtmlLocator.role("button", { name }))
+      assert.deepStrictEqual(play.root.emitted, [{ rows: [3] }, { rows: [2, 0] }])
+    }))
+})
+
 describe("a ranking and a small chart", () => {
   it.live("are plain elements: a table, and an image with a name", () =>
     Effect.gen(function*() {

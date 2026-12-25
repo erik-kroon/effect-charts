@@ -447,7 +447,7 @@ export interface Stand {
 /** The least height of a bar that is not zero. A zero has no height, since ink is read as an amount. */
 const leastHeight = 1.5
 
-/** Two parts of a stack have two pixels between them. */
+/** Two parts of a stack have two pixels between them, where that leaves most of both. In thin bars it would leave only specks. */
 const apart = 2
 
 /**
@@ -479,9 +479,8 @@ export const bars = (
     const up = to >= from ? -1 : 1
     const length = Math.abs(end - y)
     const isOuter = isEnd(i)
-    // A part that is thinner than the space between two parts can still be seen.
-    const height = isOuter ? Math.max(leastHeight, length) : Math.max(1, length - apart)
-    const r = isOuter ? Math.min(4, width / 2, height) : 0
+    const height = isOuter ? Math.max(leastHeight, length) : Math.max(1, width < 6 || length < 6 ? length : length - apart)
+    const r = isOuter && width >= 4 ? Math.min(4, width / 2, height) : 0
     d += `M${round(x)} ${round(y)}v${round(up * (height - r))}`
     d += r > 0
       ? `q0 ${round(up * r)} ${round(r)} ${round(up * r)}h${round(width - 2 * r)}q${round(r)} 0 ${round(r)} ${round(-up * r)}`

@@ -16,7 +16,7 @@
 import * as Equal from "effect/Equal"
 import * as Hash from "effect/Hash"
 import * as Schema from "effect/Schema"
-import type { Chart, Mark, Time, X } from "./Chart.ts"
+import type { Chart, Event, Mark, Period, Time, X } from "./Chart.ts"
 import * as Charts from "./Chart.ts"
 import type { Write } from "./Format.ts"
 import type { Tick } from "./internal/labels.ts"
@@ -39,13 +39,16 @@ export interface Options<in A> {
   readonly value: (row: A, index: number) => number | null
   /** What the values are, such as "Requests". */
   readonly name?: string
-  /** The rows from the top, and the columns when they are names. Without them, they come in the order of the data. */
+  /** Every row from the top, and every column when they are names. Without them, they come in the order of the data. */
   readonly rows?: ReadonlyArray<string>
   readonly columns?: ReadonlyArray<string>
   /** `Log.log` gives each ten the same number of steps, for values that are far apart. */
   readonly scale?: YScale
   /** The ends of the colours. Without it, the lowest and the highest value. */
   readonly domain?: readonly [from: number, to: number]
+  /** What was true for a while, and what happened, as in a chart. */
+  readonly periods?: ReadonlyArray<Period>
+  readonly events?: ReadonlyArray<Event>
   readonly format?: Write
   readonly locale?: string
   readonly zone?: Zone
@@ -104,7 +107,7 @@ const mostCells = 4_000_000
 
 /** Reads the rows into a grid. Two rows for the same place are an error, since one of them would be lost. */
 export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
-  const { domain, format, locale, scale, words, zone } = options
+  const { domain, events, format, locale, periods, scale, words, zone } = options
   const x: X<A> = typeof options.column === "function" ? Charts.category(options.column) : options.column
   const all = Array.from(data, (each, index) => ({
     each,
@@ -131,8 +134,10 @@ export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
   let high = -Infinity
   for (const { at, row, value } of all) {
     const [column, lane] = [columns.get(keyOf(at)), lanes.get(row)]
-    // A row or a column that was not asked for.
-    if (column === undefined || lane === undefined) continue
+    // One wrong letter in a name would leave its values out, and nobody would know.
+    if (column === undefined || lane === undefined) {
+      throw new RangeError(`Grid.make: "${lane === undefined ? row : keyOf(at)}" is not one of the ${lane === undefined ? "rows" : "columns"} that you gave. Leave out its values first if you do not want them`)
+    }
     if (seen.get(row)![column.index] === 1) throw new RangeError(`Grid.make: there are two rows for "${keyOf(at)}" and "${row}"`)
     seen.get(row)![column.index] = 1
     if (value === null || !(Math.abs(value) < 1e300)) continue
@@ -155,6 +160,8 @@ export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
     },
     y: format === undefined ? {} : { format },
     marks: names.map((name): Mark<Column> => ({ kind: "cell", options: { name, y: ({ index }) => lanes.get(name)![index]! } })),
+    ...(periods !== undefined && { periods }),
+    ...(events !== undefined && { events }),
     ...(locale !== undefined && { locale }),
     ...(zone !== undefined && { zone }),
     ...(words !== undefined && { words })

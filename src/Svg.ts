@@ -13,6 +13,7 @@ import { isPlainColor } from "./internal/color.ts"
 import type { Tick } from "./internal/labels.ts"
 import { entriesOf, shortened } from "./internal/labels.ts"
 import { slicesOf, wide } from "./internal/slices.ts"
+import { darkTones, dashOf, dotOf, hatchingOpacity, lightTones, sampleDashOf, strengthOf as fillOf, thicknessOf, toneOf } from "./internal/style.ts"
 import { widthOf } from "./Scale.ts"
 import * as Scenes from "./Scene.ts"
 import type { Share, Shares } from "./Shares.ts"
@@ -32,7 +33,7 @@ export const light: Theme = {
   ink: "#191919",
   quiet: "#666666",
   line: "#e7e7e7",
-  tones: ["#257de0", "#de5a1c", "#009a7d", "#b27a00", "#dd5c92", "#008a17", "#6a4ce2", "#e23d3e"]
+  tones: lightTones
 }
 
 export const dark: Theme = {
@@ -40,7 +41,7 @@ export const dark: Theme = {
   ink: "#efefef",
   quiet: "#9c9c9c",
   line: "#303030",
-  tones: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"]
+  tones: darkTones
 }
 
 export interface Options {
@@ -49,6 +50,8 @@ export interface Options {
   readonly width?: number
   readonly height?: number
   readonly theme?: "light" | "dark" | Theme
+  /** Whether bars and cells have their value on them, where all of them have room. They do, unless this is `false`: nobody can point at an image. */
+  readonly values?: boolean
   readonly font?: string
 }
 
@@ -102,15 +105,13 @@ const sheet = (options: Options, usual: Scenes.Size, draw: (sheet: Sheet) => str
   )
 }
 
-/** The colour of a mark. A variable of a style sheet means nothing here, so the mark then has its colour of the theme. */
-const colorOf = ({ color, tone }: Pick<Series | Share, "color" | "tone">, theme: Theme): string =>
-  color !== undefined && isPlainColor(color) ? color : theme.tones[tone - 1] ?? theme.quiet
+/** A colour that was given, or one of the theme. A variable of a style sheet means nothing here, so it is not one that was given. */
+const plain = (color: string | undefined, theme: Theme, or: string): string => {
+  const tone = toneOf(color)
+  return tone !== undefined ? theme.tones[tone - 1] ?? or : color !== undefined && isPlainColor(color) ? color : or
+}
 
-const plain = (color: string | undefined, or: string): string => (color !== undefined && isPlainColor(color) ? color : or)
-
-/** The dashes of a line: an estimate, a comparison, or a colour that is used again. The same as in the style sheet. */
-const dashOf = ({ dash, round }: Series, isEstimate: boolean): string | undefined =>
-  isEstimate ? "1 5" : dash ? "7 4" : [undefined, "12 3", "3 3", "12 3 3 3"][Math.min(round, 3)]
+const colorOf = ({ color, tone }: Pick<Series | Share, "color" | "tone">, theme: Theme): string => plain(color, theme, theme.tones[tone - 1] ?? theme.quiet)
 
 /** The names of the marks beside a sample, on as many lines as they need. */
 const names = (chart: Chart, theme: Theme, width: number, top: number): { readonly drawn: string; readonly height: number } => {
@@ -123,10 +124,10 @@ const names = (chart: Chart, theme: Theme, width: number, top: number): { readon
     const color = colorOf(series, theme)
     const isField = series.kind === "bar" || series.kind === "band" || series.stack !== undefined
     const sample = isField
-      ? tag("rect", { x, y: y - 5, width: 10, height: 10, rx: 2.5, fill: color, "fill-opacity": isEstimate ? 0.2 : undefined, stroke: isEstimate ? color : undefined })
+      ? tag("rect", { x, y: y - 5, width: 10, height: 10, rx: 2.5, fill: color, "fill-opacity": isEstimate || series.kind === "band" ? 0.2 : undefined, stroke: isEstimate || series.kind === "band" ? color : undefined })
       : series.kind === "dot"
       ? tag("circle", { cx: x + 5, cy: y, r: 3.5, fill: color })
-      : tag("path", { d: `M${x + 1} ${y}h12`, stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-dasharray": dashOf(series, isEstimate) })
+      : tag("path", { d: `M${x + 1} ${y}h12`, stroke: color, "stroke-width": Math.min(3, thicknessOf(series, false)), "stroke-linecap": "round", "stroke-dasharray": sampleDashOf(series, isEstimate) })
     const words = text(name, { x: x + (isField ? 16 : 20), y: y + 4 })
     x += room
     return sample + words
@@ -145,40 +146,78 @@ const xWords = (ticks: ReadonlyArray<Tick>, theme: Theme, width: number, height:
 
 const underPlot = (chart: Chart): number => (chart.kind === "time" ? 36 : 20)
 
-/** A chart of lines, areas, bars and dots, with its limits, periods and events. */
+interface Placed {
+  readonly x: number
+  readonly text: string
+  readonly color: string
+}
+
+/** Names over the plot, on as many lines as they need, so that none is on another. */
+const headed = (all: ReadonlyArray<Placed>, width: number): { readonly drawn: string; readonly height: number } => {
+  const ends: Array<number> = []
+  const drawn = [...all].sort((one, other) => one.x - other.x).map(({ color, text: words, x }) => {
+    const long = widthOf(words)
+    const from = Math.max(0, Math.min(x, width - long))
+    const free = ends.findIndex((end) => from >= end + 10)
+    const line = free < 0 ? ends.length : free
+    ends[line] = from + long
+    return { from, line, words, color }
+  })
+  const height = ends.length * 15
+  return { drawn: drawn.map(({ color, from, line, words }) => text(words, { x: from, y: (line + 1) * 15 - height - 8, fill: color })).join(""), height }
+}
+
+/** The value of each bar over it, or nothing when one of them has no room. */
+const valuesOf = (chart: Chart, scene: Scenes.Scene, theme: Theme): string => {
+  const bars = chart.series.filter(({ kind }) => kind === "bar")
+  if (bars.length !== 1 || bars[0]!.stack !== undefined) return ""
+  const all = Scenes.placesOf(scene, bars[0]!).map(({ height, value, width, x, y }) => ({
+    middle: ((x + width / 2) * scene.width) / 100,
+    y: ((value < 0 ? y + height : y) * scene.height) / 100 + (value < 0 ? 13 : -5),
+    text: chart.valueText(value)
+  }))
+  const hasRoom = all.every(({ middle, text }, i) => i === 0 || (widthOf(text) + widthOf(all[i - 1]!.text)) / 2 + 4 < middle - all[i - 1]!.middle)
+  return hasRoom ? all.map(({ middle, text: words, y }) => text(words, { x: Math.round(middle), y: Math.round(Math.max(10, y)), "text-anchor": "middle", fill: theme.ink })).join("") : ""
+}
+
+/** A chart of lines, areas, bars and dots, with its limits, periods and events by name. */
 export const chart = (chart: Chart, options: Options): string =>
   sheet(options, { width: 720, height: 340 }, ({ height, theme, top, width }) => {
     if (chart.isEmpty) return text(chart.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
     const legend = names(chart, theme, width, top)
     const unit = chart.y.name === undefined ? "" : text(chart.y.name, { x: pad, y: top + legend.height + 8 })
-    const start = top + legend.height + (unit === "" ? 4 : 20)
-    const tall = Math.max(40, height - start - pad - underPlot(chart))
-    // The room beside the plot depends on its words, and they depend only on its height.
-    const words = Scenes.make(chart, { width, height: tall }).yTicks
-    const left = pad + words.reduce((most, { text }) => Math.max(most, widthOf(text)), 0) + 8
-    const scene = Scenes.make(chart, { width: width - left - pad, height: tall })
+    const above = top + legend.height + (unit === "" ? 4 : 20)
+    const roomFor = (tall: number) => pad + Scenes.make(chart, { width, height: tall }).yTicks.reduce((most, { text }) => Math.max(most, widthOf(text)), 0) + 8
+    // The names over the plot take some of its height, and how many lines they need depends on its width.
+    const happened = (scene: Scenes.Scene) =>
+      headed([
+        ...scene.periods.map(({ from, period }) => ({ x: (from * scene.width) / 100, text: period.name, color: plain(period.color, theme, theme.quiet) })),
+        ...scene.events.flatMap(({ events, place }) =>
+          events.map(({ event }) => ({ x: (place * scene.width) / 100, text: event.name, color: plain(event.color, theme, theme.tones[6] ?? theme.quiet) })))
+      ], scene.width)
+    const all = Math.max(40, height - above - pad - underPlot(chart))
+    const left = roomFor(all)
+    const over = happened(Scenes.make(chart, { width: width - left - pad, height: all }))
+    const start = above + over.height
+    const scene = Scenes.make(chart, { width: width - left - pad, height: Math.max(40, all - over.height) })
     const x = (place: number) => Math.round(place * scene.width) / 100
     const y = (place: number) => Math.round(place * scene.height) / 100
     const line = { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" }
     const marks = scene.layers.map(({ area, estimate, isDense, line: solid, points, series }) => {
       const color = colorOf(series, theme)
-      const isBar = series.kind === "bar"
-      const filled = (d: string, opacity: number) => (d === "" ? "" : tag("path", { d, fill: color, "fill-opacity": opacity }))
-      const drawn = (d: string, more: Attributes) => (d === "" ? "" : tag("path", { d, stroke: color, ...line, ...more }))
-      const isStacked = series.stack !== undefined
-      const dot = series.kind === "dot" ? { "stroke-width": 6, "stroke-opacity": 0.9 } : { "stroke-width": 6 }
-      const thick = series.width ?? (isDense ? 1.5 : 2)
-      return filled(area, isBar ? (series.round > 0 ? 0.6 : 1) : series.kind === "band" ? 0.2 : isStacked ? 0.35 : 0.12) +
-        (isBar && estimate.area !== ""
-          ? tag("path", { d: estimate.area, fill: color, "fill-opacity": 0.2, stroke: color })
-          : filled(estimate.area, isStacked ? 0.14 : 0.06)) +
-        drawn(solid, { "stroke-width": thick, "stroke-dasharray": dashOf(series, false) }) +
-        drawn(estimate.line, { "stroke-width": thick, "stroke-dasharray": dashOf(series, true) }) +
-        drawn(points, dot) + drawn(estimate.points, series.kind === "dot" ? { ...dot, "stroke-width": 3.5 } : dot)
+      const isDots = series.kind === "dot"
+      const part = (d: string, attributes: Attributes) => (d === "" ? "" : tag("path", { d, ...attributes }))
+      const half = (own: typeof estimate, isEstimate: boolean) => {
+        const dot = dotOf(isEstimate, isDense)
+        return part(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate), stroke: isEstimate && series.kind === "bar" ? color : undefined }) +
+          part(own.line, { stroke: color, ...line, "stroke-width": thicknessOf(series, isDense), "stroke-dasharray": dashOf(series, isEstimate) }) +
+          part(own.points, { stroke: color, ...line, "stroke-width": isDots ? dot.width : 6, "stroke-opacity": isDots ? dot.opacity : undefined })
+      }
+      return half({ area, line: solid, points }, false) + half(estimate, true)
     }).join("")
     const plot = [
       ...scene.periods.map(({ from, period, width }) =>
-        tag("rect", { x: x(from), width: Math.max(1, x(width)), height: scene.height, fill: plain(period.color, theme.quiet), "fill-opacity": 0.1 })),
+        tag("rect", { x: x(from), width: Math.max(1, x(width)), height: scene.height, fill: plain(period.color, theme, theme.quiet), "fill-opacity": 0.1 })),
       ...scene.yTicks.map(({ place, value }) =>
         tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: value === 0 ? theme.quiet : theme.line, "stroke-opacity": value === 0 ? 0.6 : undefined })),
       // An image inside the image cuts what goes outside, with no id that another image on the same page could have too.
@@ -186,17 +225,23 @@ export const chart = (chart: Chart, options: Options): string =>
         scene.isCut ? "svg" : "g",
         scene.isCut ? { width: scene.width, height: scene.height } : {},
         scene.missing.outline === "" ? "" : tag("path", { d: scene.missing.outline, fill: theme.quiet, "fill-opacity": 0.05 }),
-        scene.missing.hatching === "" ? "" : tag("path", { d: scene.missing.hatching, stroke: theme.quiet, "stroke-opacity": 0.72 }),
+        scene.missing.hatching === "" ? "" : tag("path", { d: scene.missing.hatching, stroke: theme.quiet, "stroke-opacity": hatchingOpacity }),
         marks
       ),
-      ...scene.rules.map(({ middle, place, rule, text: words }) =>
-        tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: plain(rule.color, theme.quiet), "stroke-width": 1.5, "stroke-dasharray": "6 4" }) +
-        text(`${rule.name} ${words}`.trim(), { x: scene.width, y: y(middle) + 4, "text-anchor": "end" })),
+      ...scene.rules.map(({ isLeft, middle, place, rule, text: words, until }) => {
+        const color = plain(rule.color, theme, theme.quiet)
+        return (until === undefined
+          ? tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: color, "stroke-width": 1.5, "stroke-dasharray": "6 4" })
+          : tag("rect", { y: y(place), width: scene.width, height: y(until - place), fill: color, "fill-opacity": 0.12 })) +
+          text(`${rule.name} ${words}`.trim(), { x: isLeft ? 0 : scene.width, y: y(middle) + 4, "text-anchor": isLeft ? "start" : "end" })
+      }),
       ...scene.events.map(({ events, place }) => {
-        const color = plain(events[0]!.event.color, theme.tones[6] ?? theme.quiet)
+        const color = plain(events[0]!.event.color, theme, theme.tones[6] ?? theme.quiet)
         return tag("path", { d: `M${x(place)} 0V${scene.height}`, stroke: color, "stroke-opacity": 0.6, "stroke-dasharray": "2 2" }) +
           tag("circle", { cx: x(place), cy: 0, r: 3.5, fill: color })
       }),
+      happened(scene).drawn,
+      options.values === false ? "" : valuesOf(chart, scene, theme),
       ...scene.yTicks.map(({ place, text: words }) => text(words, { x: -8, y: y(place) + 4, "text-anchor": "end" })),
       xWords(scene.xTicks, theme, scene.width, scene.height)
     ]
@@ -236,10 +281,30 @@ export const ranking = ({ all }: Shares, options: Options): string => {
     return all.map((share, i) => {
       const y = top + i * 26 + 14
       return text(shortened(share.name, name + 1), { x: pad, y, fill: theme.ink }) +
-        (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 10, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 12, rx: 3, fill: plain(share.color, share.tone === 0 ? theme.quiet : theme.tones[0] ?? theme.quiet) })) +
+        (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 10, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 12, rx: 3, fill: plain(share.color, theme, share.tone === 0 ? theme.quiet : theme.tones[0] ?? theme.quiet) })) +
         text(share.text, { x: width - pad, y, "text-anchor": "end", fill: share.value === null ? theme.quiet : theme.ink })
     }).join("")
   }, options.height ?? usual.height)
+}
+
+/** The value of each cell on it, or nothing when one of them has no room. */
+const cellsOf = (grid: Grid, scene: Scenes.Scene, theme: Theme): string => {
+  const { chart } = grid
+  const tall = scene.height / chart.series.length
+  const all = chart.series.flatMap((series, lane) =>
+    Array.from({ length: chart.length }, (_, i) => {
+      const { from, width } = Scenes.read(scene, i)!.band!
+      const value = series.values[i]!
+      return { value, text: value === value ? series.textAt(i) : "", x: ((from + width / 2) * scene.width) / 100, y: (lane + 0.5) * tall + 4, room: (width * scene.width) / 100 - 8 }
+    })
+  )
+  if (tall < 18 || all.some(({ room, text }) => widthOf(text) > room)) return ""
+  // Strong colours are of a middle lightness, where dark words can be read better than light ones.
+  const brightness = (color: string) => [1, 3, 5].reduce((sum, i) => sum + parseInt(color.slice(i, i + 2), 16), 0)
+  const dark = brightness(theme.surface) < brightness(theme.ink) ? theme.surface : theme.ink
+  return all.map(({ text: words, value, x, y }) =>
+    text(words, { x: Math.round(x), y: Math.round(y), "text-anchor": "middle", fill: Math.abs(grid.stepOf(value)) > 6 ? dark : theme.ink })
+  ).join("")
 }
 
 /** Values in rows and columns, as steps of a colour. */
@@ -266,8 +331,9 @@ export const heatmap = (grid: Grid, options: Options): string =>
       "g",
       { transform: `translate(${Math.round(left)} ${start})` },
       drawn.missing.outline === "" ? "" : tag("path", { d: drawn.missing.outline, fill: theme.quiet, "fill-opacity": 0.05 }),
-      drawn.missing.hatching === "" ? "" : tag("path", { d: drawn.missing.hatching, stroke: theme.quiet, "stroke-opacity": 0.72 }),
+      drawn.missing.hatching === "" ? "" : tag("path", { d: drawn.missing.hatching, stroke: theme.quiet, "stroke-opacity": hatchingOpacity }),
       ...drawn.layers.map(({ d, step }) => tag("path", { d, ...colored(step) })),
+      options.values === false ? "" : cellsOf(grid, scene, theme),
       ...drawn.yTicks.map(({ place, text: words }) => text(words, { x: -8, y: (place * scene.height) / 100 + 4, "text-anchor": "end" })),
       xWords(scene.xTicks, theme, scene.width, scene.height)
     )

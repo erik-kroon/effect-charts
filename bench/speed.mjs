@@ -13,7 +13,7 @@ const gate = (what, value, most, unit) => {
 
 mkdirSync(at("out"), { recursive: true })
 await build({ entryPoints: [at("page.ts")], bundle: true, minify: true, format: "iife", outfile: at("out/page.js"), logLevel: "error" })
-await build({ entryPoints: [at("../src/charts.css")], minify: true, outdir: at("out"), logLevel: "error" })
+await build({ entryPoints: [at("../src/charts.css")], bundle: true, minify: true, outdir: at("out"), logLevel: "error" })
 writeFileSync(at("out/index.html"), `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="charts.css"><body style="width:640px"><script src="page.js"></script>`)
 
 const size = async (contents) => {

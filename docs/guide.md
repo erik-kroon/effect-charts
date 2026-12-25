@@ -6,7 +6,7 @@ compiles. [demo/kinds.ts](../demo/kinds.ts) has many more.
 - [Rows](#rows) · [Marks](#marks) · [Values and their words](#values-and-their-words) · [Language, clock and words](#language-clock-and-words)
 - [What is not known, and what is not settled](#what-is-not-known-and-what-is-not-settled)
 - [Reading, pressing and zooming](#reading-pressing-and-zooming) · [Charts that belong together](#charts-that-belong-together) · [Live data](#live-data)
-- [A look of your own](#a-look-of-your-own) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest)
+- [A look of your own](#a-look-of-your-own) · [Size and place](#size-and-place) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest) · [Images](#images)
 - [Server, security and speed](#server-security-and-speed) · [For everyone](#for-everyone)
 
 ## Rows
@@ -43,7 +43,24 @@ Each has a `name` that no other mark has, and `y`. Areas or bars with the same `
 others are compared with, such as a budget or last year. After eight marks the colours come again, with other dashes. More than about
 ten lines say little: `Shares.make` can add up the smallest.
 
-A chart can also have `rules` (a limit at a value), `periods` (something that was true for a while) and `events` (something that happened).
+`color` is any CSS colour, or `"critical"`, `"warning"` or `"good"` for the ones of the theme that mean this.
+
+Beside its marks a chart can have what they are read against:
+
+```ts
+Chart.make(rows, {
+  x,
+  marks,
+  // A line at a value, or with `to` a field between two.
+  rules: [{ name: "Limit", y: 0.8, color: "critical" }, { name: "Usual", y: 0.2, to: 0.5, color: "good" }],
+  // From one place on x to another. `Infinity` is a period that has not ended.
+  periods: [{ name: "Incident 431", from: new Date("2026-12-24T10:00Z"), to: Infinity, color: "critical" }],
+  events: [{ name: "Release 2.14", at: new Date("2026-12-24T09:40Z") }]
+})
+```
+
+The name of a limit stands beside its line, where it hides the least. The names of periods and events are in the box of what is read, in the
+words of a screen reader, in the table, and over an image.
 
 ## Values and their words
 
@@ -115,6 +132,12 @@ Figure(h, {
 
 `effect/ui` wants a handler for every event when `onEmit` is a record, so a function is shorter here.
 
+A `Heatmap` tells the same with `cell: { row, column, x }`, a `Pie` with `name` and `rows`, and a `Ranking` takes `onPress`:
+
+```ts
+Ranking(h, shares, "Largest customers", { onPress: ({ name }) => Message.OpenedCustomer({ name }) })
+```
+
 To decide yourself what is in view or what is read, give `window` or `reading`. The chart then only tells what a person wants, and shows
 what you give it.
 
@@ -122,6 +145,9 @@ what you give it.
 
 Put them in a `PlotGroup`. They are read and zoomed at the same place on x. The one under the pointer has the full box, and the others show
 their values. Only charts with the same kind of x are linked, so a histogram among charts over time is left alone.
+
+The group tells `Read: { x }` and `Zoomed: { window }`. A press belongs to one chart, so each `Figure` tells its own. When a chart is zoomed, it has
+a button that shows all of it. For many small charts, give the group one with its `reset`, as below, and say `reset: false` to each `Figure`.
 
 This one keeps the period in the address, loads finer rows for the part in view, and can always go back to the whole day. What makes that
 work is `domain`: all of the day, also when the rows are only from a part of it.
@@ -269,8 +295,24 @@ export const Sales = Html.component({
 | `isHere`, `isLinked`, `isZoomed` | Whether it is read here, stands in a group, and shows only a part |
 | `reset` | A button that shows all of it again |
 
-[Draw.ts](../src/Draw.ts) lists its parts, the order to draw them in, and the class of each. `Draw.beside` puts a box beside a place without
-a style. For a finished chart in your colours, set the CSS variables at the top of [charts.css](../src/charts.css).
+[Draw.ts](../src/Draw.ts) lists its parts, the order to draw them in, and the class of each. They look right with no style sheet, since
+colours and lines are attributes that any rule of yours goes before.
+
+- **A box beside a place:** `Draw.beside(h, reading.place, child)`, and `Draw.centred` for one over it. They need
+  `@import "effect-charts/layout.css"`, which has no colour in it.
+- **A legend of your own:** `scene.chart.all` has every mark, with `name` and what `Draw.sample(h, series)` needs. Keep the names that are hidden, and
+  give them to `Plot` as `hidden`. `hiddenAfter` says which they are after a press.
+- **Only other colours:** keep the `Figure`, and set the CSS variables at the top of [charts.css](../src/charts.css).
+
+## Size and place
+
+| You want | Do this |
+| --- | --- |
+| Another height | The CSS variable `--chart-height`, on any element around the chart. 15rem without it |
+| As high as a panel | `fills: true`. The plot takes what the names and the words leave, so plots in one row end at the same line |
+| Charts under each other in line | The same `--chart-gutter` for all of them, such as `4rem`, and the same `domain` |
+| The last value beside each name | `values: true` |
+| No table under it | `table: false` |
 
 ## Heatmaps, histograms and the rest
 
@@ -293,8 +335,29 @@ Chart.make(Bins.of(durations, { isInTens: true }), {
 })
 ```
 
+`Shares.make(rows, { name, value })` is for a `Ranking` and a `Pie`. `most: 6` lists five and the sum of the rest, `inOrder: true` keeps the order of
+your rows, and `words: { other: "The rest" }` names the sum.
+
 In a heatmap, zero has no colour, what is above it is blue and what is below is orange. `Bins.of(values)` without options makes even bins, for
 `Chart.number((bin) => bin.from, { to: (bin) => bin.to })`.
+
+## Images
+
+`Svg.chart(chart, { title })` is a picture as text, with nothing else in it: also `Svg.pie`, `Svg.ranking` and `Svg.heatmap`. It has the names of
+incidents and releases over the plot, and the values on bars and cells where they fit, since nobody can point at an image.
+
+Most chats and mail programs show no SVG. [resvg](https://github.com/thx/resvg-js) makes a PNG of it. This was tested with 2.6.2:
+
+```js
+import { Resvg } from "@resvg/resvg-js"
+
+const png = new Resvg(Svg.chart(chart, { title: "Error rate", theme: "dark", width: 640 }), {
+  fitTo: { mode: "zoom", value: 2 },
+  font: { loadSystemFonts: true, defaultFontFamily: "Arial" }
+}).render().asPng()
+```
+
+A server with no fonts draws no letters, so give it one with `font: { fontFiles: ["Inter.ttf"] }`.
 
 ## Server, security and speed
 

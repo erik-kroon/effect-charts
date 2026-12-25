@@ -167,7 +167,10 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { one: at(31), two: at(101) })
       yield* play.mounted(plotOf("one"), Follow, Followed.Dragged({ from: 0, to: 1 }))
-      yield* play.expect(inside("two", Locator.className("ec-part"))).toHaveText("0 – 30")
+      yield* play.expect(inside("one", Locator.className("ec-part"))).toHaveText("0 – 30")
+      // The dates stand once, on the chart that is dragged on. The other shows where.
+      yield* play.expect(inside("two", Locator.className("ec-part"))).toBeAbsent()
+      yield* play.expect(inside("two", Locator.className("ec-marked"))).toExist()
       yield* play.mounted(plotOf("one"), Follow, Followed.Dropped())
       assert.deepStrictEqual(play.root.emitted, [{ told: GroupEvents.Zoomed({ window: { from: 0, to: 30 } }) }])
     }))

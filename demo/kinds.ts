@@ -51,7 +51,7 @@ const drawn = (spec: Schema.Json) => Result.getOrThrow(Spec.make(Schema.decodeUn
 const durations = Array.from({ length: 4000 }, (_, i) => 40 * Math.exp(1.1 * Math.sqrt(-2 * Math.log(some(i, 1) || 0.5)) * Math.cos(2 * Math.PI * some(i, 2))))
 const bins = Bins.of(durations.filter((each) => each < 400), { count: 40 })
 
-const severities = [["Error", "#e23d3e"], ["Warning", "#b27a00"], ["Info", "#257de0"], ["Debug", "#8a8a8a"]] as const
+const severities = [["Error", "critical"], ["Warning", "warning"], ["Info", "#257de0"], ["Debug", "#8a8a8a"]] as const
 const cost = [["Traces", 3.1], ["Logs", 1.9], ["Metrics", 0.8]] as const
 const days = Array.from({ length: 31 }, (_, i) => Date.UTC(2026, 11, 1 + i))
 /** What was spent until the end of a day. From the 21st on it is what will be spent at this rate. */
@@ -184,7 +184,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
       ...byHour,
       y: { format: Format.percent(locale) },
       marks: [Chart.line({ name: "Error rate", y: (_, i) => (i > 36 && i < 40 ? null : 0.01 + (i > 18 && i < 27 ? 0.06 : 0.012) * some(i, 8)) })],
-      rules: [{ name: "Critical", y: 0.05, color: "#e23d3e" }, { name: "Warning", y: 0.03, color: "#b27a00" }],
+      rules: [{ name: "Critical", y: 0.05, color: "critical" }, { name: "Warning", y: 0.03, color: "warning" }, { name: "Usual", y: 0.004, to: 0.02, color: "good" }],
       periods: [{ name: "Incident", from: hours[20]!, to: hours[27]!, color: "#e23d3e" }, { name: "Held back", from: hours[8]!, to: hours[12]! }]
     }))
   },
