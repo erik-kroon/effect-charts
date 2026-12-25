@@ -55,7 +55,10 @@ describe("a limit", () => {
 describe("dates in other calendars", () => {
   it("have the names of the months that the ticks stand at", () => {
     const of = (locale: string) => Chart.make([0], { locale, x: Chart.time(() => Date.UTC(2026, 0, 1), { every: "month" }), marks: [Chart.bar(a)] }).textAt(0)
-    assert.deepStrictEqual([of("fa-IR"), of("fa-IR-u-ca-persian"), of("th-TH")], ["ژانویه ۲۰۲۶", "ژانویه ۲۰۲۶", "มกราคม 2569"])
+// As the language writes them, which is not the same in every version of Node.
+    const inCalendar = (locale: string, calendar: string) => new Intl.DateTimeFormat(locale, { calendar, month: "long", year: "numeric", timeZone: "UTC" }).format(Date.UTC(2026, 0, 1))
+    assert.deepStrictEqual([of("fa-IR"), of("fa-IR-u-ca-persian"), of("th-TH")], [inCalendar("fa-IR", "gregory"), inCalendar("fa-IR", "gregory"), inCalendar("th-TH", "buddhist")])
+    assert.notStrictEqual(of("fa-IR"), inCalendar("fa-IR", "persian"))
   })
   it("and letters that are joined are as wide as one", () => {
     assert.strictEqual(Scale.widthOf("👨‍👩‍👧‍👦"), Scale.widthOf("👨"))

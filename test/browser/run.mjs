@@ -3,7 +3,7 @@ import { build } from "esbuild"
 import { Effect } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import assert from "node:assert/strict"
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { launch } from "./chrome.mjs"
 import * as data from "../../demo/data.ts"
 import { Figure } from "../../src/index.ts"
@@ -582,8 +582,10 @@ await check("a page that goes from right to left still has a chart that can be r
   assert.ok((await reading.boundingBox()).x > box.x)
 })
 
-await check("a theme on one element changes all that it says there, and nothing beside it", async (page) => {
-  await page.evaluate(() => window.page.themed({ colors: ["#5b21b6"], critical: "#010203", stroke: 5, area: 0.5, text: 18, radius: 0, shadow: "none", height: 200, gutter: 90 }))
+// Effect 4.2.1 writes a style in a way that the policy of this page refuses. A rule of a style sheet works with every version.
+const { version } = JSON.parse(readFileSync(at("../../node_modules/effect/package.json"), "utf8"))
+for (const way of version === "4.2.1" ? ["a rule"] : ["a rule", "its style"]) await check(`a theme on one element by ${way} changes all that it says there, and nothing beside it`, async (page) => {
+  await page.evaluate((isByStyle) => window.page.themed({ colors: ["#5b21b6"], critical: "#010203", stroke: 5, area: 0.5, text: 18, radius: 0, shadow: "none", height: 200, gutter: 90 }, isByStyle), way === "its style")
   await page.locator(".own .ec-plot").first().waitFor()
   await page.waitForTimeout(150)
   await page.locator(".own .ec-plot").first().hover()

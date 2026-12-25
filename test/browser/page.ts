@@ -216,7 +216,8 @@ const page = {
     )))
   },
   /** The same chart twice: once with the look of the page, and once with a theme of its own. */
-  themed: (theme: Theme.Theme) => {
+  themed: (theme: Theme.Theme, isByStyle: boolean) => {
+    if (!isByStyle) style(Theme.css(theme, ".own"))
     const x = Chart.number<number>((_, i) => i)
     const y = (value: number) => value
     const chart = Chart.make(Array.from({ length: 40 }, (_, i) => 1000 * i), {
@@ -229,7 +230,7 @@ const page = {
     })
     const many = Chart.make(Array.from({ length: 50_000 }, (_, i) => Math.sin(i)), { x, marks: [Chart.line({ name: "Many", y })] })
     const both = (h: Html.H<never>, key: string) => [Figure(h, { key: `${key} a`, props: { chart, label: `${key} a` } }), Figure(h, { key: `${key} b`, props: { chart: many, label: `${key} b` } })]
-    launch(still((h) => h.div.children(h.div.class("usual").children(...both(h as never, "usual")), h.div.class("own").style(Theme.variables(theme)).children(...both(h as never, "own")))))
+    launch(still((h) => h.div.children(h.div.class("usual").children(...both(h as never, "usual")), h.div.class("own").style(isByStyle ? Theme.variables(theme) : {}).children(...both(h as never, "own")))))
   },
   live: () => void Effect.runFork(Layer.launch(BrowserHost.mount(Live, {}, app()))),
   next: () => app().querySelector<HTMLButtonElement>(".next")!.click(),

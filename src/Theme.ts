@@ -7,7 +7,8 @@
  * ```
  *
  * `Theme.css(brand)` is text for a style sheet. Write it to a file when you build, and a page carries nothing for it but the variables.
- * `Theme.variables(brand)` is for one element: `h.main.style(Theme.variables(brand))`. `Svg.chart(chart, { title, theme: brand })` is an
+ * `Theme.variables(brand)` is for one element: `h.main.style(Theme.variables(brand))`. Where a security policy refuses styles, that needs
+ * Effect 4.2.2, and `Theme.css(brand, ".reports")` works with every version. `Svg.chart(chart, { title, theme: brand })` is an
  * image with the same look. Whoever would rather write CSS sets the same variables by hand: `charts.css` lists them.
  */
 import * as Schema from "effect/Schema"

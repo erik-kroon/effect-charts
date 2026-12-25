@@ -314,7 +314,7 @@ export const withDifference: Tooltip = (h, reading, words, near) => {
 | You want | Do this |
 | --- | --- |
 | It on every page | Write `Theme.css(brand)` to a file when you build, and import it. The page then has no code for it |
-| It for one part of a page | `h.section.style(Theme.variables(brand))` |
+| It for one part of a page | `h.section.style(Theme.variables(brand))`, or `Theme.css(brand, ".reports")` in a style sheet. Effect 4.2.1 needs the second where a security policy refuses styles |
 | Images with the same look | `Svg.chart(chart, { title, theme: brand, scheme: "dark" })` |
 | Exactly your colours | Write the object yourself, as `Theme.Theme`. A name with a mistake in it is a type error |
 | To know that it can be seen | `expect(Theme.check(brand)).toEqual([])` in a test. Each problem says what is wrong, and the nearest colour that is right |
