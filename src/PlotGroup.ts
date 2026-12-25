@@ -23,7 +23,7 @@ import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
 import type { Shared as SharedLook } from "./internal/look.ts"
 import { GroupKey, GroupMessage, groupName, KindSchema, Report, Shared, WindowSchema } from "./internal/look.ts"
-import { isSame, union } from "./internal/zoom.ts"
+import { isSame, partOf, union } from "./internal/zoom.ts"
 
 export const GroupEvents = UiSchema.TaggedEnum({
   /** Another place is read, or none. */
@@ -53,17 +53,18 @@ type GroupModel = typeof GroupModel.Type
 const togetherOf = (props: GroupProps, model: GroupModel, plots: Plots): SharedLook => {
   const kind = (["time", "number", "category"] as const).find((each) => plots.some((plot) => plot.kind === each)) ?? null
   const own = plots.filter((plot) => plot.kind === kind)
+  const whole = own.reduce<SharedLook["whole"]>((all, { whole }) => union(all, whole), null)
   const latest = own.reduce<Plots[number] | undefined>((last, plot) => (plot.x !== null && plot.turn > (last?.turn ?? 0) ? plot : last), undefined)
   return {
     kind,
     zoom: props.zoom === true,
     // When a chart over time comes into a group of numbers, what was chosen among the numbers is no time.
-    window: props.window !== undefined ? props.window : model.kind === kind ? model.window : null,
+    window: props.window !== undefined ? props.window : model.kind === kind ? partOf(model.window, whole) : null,
     x: latest?.x ?? null,
     turn: latest?.turn ?? 0,
     drag: own.find(({ drag }) => drag !== null)?.drag ?? null,
     moving: own.find(({ moving }) => moving !== null)?.moving ?? null,
-    whole: own.reduce<SharedLook["whole"]>((all, { whole }) => union(all, whole), null)
+    whole
   }
 }
 

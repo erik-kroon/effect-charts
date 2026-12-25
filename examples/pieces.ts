@@ -22,7 +22,10 @@ export const Message = UiSchema.TaggedEnum({
   OpenedCustomer: { name: Schema.String }
 })
 
-export const inches: Format.Format = { write: (value) => `${value} in`, base: 12 }
+export const inches: Format.Format = {
+  write: (value) => `${value} in`,
+  step: (distance) => (distance < 6 ? Format.round(distance) : 12 * Format.round(distance / 12))
+}
 
 export const swedish = {
   locale: "sv-SE",
@@ -73,7 +76,7 @@ export const histogram = () => {
   // How long requests take is far apart, so the bins go 1, 2, 5, 10, 20, and each has the same room.
   const { write } = Format.duration("en")
   return Chart.make(Bins.of(durations, { isInTens: true }), {
-    x: Chart.category((bin) => `${write(bin.from)} – ${write(bin.to)}`),
+    x: Chart.category((bin) => `< ${write(bin.to)}`),
     y: { step: 1 },
     marks: [Chart.bar({ name: "Requests", y: (bin) => bin.count })]
   })

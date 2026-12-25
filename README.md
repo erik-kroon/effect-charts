@@ -15,8 +15,8 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
   line goes across it. A zero has no ink. The scale has zero unless you say no.
 - **Your words.** Each value can have its own text, so an amount of money is shown as you wrote it.
 - **For everyone.** Every row can be reached with the keys and heard, and there is a table.
-- **No style in the HTML,** neither from a server nor in the page, so a strict security policy can stay on.
-- About 24 KiB with gzip for a finished chart, beside Effect. No other package. What you do not import is not there.
+- **No style in the HTML of a server,** and none in the page that a strict security policy refuses.
+- About 25 KiB with gzip for a finished chart, beside Effect. No other package. What you do not import is not there.
 
 ## A finished chart
 

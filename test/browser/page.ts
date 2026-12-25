@@ -3,7 +3,7 @@ import { BrowserHost, HtmlHydrate } from "effect/ui/html"
 import * as data from "../../demo/data.ts"
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { Chart, Draw, Figure, Plot, PlotGroup, Ranking, Scene, Shares, Svg } from "../../src/index.ts"
+import { Chart, Draw, Figure, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg } from "../../src/index.ts"
 import * as path from "../../src/internal/path.ts"
 import { drawings, Kinds } from "./kinds.ts"
 
@@ -127,6 +127,16 @@ const page = {
   pressed: () => {
     const chart = Chart.make(Array.from({ length: 400 }, (_, i) => i), { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (at) => at })] })
     launch(still((h) => Figure(h, { props: { chart, label: "press" }, onEmit: (event) => (event._tag === "Pressed" ? { pressed: event.x } : undefined) })))
+  },
+  /** A phone with a limit, and a ring with a long sum. */
+  large: () => {
+    const chart = Chart.make(Array.from({ length: 30 }, (_, i) => i), {
+      x: Chart.number((at) => at),
+      marks: ["Checkout service", "Search service", "Payments"].map((name, k) => Chart.line({ name, y: (at) => at * (k + 1) })),
+      rules: [{ name: "Limit", y: 70 }]
+    })
+    const shares = Shares.make([["Norr", 700_000], ["Söder", 570_800]] as const, { name: ([name]) => name, value: ([, value]) => value, format: (value) => `${value.toLocaleString("en-US")} kronor` })
+    launch(still((h) => h.div.children(Figure(h, { key: "one", props: { chart, label: "one" } }), Pie(h, { key: "two", props: { shares, label: "two", hole: true } }))))
   },
   panels: () => {
     style(".panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px } .panel { height: 480px }")

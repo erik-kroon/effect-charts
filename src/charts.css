@@ -69,6 +69,7 @@
 
   .ec-grid { stroke: var(--ec-hairline); stroke-opacity: 1; shape-rendering: crispEdges; }
   .ec-zero, .ec-notch { stroke: var(--ec-quiet); stroke-opacity: 0.6; shape-rendering: crispEdges; }
+  .ec-words { font-size: 1em; }
   .ec-tick { fill: var(--ec-quiet); font-size: 1em; font-variant-numeric: tabular-nums; }
   .ec-unit { margin: 0; color: var(--ec-quiet); }
 
@@ -147,7 +148,7 @@
   /* What the chart is told beside its values */
 
   .ec-rule:not([color]), .ec-period:not([color]) { color: var(--ec-quiet); }
-  .ec-note { fill: var(--ec-quiet); stroke: var(--ec-surface); stroke-width: 3px; paint-order: stroke; }
+  .ec-note { fill: var(--ec-quiet); font-size: 1em; stroke: var(--ec-surface); stroke-width: 3px; paint-order: stroke; }
   .ec-event:not([color]) { color: var(--ec-7); }
   .ec-event circle { stroke: var(--ec-surface); stroke-width: 1.5px; }
   .ec-event text { fill: var(--ec-surface); font-size: 0.625rem; font-weight: 600; }
@@ -187,8 +188,9 @@
   .ec-round:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 4px; }
   .ec-slice { fill: currentColor; stroke: var(--ec-surface); stroke-width: 1.5px; stroke-linejoin: round; transition: opacity 120ms ease; }
   .ec-slice[data-faded] { opacity: 0.35; }
-  .ec-amount { fill: var(--ec-ink); font-size: 1.5rem; font-weight: 600; }
-  .ec-round .ec-tick { font-size: 0.75rem; }
+  /* The words in a ring grow with it, and not with the letters of the page. They would else go out of the hole. */
+  .ec-round svg { font-size: 12px; }
+  .ec-amount { fill: var(--ec-ink); font-weight: 600; }
   .ec-names { flex: 1 1 12rem; }
   .ec-names .ec-sample { margin-inline-end: 0.5rem; }
   .ec-names tr[data-near] th { color: var(--ec-ink); }

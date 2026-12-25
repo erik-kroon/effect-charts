@@ -29,3 +29,7 @@ export const isSame = (one: Window | null, other: Window | null): boolean =>
 /** From the first place of both to the last. */
 export const union = (one: Window | null, other: Window): Window =>
   one === null ? other : { from: Math.min(one.from, other.from), to: Math.max(one.to, other.to) }
+
+/** What a person chose, or `null` when new data is all beside it. Else they would look at nothing, and not know why. */
+export const partOf = (window: Window | null, whole: Window | null): Window | null =>
+  window !== null && whole !== null && window.to > whole.from && window.from < whole.to ? window : null

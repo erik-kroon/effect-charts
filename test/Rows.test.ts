@@ -142,7 +142,7 @@ describe("formats", () => {
     const [percent, bytes] = [Format.percent("en"), Format.bytes("en")]
     assert.deepStrictEqual([percent.write(0.010801), percent.write(0.010801, { fine: 1e-6 }), percent.write(0.010801, { fine: 0 })], ["1.08%", "1.0801%", "1.0801%"])
     assert.deepStrictEqual([bytes.write(1.754321 * 1024 ** 3), bytes.write(1.75 * 1024 ** 3, { fine: 0 })], ["1.75 GB", "1.75 GB"])
-    assert.deepStrictEqual([50_000, 1_500_000].map((value) => Format.money("sv-SE", "SEK").tick!(value).replace(/\s/g, " ")), ["50 tn kr", "1,5 mn kr"])
+    assert.deepStrictEqual(Format.money("sv-SE", "SEK").ticks!([0, 8000, 10_000]).map((text) => text.replace(/\s/g, " ")), ["0 kr", "8 tn kr", "10 tn kr"])
   })
 
   it("make ticks that differ, or give way to plain numbers", () => {

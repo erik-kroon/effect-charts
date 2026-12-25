@@ -84,7 +84,8 @@ export const ChartSpec = Schema.Struct({
       "A time is text such as 2026-01-31 or 2026-01-31T12:00:00Z, or milliseconds since 1970. A text with no zone in it is in UTC. A category is a name"
     ),
     to: optional(Schema.String, "The field where a row ends, for rows that are parts of x, such as the bins of a histogram"),
-    every
+    every,
+    until: optional(Place, "With every: up to when rows should have come, such as when they were asked for. What should be there after the last row is then missing too")
   }),
   marks: Schema.Array(Mark).check(Schema.isMinLength(1)),
   y: optional(
@@ -175,7 +176,7 @@ const fail = (path: string, message: string) => Result.fail(new SpecError({ path
 
 const formatOf = (locale: string, { after = "", currency, format }: { readonly after?: string; readonly currency?: string; readonly format?: string }): Format.Format | undefined => {
   if (currency === undefined && format === undefined && after === "") return undefined
-  const { base, tick, write } = currency !== undefined
+  const { step, ticks, write } = currency !== undefined
     ? Format.money(locale, currency)
     : format === "percent"
     ? Format.percent(locale)
@@ -186,8 +187,8 @@ const formatOf = (locale: string, { after = "", currency, format }: { readonly a
     : Format.number(locale)
   return {
     write: (value, exactness) => write(value, exactness) + after,
-    ...(tick !== undefined && { tick: (value) => tick(value) + after }),
-    ...(base !== undefined && { base })
+    ...(ticks !== undefined && { ticks: (values) => ticks(values).map((text) => text + after) }),
+    ...(step !== undefined && { step })
   }
 }
 
@@ -210,6 +211,7 @@ const unfit = ({ marks, rules = [], x, y = {} }: ChartSpec): readonly [path: str
     if (y.zero === true) return ["y.zero", "A scale of tens has no zero"]
   }
   if (x.every !== undefined && x.kind !== "time") return ["x.every", "Only times come every so often"]
+  if (x.until !== undefined && x.every === undefined) return ["x.until", "Say with x.every how often a row should come"]
   if (x.to !== undefined && x.kind === "category") return ["x.to", "A name has no end. Use a number or a time"]
   for (const [i, { curve, dash, kind, low, stack }] of marks.entries()) {
     if (stack !== undefined && kind !== "area" && kind !== "bar") return [`marks[${i}].stack`, "Only areas and bars stand on each other"]
@@ -261,6 +263,7 @@ const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, S
       if (x.to !== undefined && !(placeOf(row[x.to]) >= placeOf(row[x.field]))) return fail(`rows[${i}].${x.to}`, `Expected ${wanted}, not before "${x.field}"`)
     }
   }
+  if (x.until !== undefined && !isPlace(placeOf(x.until))) return fail("x.until", `Expected ${wanted}`)
   for (const [i, { at }] of events.entries()) if (!isPlace(placeOf(at))) return fail(`events[${i}].at`, `Expected ${wanted}`)
   for (const [i, { from, to }] of periods.entries()) {
     const [start, end] = [placeOf(from), placeOf(to)]
@@ -282,7 +285,7 @@ const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, S
   try {
     return Result.succeed(Charts.make<Row>(rows, {
       x: x.kind === "time"
-        ? Charts.time((row) => placeOf(row[x.field]), { ...ends, ...(x.every !== undefined && { every: x.every }) })
+        ? Charts.time((row) => placeOf(row[x.field]), { ...ends, ...(x.every !== undefined && { every: x.every }), ...(x.until !== undefined && { until: placeOf(x.until) }) })
         : x.kind === "number"
         ? Charts.number((row) => placeOf(row[x.field]), ends)
         : Charts.category(nameOf),

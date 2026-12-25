@@ -131,7 +131,11 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
               const boxes = Locator.all(plot, Locator.className("ec-reading")).length
               assert.isAtMost(boxes, 1, `there are two boxes on ${each} after ${after}`)
               if (numberOf("aria-valuemax") > 0) {
-                assert.isTrue(numberOf("aria-valuenow") >= 1 && numberOf("aria-valuenow") <= numberOf("aria-valuemax"), `${each} says row ${plot.attrs?.["aria-valuenow"]} after ${after}`)
+                assert.isTrue(numberOf("aria-valuenow") >= numberOf("aria-valuemin") && numberOf("aria-valuenow") <= numberOf("aria-valuemax"), `${each} says row ${plot.attrs?.["aria-valuenow"]} after ${after}`)
+                // Who did something last is the one who reads. A dot can be far from the pointer, and then none is read.
+                if (what === "move" && each === who && !after.includes("load 3") && numberOf("aria-valuenow") > 0 && play.root.all(Locator.className("ec-marked")).length === 0) {
+                  assert.strictEqual(boxes, 1, `the pointer reads nothing on ${each} after ${after}`)
+                }
                 // Who moves with the keys sees where they are.
                 if (each === focused && pressed.length > 1 && play.root.all(Locator.className("ec-marked")).length === 0) assert.strictEqual(boxes, 1, `the keys read nothing on ${each} after ${after}`)
               }

@@ -106,10 +106,13 @@ layer(TestHost.layer(), { buildPerTest: true })("zooming", (it) => {
       yield* play.expect(tickOf("10")).toExist()
     }))
 
-  it.effect("shows all of a chart that has nothing in the part that was chosen", () =>
+  it.effect("says that there is nothing in the part that its owner shows, and has a button for all of it", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { ...props, window: { from: 500, to: 600 } })
-      yield* play.expect(tickOf("100")).toExist()
+      yield* play.expect(Locator.className("ec-empty")).toHaveText("No data")
+      yield* play.expect(tickOf("100")).toBeAbsent()
+      yield* play.click(HtmlLocator.role("button", { name: "Show all" }))
+      assert.deepStrictEqual(play.root.emitted[0], PlotEvents.Zoomed({ window: null }))
     }))
 })
 

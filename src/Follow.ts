@@ -17,9 +17,10 @@ export const Followed = UiSchema.TaggedEnum({
   Seen: { isSeen: Schema.Boolean },
   /**
    * `isAgain` is a pointer that stands still while what is under it moves. `isRight` says that the element stands in the right half of
-   * the page, so that something wider than it has more room to the left.
+   * the page, so that something wider than it has more room to the left. `above` is how many pixels of the screen are over the element,
+   * when that is little.
    */
-  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean), isRight: Schema.optionalKey(Schema.Boolean) },
+  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean), isRight: Schema.optionalKey(Schema.Boolean), above: Schema.optionalKey(Schema.Number) },
   Left: {},
   /** A drag goes on. It may go to the left, so `from` can be more than `to`. */
   Dragged: { from: Schema.Number, to: Schema.Number },
@@ -33,7 +34,7 @@ export const Followed = UiSchema.TaggedEnum({
   Rested: {},
   PressedTwice: {},
   /** A click or a tap, and not the end of a drag. */
-  Pressed: { across: Schema.Number, down: Schema.Number }
+  Pressed: { across: Schema.Number, down: Schema.Number, isTouch: Schema.optionalKey(Schema.Boolean) }
 })
 export type Followed = typeof Followed.Type
 
@@ -97,7 +98,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     if (at === undefined) return
     const across = part(at[0], box.left, box.width)
     if (drag?.isDrag === true) tell(Followed.Dragged({ from: part(drag.from, box.left, box.width), to: across }))
-    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }), ...(box.left + box.right > page!.innerWidth && { isRight: true }) }))
+    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }), ...(box.left + box.right > page!.innerWidth && { isRight: true }), ...(box.top < 400 && { above: Math.round(box.top / 20) * 20 }) }))
     at = undefined
     isAgain = false
   }
@@ -161,7 +162,10 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     if (event.pointerType === "touch") fingers.set(event.pointerId, event.clientX)
     // A finger reads. It cannot also drag, or nobody could read with it. Two of them zoom.
     else if (isZoomable() && event.button === 0) drag = { from: event.clientX, id: event.pointerId, isDrag: false }
-    if (fingers.size < 2) point(event)
+    if (fingers.size > 1) return
+    point(event)
+    // What is pressed is told before the focus and the click that come after it.
+    now()
   })
   on(node, "pointermove", (event) => {
     if (isOther(event)) return
@@ -222,7 +226,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     const isSame = over !== undefined && Math.abs(over[0] - event.clientX) <= 1 && Math.abs(over[1] - event.clientY) <= 1
     const [clientX, clientY] = isSame ? over! : [event.clientX, event.clientY]
     const box = node.getBoundingClientRect()
-    tell(Followed.Pressed({ across: part(clientX, box.left, box.width), down: part(clientY, box.top, box.height) }))
+    tell(Followed.Pressed({ across: part(clientX, box.left, box.width), down: part(clientY, box.top, box.height), ...(isHeld && { isTouch: true }) }))
   })
   on(node, "pointercancel", (event) => {
     lift(event)

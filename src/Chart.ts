@@ -25,6 +25,7 @@ import * as Schema from "effect/Schema"
 import type { Column, Curve, Range, View } from "./internal/path.ts"
 import { below, extent, lowerBound } from "./internal/path.ts"
 import type { Format, Write } from "./Format.ts"
+import { formatOf } from "./Format.ts"
 import type { Every, YScale } from "./Scale.ts"
 import { areYears, isWhole, lastTime, leastOf, missingBetween, numberText, timeText, unitFor } from "./Scale.ts"
 import type { Scene } from "./Scene.ts"
@@ -46,15 +47,14 @@ export type Values<A> = ((row: A, index: number) => Value) | Float64Array
 /** A time: milliseconds since 1970, a `Date`, or a `DateTime` of Effect. */
 export type Time = number | Date | { readonly epochMilliseconds: number }
 
-const writeOf = (write: Write | undefined): Format["write"] | undefined => (typeof write === "object" ? write.write : write)
-
 /** Where the rows stand on x. */
 export interface X<in A> {
   readonly kind: "time" | "number" | "category"
   readonly at: ((row: A, index: number) => Time) | Float64Array | undefined
   readonly name: ((row: A, index: number) => string) | undefined
-  readonly text: Format["write"] | undefined
+  readonly format: Format | undefined
   readonly every: Every | undefined
+  readonly until: Time | undefined
   readonly domain: readonly [from: Time, to: Time] | undefined
   readonly to: ((row: A, index: number) => Time) | undefined
 }
@@ -77,6 +77,11 @@ export interface TimeOptions<in A = never> extends NumberOptions<A, Time> {
    * February to April and says nothing about March, since only you know that there should have been one.
    */
   readonly every?: Every
+  /**
+   * Up to when rows should have come, for data that can stop: with `every`, what should be there after the last row is missing too. Give the
+   * time when you asked for the rows. Without it, a service that stopped an hour ago looks as if the chart ended there.
+   */
+  readonly until?: Time
 }
 
 /** Rows at a time. Ticks and dates are in UTC, or in the `zone` of the chart. Give dates as "2026-01-01": a browser reads "2026-1-1" as a local time. */
@@ -84,8 +89,9 @@ export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, op
   kind: "time",
   at,
   name: undefined,
-  text: writeOf(options?.format),
+  format: options?.format === undefined ? undefined : formatOf(options.format),
   every: options?.every,
+  until: options?.until,
   domain: options?.domain,
   to: options?.to
 })
@@ -95,8 +101,9 @@ export const number = <A>(at: ((row: A, index: number) => number) | Float64Array
   kind: "number",
   at,
   name: undefined,
-  text: writeOf(options?.format),
+  format: options?.format === undefined ? undefined : formatOf(options.format),
   every: undefined,
+  until: undefined,
   domain: options?.domain,
   to: options?.to
 })
@@ -106,8 +113,9 @@ export const category = <A>(name: (row: A, index: number) => string): X<A> => ({
   kind: "category",
   at: undefined,
   name,
-  text: undefined,
+  format: undefined,
   every: undefined,
+  until: undefined,
   domain: undefined,
   to: undefined
 })
@@ -274,6 +282,8 @@ export interface Series {
   /** Where the mark starts and ends on y, as places on the scale. For a line, both are its values. */
   readonly low: Column
   readonly high: Column
+  /** Where its line goes. In a stack of areas it is not there where the part is nothing. */
+  readonly edge: Column
   /** How many values are known and have no place on the scale, such as zero on a scale of tens. */
   readonly unplaced: number
   /** The lowest and the highest place. */
@@ -359,13 +369,14 @@ const inOrder = <A>(rows: ArrayLike<A>, x: X<A>): Placed => {
 const mostAdded = 1_000_000
 
 /** Puts a place where each row that did not come should have been. */
-const withMissing = ({ order, xs }: Placed, every: Every, zone: Zone | undefined): Placed => {
+const withMissing = ({ order, xs }: Placed, every: Every, until: number, zone: Zone | undefined): Placed => {
   const places: Array<number> = []
   const indexes: Array<number> = []
   let added = 0
-  for (let i = 0; i < xs.length; i++) {
+  for (let i = 0; i <= xs.length; i++) {
     if (i > 0) {
-      const missing = missingBetween(xs[i - 1]!, xs[i]!, every, mostAdded - added, zone)
+      // A row can be a little late, so the one that should come just now is not missing yet.
+      const missing = missingBetween(xs[i - 1]!, i < xs.length ? xs[i]! : until, every, mostAdded - added, zone)
       added += missing.length
       if (added > mostAdded) refuse(`with every ${every}, more than a million rows are missing`)
       for (const at of missing) {
@@ -373,6 +384,7 @@ const withMissing = ({ order, xs }: Placed, every: Every, zone: Zone | undefined
         indexes.push(-1)
       }
     }
+    if (i === xs.length) break
     places.push(xs[i]!)
     indexes.push(order === undefined ? i : order[i]!)
   }
@@ -428,13 +440,17 @@ const stacked = (marks: ReadonlyArray<Stacked>, values: ReadonlyArray<Column>, l
     return { low, high }
   })
   return spans.map((span, index) => {
+    const own = values[index]!
     const stack = stacks.get(stackKey(marks[index]!))
-    if (stack === undefined || marks[index]!.kind !== "bar") return { ...span, ends: undefined }
+    if (stack === undefined) return { ...span, edge: span.high, ends: undefined }
+    // A part of nothing has no edge. It would be a line on the top of the part under it, in the wrong colour.
+    const isNone = (i: number) => !(Math.abs(own[i]!) > 0)
+    if (marks[index]!.kind !== "bar") return { ...span, edge: span.high.map((at, i) => (isNone(i - 1) && isNone(i) && isNone(i + 1) ? NaN : at)), ends: undefined }
     const { outer: [up, down] } = stack
     const ends = values[index]!.map((value, i) =>
       (value < 0 ? down : up)[i] === index + 1 ? 1 : 0
     )
-    return { ...span, ends: Uint8Array.from(ends) }
+    return { ...span, edge: span.high, ends: Uint8Array.from(ends) }
   })
 }
 
@@ -443,20 +459,28 @@ const usualStep = (xs: Column): number => {
   const all: Array<number> = []
   const every = Math.max(1, Math.floor(xs.length / 1000))
   for (let i = every; i < xs.length; i += every) if (xs[i]! > xs[i - 1]!) all.push(xs[i]! - xs[i - 1]!)
-  return all.sort((one, other) => one - other)[all.length >> 1] ?? NaN
+  return all.sort((one, other) => one - other)[(all.length - 1) >> 1] ?? NaN
 }
 
-/** The least distance between two rows. Two rows that nearly share a place do not count: every bar would become a hairline. */
+/**
+ * The least distance between two rows. A few rows that nearly share a place with another do not count, or every bar would become a hairline.
+ * When many do, as when rows come in pairs, they are how the rows are.
+ */
 const leastStep = (xs: Column, usual: number): number => {
-  let least = usual
+  let [least, leastOfAll, near] = [usual, usual, 0]
   for (let i = 1; i < xs.length; i++) {
     const step = xs[i]! - xs[i - 1]!
-    if (step > usual / 20 && step < least) least = step
+    if (step > usual / 20) least = Math.min(least, step)
+    else if (step > 0) {
+      near++
+      leastOfAll = Math.min(leastOfAll, step)
+    }
   }
-  return least
+  return near * 5 > xs.length ? leastOfAll : least
 }
 
-const day = 86_400_000
+const hour = 3_600_000
+const day = 24 * hour
 
 /** What a chart keeps to itself. */
 const orBelow = (place: number): number => (place === place ? place : below)
@@ -468,6 +492,8 @@ interface Own {
   readonly write: (at: number) => string
   readonly writeRange: (from: number, to: number) => string
   readonly format: Format
+  /** The least difference between two values that a person has to see. */
+  readonly fine: number | undefined
   readonly xText: (position: number) => string
   /** The last moment of a row that ends at a place, where it is written as a date. */
   readonly lastOf: (end: number) => number
@@ -477,7 +503,7 @@ interface Own {
 type Open = Pick<
   Chart,
   | "kind" | "xs" | "ends" | "middles" | "series" | "y" | "locale" | "rules" | "periods" | "events" | "zone" | "domain" | "step"
-  | "hidden" | "skipped" | "tickText" | "finest" | "words"
+  | "hidden" | "skipped" | "xFormat" | "finest" | "words"
 >
 
 /** A chart that is ready to be drawn. Make one with `make`. */
@@ -506,8 +532,8 @@ export class Chart {
   declare readonly hidden: ReadonlyArray<string>
   /** How many rows have no place on x. They cannot be drawn, so check this when your data can hold a wrong date. */
   declare readonly skipped: number
-  /** Writes the numbers of the x scale, when that was given. */
-  declare readonly tickText: ((at: number) => string) | undefined
+  /** How the numbers of the x scale are written, when that was given. */
+  declare readonly xFormat: Format | undefined
   /** The least distance between two ticks. Between two whole numbers, or two months, there is no row that a tick could be for. */
   declare readonly finest: number
   readonly #own: Own
@@ -540,15 +566,9 @@ export class Chart {
     return this.#own.name?.(position)
   }
 
-  /** The words for a value that no row has to have, such as a sum. With 0 as `fine`, they have every digit. */
-  valueText(value: number, fine?: number): string {
+  /** The words for a value that no row has to have, such as a sum, as fine as the values of the marks. With 0 as `fine`, they have every digit. */
+  valueText(value: number, fine = this.#own.fine): string {
     return this.#own.format.write(value, { fine })
-  }
-
-  /** The words for a number of the scale. */
-  scaleText(value: number): string {
-    const { tick, write } = this.#own.format
-    return tick === undefined ? write(value, { fine: 0 }) : tick(value)
   }
 
   /** The words for the rows from one position to another. */
@@ -642,7 +662,8 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     const odd = [known.xs[0], known.xs[known.xs.length - 1], domain?.[0], domain?.[1]].find((at) => at !== undefined && Math.abs(at) > lastTime)
     if (odd !== undefined) refuse(`${odd} is no time in milliseconds. Is it in nanoseconds?`)
   }
-  const { xs, order } = x.every === undefined ? known : withMissing(known, x.every, zone)
+  const until = x.until === undefined ? -Infinity : toNumber(x.until)
+  const { xs, order } = x.every === undefined ? known : withMissing(known, x.every, until, zone)
   const length = xs.length
   const rowOf = (position: number) => (order === undefined ? position : order[position]!)
 
@@ -742,12 +763,14 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const ends = toOf === undefined ? undefined : Float64Array.from(xs, (at, position) => {
     const row = rowOf(position)
     // A row that did not come has the room up to the next one, so that it can be seen that it is missing.
-    const end = row < 0 ? xs[position + 1]! : toNumber(toOf(rows[row]!, row))
+    const end = row < 0 ? xs[position + 1] ?? Math.max(at, until) : toNumber(toOf(rows[row]!, row))
     if (!(end >= at)) refuse(`a row ends at ${end}, before it starts at ${at}`)
     if (!(x.kind === "time" ? end <= lastTime : isUsable(end))) refuse(`a row ends at ${end}, which is no place on x`)
     return end
   })
   ends?.forEach((end, i) => {
+    // The night when summer time starts is an hour shorter, so a row of 24 hours goes on into the next day.
+    if (x.kind === "time" && end - xs[i]! >= 23 * hour && end > xs[i + 1]! && end - xs[i + 1]! <= hour) end = ends[i] = xs[i + 1]!
     // The last digits of a number that was added up do not make two rows lie over each other.
     if (end - xs[i + 1]! > (end - xs[i]!) * 1e-6) refuse(`a row ends at ${end}, after the next one starts at ${xs[i + 1]}`)
   })
@@ -757,11 +780,11 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const nameOf = x.name
   const name = nameOf === undefined ? undefined : (position: number) => nameOf(rows[rowOf(position)]!, rowOf(position))
   const toLocal = zone?.toLocal ?? ((at: number) => at)
-  const unit = x.kind === "time" && x.text === undefined ? unitFor(zone === undefined ? xs : xs.map(toLocal), step, x.every) : undefined
-  const writeTime = unit === undefined ? undefined : timeText(locale, unit, zone === undefined)
+  const unit = x.kind === "time" ? unitFor(zone === undefined ? xs : xs.map(toLocal), step, x.every) : undefined
+  const writeTime = unit === undefined || x.format !== undefined ? undefined : timeText(locale, unit, zone === undefined)
   // A row from 1 January to 1 February is January. One from 10:00 to 11:00 is both.
   const lastOf = (end: number) => (unit === "day" || unit === "month" || unit === "year" ? end - 1 : end)
-  const writeNumber = x.text ?? numberText(locale, undefined, areYears(xs))
+  const writeNumber = x.format?.write ?? numberText(locale, undefined, areYears(xs))
   const isShown = (at: number) => (x.kind === "time" ? Math.abs(at) <= lastTime : Number.isFinite(at))
   // A day is there only once, also when an hour of it is there twice.
   const noteOf = (at: number) => (unit === "ms" || unit === "second" || unit === "minute" ? zone?.note?.(at) ?? "" : "")
@@ -778,7 +801,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
 
   return new Chart({
     hidden: [],
-    tickText: x.kind === "number" && x.text !== undefined ? (at) => x.text!(at, { fine: 0 }) : undefined,
+    xFormat: x.kind === "number" ? x.format : undefined,
     rules: rules.filter(({ to = 0, y }) => isUsable(y) && isUsable(to)),
     periods: periods.map((period) => ({ period, from: toNumber(period.from), to: toNumber(period.to) })).filter(({ from, to }) => from <= to),
     events: events.map((event) => ({ event, at: toNumber(event.at) })).filter(({ at }) => isShown(at)).sort((one, other) => one.at - other.at),
@@ -801,6 +824,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     write,
     writeRange,
     format,
+    fine,
     xText: name ?? ((position) => (ends === undefined ? write(xs[position]!) : writeRange(xs[position]!, Math.max(xs[position]!, lastOf(ends[position]!))))),
     lastOf,
     name

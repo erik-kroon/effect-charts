@@ -1,5 +1,7 @@
 // The slices of a pie or a ring. Plain data, that works on a server.
+import { widthOf } from "../Scale.ts"
 import type { Share, Shares } from "../Shares.ts"
+import { shortened } from "./labels.ts"
 
 /** The size of the drawing. Its places are parts of this. */
 export const wide = 200
@@ -9,6 +11,13 @@ const at = (turn: number, radius: number): string => {
   const angle = turn * 2 * Math.PI
   const round = (value: number) => Math.round(value * 100) / 100 + 0
   return `${round(wide / 2 + Math.sin(angle) * radius)} ${round(wide / 2 - Math.cos(angle) * radius)}`
+}
+
+/** What stands in the hole of a ring, as large as there is room for. The hole is narrower where the words are than across its middle. */
+export const inHole = (hole: number, amount: string, name: string): { readonly size: number; readonly name: string } => {
+  const room = wide * hole * 0.86
+  // The amount is bold, which is a little wider.
+  return { size: Math.min(24, Math.round((room * 120) / (widthOf(amount) * 1.08)) / 10), name: shortened(name, room * 0.9) }
 }
 
 export interface Slice {

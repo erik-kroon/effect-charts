@@ -23,7 +23,7 @@ import { entriesOf } from "./internal/labels.ts"
 import { colored, dashOf, dotOf, hatchingOpacity, sampleDashOf, strengthOf, thicknessOf } from "./internal/style.ts"
 import { widthOf } from "./Scale.ts"
 import type { Item, Layer, Marked, Reading, Scene } from "./Scene.ts"
-import { highest } from "./Scene.ts"
+import { highest, latestIn, limitText } from "./Scene.ts"
 import type { Words } from "./Words.ts"
 
 const at = (place: number): string => `${place}%`
@@ -91,10 +91,9 @@ export const marks = <M>(h: Html.H<M>, scene: Scene, lit?: string) =>
 
 /** A line across the plot for each tick of the y scale, and a stronger one at zero. */
 export const grid = <M>(h: Html.H<M>, scene: Scene) =>
-  h.g.key("grid").children(
+  h.g.key("grid").attrs({ stroke: "currentColor", "stroke-opacity": "0.12" }).children(
     scene.yTicks.map(({ place, value }) =>
-      h.line.key(String(value)).class(value === 0 ? "ec-zero" : "ec-grid")
-        .attrs({ ...level(place), stroke: "currentColor", "stroke-opacity": value === 0 ? "0.5" : "0.12" })
+      h.line.key(String(value)).class(value === 0 ? "ec-zero" : "ec-grid").attrs({ ...level(place), "stroke-opacity": value === 0 ? "0.5" : undefined })
     )
   )
 
@@ -121,14 +120,14 @@ export const periods = <M>(h: Html.H<M>, scene: Scene) =>
 /** A line at each limit, with its name and its value beside it. Draw it over the marks. A limit with a `to` is a field. */
 export const rules = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("rules").children(
-    scene.rules.map(({ isLeft, middle, place, rule: { color, name }, text, until }, i) =>
+    scene.rules.map(({ isLeft, middle, place, rule: { color, name }, until, words }, i) =>
       h.g.key(String(i)).class("ec-rule").attrs({ ...colored(color), "data-rule": name }).children(
         until === undefined
           ? h.line.attrs({ ...level(place), stroke: "currentColor", "stroke-width": "1.5", "stroke-dasharray": "6 4" })
           : h.rect.attrs({ x: "0%", width: "100%", y: at(Math.min(place, until)), height: at(Math.abs(until - place)), fill: "currentColor", "fill-opacity": "0.12" }),
         middle !== undefined && h.svgText.class("ec-note")
           .attrs({ x: isLeft ? "0%" : "100%", y: at(middle), dy: "0.35em", "text-anchor": isLeft ? "start" : "end", fill: "currentColor", "font-size": "12" })
-          .children(`${name} ${text}`.trim())
+          .children(words)
       )
     )
   )
@@ -176,7 +175,8 @@ export const cursor = <M>(h: Html.H<M>, reading: Reading) =>
     )
   )
 
-const words = { fill: "currentColor", "font-size": "12" }
+// What all the words of a scale have is said once, since a page can have thousands of them.
+const words = <M>(h: Html.H<M>, anchor: "middle" | "end") => h.g.key("words").class("ec-words").attrs({ fill: "currentColor", "font-size": "12", "text-anchor": anchor })
 
 /** The words of the y scale, in an element of its own at the side of the plot, as wide as the longest of them. */
 export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
@@ -187,10 +187,7 @@ export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
     overflow: "visible",
     "aria-hidden": "true"
   }).children(
-    yTicks.map(({ place, text, value }) =>
-      h.svgText.key(String(value)).class("ec-tick").attrs({ x: "100%", y: at(place), dy: "0.32em", "text-anchor": "end", ...words })
-        .children(text)
-    )
+    words(h, "end").children(yTicks.map(({ place, text, value }) => h.svgText.key(String(value)).class("ec-tick").attrs({ x: "100%", y: at(place), dy: "0.32em" }).children(text)))
   )
 }
 
@@ -198,13 +195,13 @@ export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
 export const xAxis = <M>(h: Html.H<M>, { chart, xTicks }: { readonly chart?: Pick<Chart, "kind">; readonly xTicks: Scene["xTicks"] }) =>
   h.svg.key("x").class("ec-axis").attrs({ width: "100%", height: chart?.kind === "time" ? "2.75em" : "1.6em", overflow: "visible", "aria-hidden": "true" })
     .children(
-      xTicks.map(({ middle, place, text, under, value }) =>
-        h.g.key(String(value)).children(
-          h.line.class("ec-notch").attrs({ x1: at(place), x2: at(place), y1: "0", y2: "4", stroke: "currentColor", "stroke-opacity": "0.6" }),
-          h.svgText.class("ec-tick").attrs({ x: at(middle), y: "1.35em", "text-anchor": "middle", ...words }).children(text),
-          under !== "" && h.svgText.class("ec-tick ec-under").attrs({ x: at(middle), y: "2.55em", "text-anchor": "middle", ...words }).children(under)
-        )
-      )
+      h.g.key("notches").attrs({ stroke: "currentColor", "stroke-opacity": "0.6" }).children(
+        xTicks.map(({ place, value }) => h.line.key(String(value)).class("ec-notch").attrs({ x1: at(place), x2: at(place), y2: "4" }))
+      ),
+      words(h, "middle").children(xTicks.flatMap(({ middle, text, under, value }) => [
+        h.svgText.key(String(value)).class("ec-tick").attrs({ x: at(middle), y: "1.35em" }).children(text),
+        under !== "" && h.svgText.key(`under ${value}`).class("ec-tick ec-under").attrs({ x: at(middle), y: "2.55em" }).children(under)
+      ]))
     )
 
 /** Whether a mark is a field of colour, and not a line. */
@@ -253,11 +250,11 @@ export interface LegendHandlers<M> {
   readonly onPoint: (name: string | null) => M
 }
 
-/** The last value of a mark that is known and settled. */
-const latest = ({ estimated, textAt, values }: Series): string => {
-  let i = values.length - 1
-  while (i >= 0 && (values[i] !== values[i] || estimated?.[i] === 1)) i--
-  return i < 0 ? "" : textAt(i)
+/** The value of a mark at the latest row of its chart, so that all of them are from one time. A mark that has stopped has none there. */
+const latest = (chart: Chart, { absent, textAt, values }: Series): string => {
+  let i = latestIn(chart, [0, chart.length]) ?? -1
+  while (i >= 0 && absent?.[i] === 1) i--
+  return i < 0 || values[i] !== values[i] ? "–" : textAt(i)
 }
 
 /**
@@ -268,7 +265,7 @@ export const legend = <M>(h: Html.H<M>, chart: Chart, hidden: ReadonlyArray<stri
   h.ul.key("legend").class("ec-legend").children(
     entriesOf(chart, hidden).map(({ isEstimate, key, name, series }) =>
       h.li.key(key).children(
-        isEstimate || chart.all.length === 1 ? [sample(h, series, isEstimate), name, hasValues && !isEstimate && h.b(latest(series))] : h.button.class("ec-entry")
+        isEstimate || chart.all.length === 1 ? [sample(h, series, isEstimate), name, hasValues && !isEstimate && h.b(latest(chart, series))] : h.button.class("ec-entry")
           .attrs({ type: "button", "aria-pressed": hidden.includes(name) ? "false" : "true" })
           .on("click", ({ ctrl, meta, shift }) => onPress(name, ctrl || meta || shift))
           // A finger does not point at a name before it presses it.
@@ -276,7 +273,7 @@ export const legend = <M>(h: Html.H<M>, chart: Chart, hidden: ReadonlyArray<stri
           .on("pointerleave", onPoint(null))
           .on("focus", onPoint(name))
           .on("blur", onPoint(null))
-          .children(sample(h, series), h.span(name), hasValues && h.b(latest(series)))
+          .children(sample(h, series), h.span(name), hasValues && h.b(latest(chart, series)))
       )
     )
   )
@@ -310,10 +307,17 @@ export const readout = <M>(h: Html.H<M>, { events, items, periods, text, total }
 export const brief = <M>(h: Html.H<M>, { items, place }: Reading, width: number) => {
   // As many as fit on one line, on the side with more room.
   const each = items.reduce((most, { text }) => Math.max(most, widthOf(text)), 0) * 1.1 + 28
-  const most = Math.max(1, Math.min(4, Math.floor((Math.max(place, 100 - place) * width) / 100 / each)))
-  return listed(items, undefined, most).map(({ isEstimate, isMissing, series, text }) =>
-    h.span.key(series.name).class("ec-value").attr("data-missing", flag(isMissing)).children(h.lazy(sample, series, isEstimate), text)
-  )
+  const room = (Math.max(place, 100 - place) * width) / 100
+  // One more has to have room for how many there are besides.
+  const fit = Math.floor(room / each)
+  const most = Math.max(1, Math.min(4, fit >= items.length ? fit : Math.floor((room - 24) / each)))
+  const shown = listed(items, undefined, most)
+  return [
+    ...shown.map(({ isEstimate, isMissing, series, text }) =>
+      h.span.key(series.name).class("ec-value").attr("data-missing", flag(isMissing)).children(h.lazy(sample, series, isEstimate), text)
+    ),
+    shown.length < items.length && h.span.key("more").class("ec-value").attr("data-missing", "").children(`+${items.length - shown.length}`)
+  ]
 }
 
 /** An image with nothing in it, as wide as a part of the plot. So what stands after it needs no style to be at its place. */
@@ -335,7 +339,7 @@ export const centred = <M, C>(h: Html.H<M>, place: number, child: C) =>
 /** The limits, the periods and the events of a chart as a list, for those who would rather read it, or cannot see the chart. */
 export const notes = <M>(h: Html.H<M>, chart: Chart) =>
   h.ul.class("ec-notes").children(
-    ...chart.rules.map(({ name, text, y }, i) => h.li.key(`rule ${i}`).children(`${name}: ${text ?? chart.valueText(y, 0)}`)),
+    ...chart.rules.map((rule, i) => h.li.key(`rule ${i}`).children(`${rule.name}: ${limitText(chart, rule)}`)),
     ...chart.periods.map(({ from, period: { name }, to }, i) => h.li.key(`period ${i}`).children(`${name}: ${chart.rangeText(from, to)}`)),
     ...chart.events.map(({ at, event: { name } }, i) => h.li.key(`event ${i}`).children(`${name}: ${chart.xText(at)}`))
   )

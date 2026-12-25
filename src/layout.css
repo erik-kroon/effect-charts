@@ -61,19 +61,35 @@
   .ec-beside:has(> .ec-chip, > .ec-part) > svg:first-child { flex: 0 1 auto; }
 
   /* In a narrow plot there is no room beside a row, and under a hand nobody can read. What is read then stands over the plot. It may be
-     wider than the plot, and then goes to the side where the page has more room. */
+     wider than the plot, and then goes to the side where the page has more room. With no room over the plot, as when a person has scrolled to
+     it, it stands in the plot, on the side away from the row. */
   @container ec-plot (max-width: 24rem) {
     .ec-beside:has(> .ec-reading) { inset: auto 0 100%; flex-direction: row; }
     .ec-plot[data-edge="right"] .ec-beside:has(> .ec-reading) { flex-direction: row-reverse; }
     .ec-beside:has(> .ec-reading) > svg:first-child { display: none; }
-    .ec-beside > .ec-reading { flex: none; min-width: min(100%, 14rem); max-width: max(100%, 17rem); margin: 0 0 0.375rem; }
+    .ec-plot[data-high] .ec-beside:has(> .ec-reading) { inset: 0 0 auto; }
+    .ec-beside > .ec-reading { flex: none; min-width: min(100%, 14rem); max-width: max(100%, min(17rem, 50vw)); margin: 0 0 0.375rem; }
   }
   @media (pointer: coarse) {
     @container ec-plot (max-width: 40rem) {
       .ec-beside:has(> .ec-reading) { inset: auto 0 100%; flex-direction: row; }
       .ec-plot[data-edge="right"] .ec-beside:has(> .ec-reading) { flex-direction: row-reverse; }
       .ec-beside:has(> .ec-reading) > svg:first-child { display: none; }
-      .ec-beside > .ec-reading { flex: none; min-width: min(100%, 14rem); max-width: max(100%, 17rem); margin: 0 0 0.375rem; }
+      .ec-plot[data-high] .ec-beside:has(> .ec-reading) { inset: 0 0 auto; }
+      .ec-beside > .ec-reading { flex: none; min-width: min(100%, 14rem); max-width: max(100%, min(17rem, 50vw)); margin: 0 0 0.375rem; }
+    }
+  }
+  /* A box that is wider than its plot has to stay on the page, so only in a wider one can it choose its side. */
+  @container ec-plot (min-width: 14rem) and (max-width: 24rem) {
+    .ec-plot[data-high] .ec-beside[data-side="left"]:has(> .ec-reading) { flex-direction: row; }
+    .ec-plot[data-high] .ec-beside[data-side="right"]:has(> .ec-reading) { flex-direction: row-reverse; }
+    .ec-plot[data-high] .ec-beside > .ec-reading { max-width: 100%; }
+  }
+  @media (pointer: coarse) {
+    @container ec-plot (min-width: 14rem) and (max-width: 40rem) {
+      .ec-plot[data-high] .ec-beside[data-side="left"]:has(> .ec-reading) { flex-direction: row; }
+      .ec-plot[data-high] .ec-beside[data-side="right"]:has(> .ec-reading) { flex-direction: row-reverse; }
+      .ec-plot[data-high] .ec-beside > .ec-reading { max-width: 100%; }
     }
   }
 }

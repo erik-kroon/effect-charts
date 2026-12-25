@@ -7,7 +7,7 @@
  *
  * A function `(value) => string` is a format too, wherever one is taken.
  */
-import { numberFormat } from "./Scale.ts"
+import { numberFormat, numberTexts, stepOf } from "./Scale.ts"
 
 /** How exactly a value is written. */
 export interface Exactness {
@@ -20,16 +20,19 @@ export interface Exactness {
 
 export interface Format {
   readonly write: (value: number, exactness?: Exactness) => string
-  /** Writes a number of the scale, when that should be shorter than elsewhere. */
-  readonly tick?: (value: number) => string
-  /** What the values are counted in, so that the ticks are round numbers of it. 1024 for bytes. */
-  readonly base?: number
+  /** Writes all the ticks of a scale, so that they have one unit: 0.5m, 1m and 1.5m, and not 30s, 1m and 1.5m. */
+  readonly ticks?: (values: ReadonlyArray<number>) => ReadonlyArray<string>
+  /** The round distance between two ticks that is nearest to this one, for what is not counted in tens, such as seconds in a minute. */
+  readonly step?: (distance: number) => number
 }
 
 /** A format, or a function that writes a value. */
 export type Write = Format | Format["write"]
 
 export const formatOf = (write: Write): Format => (typeof write === "function" ? { write } : write)
+
+/** The number that is 1, 2 or 5 times a power of ten and nearest to a distance. */
+export const round = (distance: number): number => stepOf(0, distance, 1)
 
 /** How many digits a value needs, so that a difference of `fine` can be seen. */
 const digits = (value: number, usual: number, fine: number | undefined): number =>
@@ -39,13 +42,49 @@ const digits = (value: number, usual: number, fine: number | undefined): number 
     ? 15
     : Math.min(15, Math.max(usual, Math.floor(Math.log10(Math.abs(value))) - Math.floor(Math.log10(fine)) + 1))
 
-/** How fine a difference is, once the value stands in a larger unit. */
-const scaled = (exactness: Exactness | undefined, by: number): number | undefined => (exactness?.fine === undefined ? undefined : exactness.fine / by)
+/** A unit: how much it is, what it is called, and how many parts of one can be written. Half a minute can, and a tenth of one cannot. */
+type Unit = readonly [size: number, name: string, parts: number]
+
+/** Whether a value is a whole number of the parts of a unit. */
+const fits = (value: number, [size, , parts]: Unit): boolean => {
+  const count = (value / size) * parts
+  return Math.abs(count - Math.round(count)) <= 1e-9 * Math.max(1, Math.abs(count))
+}
+
+/** Whether a number is all there with six digits. */
+const isShort = (amount: number): boolean => Math.abs(Number(amount.toPrecision(6)) - amount) <= Math.abs(amount) * 1e-12
+
+/** A format for what has units, from the largest to the smallest. */
+const inUnits = (locale: string, units: ReadonlyArray<Unit>, unitDisplay: "narrow" | "short", zero?: Unit): Omit<Format, "step"> => {
+  const smallest = units[units.length - 1]!
+  const writeIn = (value: number, [size, unit]: Unit, exactness?: Exactness) => {
+    const [amount, fine] = [value / size, exactness?.fine]
+    return numberFormat(locale, { style: "unit", unit, unitDisplay, maximumSignificantDigits: digits(amount, 3, fine === undefined ? undefined : fine / size) }).format(amount)
+  }
+  const write: Format["write"] = (value, exactness) => {
+    // Nothing is nothing in every unit.
+    if (value === 0) return zero === undefined ? "0" : writeIn(0, zero)
+    // Every digit of 100 seconds is in 100s, and not in 1.66666666666667m.
+    return writeIn(value, units.find(([size]) => Math.abs(value) >= size && (exactness?.fine !== 0 || isShort(value / size))) ?? smallest, exactness)
+  }
+  return {
+    write,
+    ticks: (values) => {
+      const sizes = values.map(Math.abs).filter((size) => size > 0)
+      const [least, most] = [Math.min(...sizes), Math.max(...sizes)]
+      // On a scale of tens, a millisecond and an hour have no unit that is good for both.
+      if (least < most / 100) return values.map((value) => write(value, { fine: 0 }))
+      const unit = units.find((unit) => unit[0] <= most && values.every((value) => fits(value, unit))) ?? smallest
+      return values.map((value) => writeIn(value, unit, { fine: 0 }))
+    }
+  }
+}
 
 /** A number with something after it, such as " req/s". */
 export const number = (locale: string, after = ""): Format => ({
   write: (value, exactness) =>
-    numberFormat(locale, { maximumSignificantDigits: digits(value, 3, exactness?.fine), ...(Math.abs(value) >= 1000 && { notation: "compact" }) }).format(value) + after
+    numberFormat(locale, { maximumSignificantDigits: digits(value, 3, exactness?.fine), ...(Math.abs(value) >= 1000 && { notation: "compact" }) }).format(value) + after,
+  ticks: (values) => numberTexts(values, locale).map((text) => text + after)
 })
 
 /** A part of one as percent: 0.25 is 25%. What is nearly all of it does not become all of it: 0.9996 is 99.96%. */
@@ -58,52 +97,44 @@ export const percent = (locale: string): Format => ({
 
 /** An amount of money, in full where it is read, and short on the scale. An amount that has to be exact can have its own `text`. */
 export const money = (locale: string, currency: string): Format => {
-  const whole = numberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0 })
-  const exact = numberFormat(locale, { style: "currency", currency })
-  const usual = exact.resolvedOptions().maximumFractionDigits ?? 2
-  const write: Format["write"] = (value, exactness) => {
-    if (Number.isInteger(value)) return whole.format(value)
-    const { fine = 1 } = exactness ?? {}
-    // An amount for one request can be far less than the smallest coin.
+  const style = { style: "currency", currency } as const
+  const usual = numberFormat(locale, style).resolvedOptions().maximumFractionDigits ?? 2
+  /** With as many decimals as a difference needs. An amount for one request can be far less than the smallest coin. */
+  const writeTo = (value: number, fine: number) => {
     const decimals = fine === 0 ? 12 : Math.min(12, -Math.floor(Math.log10(fine)))
-    return (decimals > usual ? numberFormat(locale, { style: "currency", currency, maximumFractionDigits: decimals }) : exact).format(value)
+    return numberFormat(locale, { ...style, ...(decimals > usual && { maximumFractionDigits: decimals }) }).format(value)
   }
+  const whole = (value: number) => numberFormat(locale, { ...style, maximumFractionDigits: 0 }).format(value)
   return {
-    write,
-    tick: (value) =>
-      Math.abs(value) >= 10_000 || !Number.isInteger(value)
-        ? numberFormat(locale, { style: "currency", currency, maximumSignificantDigits: 15, ...(Math.abs(value) >= 10_000 && { notation: "compact" }) }).format(value)
-        : write(value)
+    write: (value, exactness) => (Number.isInteger(value) ? whole(value) : writeTo(value, exactness?.fine ?? 1)),
+    ticks: (values) =>
+      Math.max(...values.map(Math.abs)) >= 10_000
+        ? values.map((value) => numberFormat(locale, { ...style, notation: "compact", maximumSignificantDigits: 15 }).format(value))
+        : values.map(values.every(Number.isInteger) ? whole : (value) => writeTo(value, 0))
   }
 }
 
-const sizes = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte"] as const
+const sizes = ["petabyte", "terabyte", "gigabyte", "megabyte", "kilobyte", "byte"]
 
 /** An amount of data, where each step is 1024 of the one before. With `each`, it is for each second. */
-export const bytes = (locale: string, each: "" | "second" = ""): Format => ({
-  base: 1024,
-  write: (value, exactness) => {
-    // Nothing is nothing in every unit.
-    if (value === 0) return "0"
-    const size = Math.min(sizes.length - 1, Math.max(0, Math.floor(Math.log2(Math.abs(value)) / 10)))
-    const unit = each === "" ? sizes[size]! : `${sizes[size]!}-per-second`
-    return numberFormat(locale, { style: "unit", unit, unitDisplay: "short", maximumSignificantDigits: digits(value / 1024 ** size, 3, scaled(exactness, 1024 ** size)) }).format(value / 1024 ** size)
-  }
-})
+export const bytes = (locale: string, each: "" | "second" = ""): Format => {
+  const units = sizes.map((name, i): Unit => [1024 ** (sizes.length - 1 - i), each === "" ? name : `${name}-per-second`, 4])
+  return { ...inUnits(locale, units, "short"), step: (distance) => (distance < 1 ? round(distance) : 2 ** Math.round(Math.log2(distance))) }
+}
 
-const spans = [
-  [86_400_000, "day"],
-  [3_600_000, "hour"],
-  [60_000, "minute"],
-  [1000, "second"],
-  [1, "millisecond"],
-  [0.001, "microsecond"]
-] as const
+const [second, minute, hour, day] = [1000, 60_000, 3_600_000, 86_400_000]
+const spans: ReadonlyArray<Unit> = [[day, "day", 2], [hour, "hour", 2], [minute, "minute", 2], [second, "second", 10], [1, "millisecond", 10], [0.001, "microsecond", 10]]
+
+/** The steps of a clock, which is not counted in tens between a second and a day. */
+const clock = [...[1, 2, 5, 10, 15, 30].flatMap((count) => [count * second, count * minute]), ...[1, 2, 3, 6, 12].map((count) => count * hour)]
 
 /** How long something took, from milliseconds: 0.25 is 250μs, and 1500 is 1.5s. */
 export const duration = (locale: string): Format => ({
-  write: (value, exactness) => {
-    const [length, unit] = value === 0 ? spans[4] : spans.find(([length]) => Math.abs(value) >= length) ?? spans[5]
-    return numberFormat(locale, { style: "unit", unit, unitDisplay: "narrow", maximumSignificantDigits: digits(value / length, 3, scaled(exactness, length)) }).format(value / length)
+  ...inUnits(locale, spans, "narrow", spans[4]!),
+  step: (distance) => {
+    if (distance < second) return round(distance)
+    if (distance > 0.7 * day) return day * Math.max(1, round(distance / day))
+    const away = (step: number) => Math.abs(Math.log(step / distance))
+    return clock.reduce((nearest, step) => (away(step) < away(nearest) ? step : nearest))
   }
 })

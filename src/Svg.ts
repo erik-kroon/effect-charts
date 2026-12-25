@@ -12,7 +12,7 @@ import { rampOf, sceneOf, strengthOf } from "./Grid.ts"
 import { isPlainColor } from "./internal/color.ts"
 import type { Tick } from "./internal/labels.ts"
 import { entriesOf, shortened } from "./internal/labels.ts"
-import { slicesOf, wide } from "./internal/slices.ts"
+import { inHole, slicesOf, wide } from "./internal/slices.ts"
 import { darkTones, dashOf, dotOf, hatchingOpacity, lightTones, sampleDashOf, strengthOf as fillOf, thicknessOf, toneOf } from "./internal/style.ts"
 import { widthOf } from "./Scale.ts"
 import * as Scenes from "./Scene.ts"
@@ -228,12 +228,12 @@ export const chart = (chart: Chart, options: Options): string =>
         scene.missing.hatching === "" ? "" : tag("path", { d: scene.missing.hatching, stroke: theme.quiet, "stroke-opacity": hatchingOpacity }),
         marks
       ),
-      ...scene.rules.map(({ isLeft, middle, place, rule, text: words, until }) => {
+      ...scene.rules.map(({ isLeft, middle, place, rule, until, words }) => {
         const color = plain(rule.color, theme, theme.quiet)
         return (until === undefined
           ? tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: color, "stroke-width": 1.5, "stroke-dasharray": "6 4" })
           : tag("rect", { y: y(place), width: scene.width, height: y(until - place), fill: color, "fill-opacity": 0.12 })) +
-          (middle === undefined ? "" : text(`${rule.name} ${words}`.trim(), { x: isLeft ? 0 : scene.width, y: y(middle) + 4, "text-anchor": isLeft ? "start" : "end" }))
+          (middle === undefined ? "" : text(words, { x: isLeft ? 0 : scene.width, y: y(middle) + 4, "text-anchor": isLeft ? "start" : "end" }))
       }),
       ...scene.events.map(({ events, place }) => {
         const color = plain(events[0]!.event.color, theme, theme.tones[6] ?? theme.quiet)
@@ -256,9 +256,10 @@ export const pie = (shares: Shares, options: Options & { readonly hole?: boolean
     const size = Math.min(height - top - pad, width * 0.4)
     const slices = slicesOf(shares, options.hole === true ? 0.62 : 0).map(({ d, share }) =>
       tag("path", { d, fill: colorOf(share, theme), stroke: theme.surface, "stroke-width": 1.5 }))
+    const inside = inHole(0.62, shares.totalText, shares.words.total)
     const middle = options.hole === true
-      ? text(shares.totalText, { x: wide / 2, y: wide / 2 + 3, "text-anchor": "middle", fill: theme.ink, "font-size": 24, "font-weight": 600 }) +
-        text(shares.words.total, { x: wide / 2, y: wide / 2 + 22, "text-anchor": "middle" })
+      ? text(shares.totalText, { x: wide / 2, y: wide / 2 + 3, "text-anchor": "middle", fill: theme.ink, "font-size": inside.size, "font-weight": 600 }) +
+        text(inside.name, { x: wide / 2, y: wide / 2 + 22, "text-anchor": "middle" })
       : ""
     const left = pad + size + 24
     const from = top + Math.max(0, (size - shares.all.length * 22) / 2) + 15

@@ -246,12 +246,12 @@ sums, the last value in the legend, your words in one place, and [a guide](docs/
 
 | What | Result |
 | --- | --- |
-| Tests | 305, and 67 checks in a browser |
-| Planted mistakes | 233, and each is found |
+| Tests | 333, and 71 checks in a browser |
+| Planted mistakes | 263, and each is found |
 | Effect 4.2.1 and a policy that refuses styles | Works now: nothing in the page has a style |
 | One cursor on a page of 20 charts | 1.0 ms of work for each move, and 95 of 100 moves under 1.4 ms by the clock. Charts out of sight draw nothing |
 | One cursor on 20 charts that can all be seen | 2.7 to 2.9 ms of work, with painting |
-| Size | **Over the limits** of 18 and 15 KiB: 23.9 for a finished chart and 19.3 for the behaviour alone. The limits wait for a person |
+| Size | **Over the limits** of 18 and 15 KiB: 25.1 for a finished chart and 20.4 for the behaviour alone. The limits wait for a person |
 
 Two others then did the same with the result. One built with it again, and found 12 things that had to change. The other tried to break it
 again, and found 26 faults, smaller than the first ones. These are fixed too, each with a test:
@@ -278,6 +278,24 @@ it finds the next fault of its kind too. `LAWS=20000 npm test` tries that many, 
 | Who reads and what is in view had several owners | Two charts of a group, with a mouse, keys, a wheel and new data in any order: nothing is told twice, moves by itself or is left | A mouse that lay on one chart took the row from the keys on another. Now the last one to do something reads |
 | Odd values came in by many doors | No number of a chart is NaN, and every image can be read | A range could not stand on a scale of tens |
 | How large letters are was a guess | No words are on each other or outside, with four kinds of letters | A person who makes the letters twice as large had scales that nobody could read. Now they are measured |
+
+**A third person** then looked where the two before had looked least, and found 15 faults and nine surprises. They also planted eight
+mistakes, and the laws found only one of them: the laws knew where things stand, and not what the words say. So the laws now make
+charts with time zones, missing rows, dots, curves, periods, events and three languages, and ask four more questions. All of the faults
+are fixed, each with a test:
+
+| It did | It does |
+| --- | --- |
+| A scale to 200 seconds said 1.66666666666667m | All the ticks of a scale have one unit, and a time has the steps of a clock: 0m, 1m, 2m, 3m |
+| Rows of a day with a zone and `every` were an error in the week of summer time | The missing day is there, in the calendar that the rows are in |
+| A service that had stopped showed another part of its day when its group was zoomed | It says that there is no data in this part |
+| The edges of a zoomed heatmap were blank, which means zero | They have their colour, and what is under the pointer is read |
+| A release in the afternoon was said at the next day, and one a year ago at the first row | What is drawn is said, at the row that it belongs to, and nothing else is |
+| A stacked area of zeros drew a line in its colour over the one under it | Nothing has no ink |
+| A box over a chart at the top of a phone's screen was cut off | It stands in the plot, away from the row |
+| The first tap could tell the last row first | Only the focus of a person who uses the keys begins to read, and the first tap of a finger only reads |
+
+New: `until`, up to when rows should have come, so that data that stopped is missing and not only at its end.
 
 **Against others**, with [bench/rivals](bench/rivals): each library draws the same lines with both scales, and shows the values under the
 pointer. The numbers are milliseconds that the main thread of Chrome worked, with painting. The Mac was busy, so all of them are high, and

@@ -58,7 +58,7 @@ describe("a rule", () => {
   it("is always on the scale, at its value", () => {
     const scene = Scene.make(Chart.make([1, 2, 3], { x, marks: [Chart.line(a)], rules: [{ name: "Limit", y: 80 }] }), size)
     assert.strictEqual(scene.to, 80)
-    assert.deepStrictEqual(scene.rules.map(({ place, text }) => [place, text]), [[0, "80"]])
+    assert.deepStrictEqual(scene.rules.map(({ place, words }) => [place, words]), [[0, "Limit 80"]])
     assert.strictEqual(Scene.make(Chart.make([1, 1000], { x, y: { scale: Log.log }, marks: [Chart.line(a)], rules: [{ name: "L", y: 100 }] }), size).rules[0]!.place, 33.333)
   })
 
@@ -132,8 +132,8 @@ describe("the ends of x", () => {
 
 describe("a scale of bytes", () => {
   it("has ticks at whole units", () => {
-    const { yTicks } = Scene.make(Chart.make([33e6], { x, y: { format: { base: 1024, write: (value) => `${value / 1024 ** 2} MB` } }, marks: [Chart.line(a)] }), size)
-    assert.deepStrictEqual(yTicks.map(({ text }) => text), ["0 MB", "10 MB", "20 MB", "30 MB", "40 MB"])
+    const { yTicks } = Scene.make(Chart.make([33e6], { x, y: { format: { step: (distance) => 2 ** Math.round(Math.log2(distance)), write: (value) => `${value / 1024 ** 2} MB` } }, marks: [Chart.line(a)] }), size)
+    assert.deepStrictEqual(yTicks.map(({ text }) => text), ["0 MB", "8 MB", "16 MB", "24 MB", "32 MB"])
   })
 })
 
@@ -206,7 +206,7 @@ describe("a range that is good or bad", () => {
 
   it("is a field from one end to the other, on the scale, and says both", () => {
     const { rules: [rule], to } = Scene.make(chart, size)
-    assert.deepStrictEqual([to, rule!.place, rule!.until, rule!.text], [6, 0, 66.667, "2 – 6"])
+    assert.deepStrictEqual([to, rule!.place, rule!.until, rule!.words], [6, 0, 66.667, "Usual 2 – 6"])
   })
 
   it("has the colour of the theme that means it, on a page and in an image", () => {

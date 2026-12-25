@@ -23,6 +23,7 @@ result of a query, and keep it in the Model or give it as a prop. It is compared
 | For a time or a number | |
 | --- | --- |
 | `every: "day"` or `every: 300_000` | How often a row should come. One that is not there is then shown as missing. A number is in milliseconds |
+| `until: askedAt` | With `every`: up to when rows should have come. What should be there after the last one is then missing too. Without it, a service that stopped looks as if the chart ended there |
 | `domain: [from, to]` | The ends of x, whatever the rows are. Charts under each other line up with the same one |
 | `to: (row) => row.end` | For rows that are a part of x and not a place on it, such as the bins of a histogram. A bar fills the row, and a line goes through its middle |
 
@@ -79,10 +80,13 @@ words of a screen reader, in the table, and over an image.
 A tick and a limit are written exactly, and what is read is as short as people like it: 1.75 GB, and not 1.8 beside a line at 1.75. For an
 amount that has to be exact, give the mark its own words: `text: (row) => row.amountText`.
 
-A `Format` is an object with `write`, and `tick` and `base` if it needs them:
+A `Format` is an object with `write`. `ticks` writes all the ticks of a scale in one unit, and `step` says which distances between them are round:
 
 ```ts
-const inches: Format.Format = { write: (value) => `${value} in`, base: 12 }
+const inches: Format.Format = {
+  write: (value) => `${value} in`,
+  step: (distance) => (distance < 6 ? Format.round(distance) : 12 * Format.round(distance / 12))
+}
 ```
 
 ## Language, clock and words
@@ -127,7 +131,7 @@ Figure(h, {
 | Event | When |
 | --- | --- |
 | `Read: { row, x }` | Another row is read, or none. `row` is its index in your rows |
-| `Pressed: { row, x, name }` | A click, a tap or Enter. `name` is the mark under the pointer, or `null` |
+| `Pressed: { row, x, name }` | A click or Enter, or a tap on the row that is read. The first tap of a finger only reads, since a finger has no other way to. `name` is the mark under the pointer, or `null` |
 | `Zoomed: { window }` | Another part of x was chosen: `{ from, to }`, or `null` for all of it. Once, at the end of a drag or a turn of the wheel |
 
 `effect/ui` wants a handler for every event when `onEmit` is a record, so a function is shorter here.
@@ -314,6 +318,7 @@ colours and lines are attributes that any rule of yours goes before.
 | Charts under each other in line | The same `--chart-gutter` for all of them, such as `4rem`, and the same `domain` |
 | The last value beside each name | `values: true` |
 | No table under it | `table: false` |
+| Many charts that appear at once, a little sooner | `size: { width, height }` of the plot, when you know it. A chart is else drawn once for a usual size, and again when the browser has measured it. For 20 charts that takes a fifth of the time |
 
 ## Heatmaps, histograms and the rest
 
@@ -330,7 +335,7 @@ Grid.make(cells, {
 // How long requests take is far apart, so the bins go 1, 2, 5, 10, 20, and each has the same room.
 const { write } = Format.duration("en")
 Chart.make(Bins.of(durations, { isInTens: true }), {
-  x: Chart.category((bin) => `${write(bin.from)} – ${write(bin.to)}`),
+  x: Chart.category((bin) => `< ${write(bin.to)}`),
   y: { step: 1 },
   marks: [Chart.bar({ name: "Requests", y: (bin) => bin.count })]
 })
@@ -340,7 +345,8 @@ Chart.make(Bins.of(durations, { isInTens: true }), {
 your rows, and `words: { other: "The rest" }` names the sum.
 
 In a heatmap, zero has no colour, what is above it is blue and what is below is orange. `Bins.of(values)` without options makes even bins, for
-`Chart.number((bin) => bin.from, { to: (bin) => bin.to })`.
+`Chart.number((bin) => bin.from, { to: (bin) => bin.to })`. With `edges` of your own that are not even, a wide bin has more in it only because it is
+wide. Draw how many there are for each unit then: `y: (bin) => bin.count / (bin.to - bin.from)`.
 
 ## Images
 

@@ -27,8 +27,8 @@ export interface Candidate {
   readonly labels: ReadonlyArray<Label>
 }
 
-/** Places the words of ticks, or gives back `undefined` when two of them would stand on each other. */
-const placed = ({ labels, values }: Candidate, { from, to }: Window, width: number): ReadonlyArray<Tick> | undefined => {
+/** Places the words of ticks. When two of them would stand on each other, it gives back `undefined`, or leaves out the second with `canSkip`. */
+const placed = ({ labels, values }: Candidate, { from, to }: Window, width: number, canSkip = false): ReadonlyArray<Tick> | undefined => {
   const all: Array<Tick> = []
   let end = -Infinity
   let endUnder = -Infinity
@@ -39,7 +39,10 @@ const placed = ({ labels, values }: Candidate, { from, to }: Window, width: numb
     // In a plot that is narrower than the words, they stand in the middle.
     const middle = Math.max(Math.min(half, width / 2), Math.min(width - Math.min(half, width / 2), at))
     const start = middle - widthOf(text) / 2
-    if (start < end + apart) return undefined
+    if (start < end + apart) {
+      if (canSkip) continue
+      return undefined
+    }
     end = start + widthOf(text)
     // Two days so near each other: the later one says more, since the rest of the scale belongs to it.
     if (under !== "" && middle - widthOf(under) / 2 < endUnder + apart) all.push({ ...all.pop()!, under: "" })
@@ -55,16 +58,21 @@ const placed = ({ labels, values }: Candidate, { from, to }: Window, width: numb
  */
 export const chosen = (candidates: (most: number) => Iterable<Candidate>, window: Window, width: number): ReadonlyArray<Tick> => {
   let best: ReadonlyArray<Tick> = []
+  let crowded: Candidate | undefined
   for (const room of [62, 40, 24]) {
     for (const candidate of candidates(Math.max(2, width / room))) {
       const ticks = candidate.values.length === 0 ? [] : placed(candidate, window, width)
-      if (ticks === undefined) continue
+      if (ticks === undefined) {
+        crowded = candidate
+        continue
+      }
       if (ticks.length > 1) return ticks
       if (best.length === 0) best = ticks
       break
     }
   }
-  return best
+  // One step has too many words, and the next one has none in view. Then one of them says more than nothing.
+  return best.length > 0 || crowded === undefined ? best : placed(crowded, window, width, true)!
 }
 
 /** A name that has room in some pixels. It is whole where it is read. */

@@ -3,16 +3,18 @@ import { build } from "esbuild"
 import { Effect } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import assert from "node:assert/strict"
-import { mkdirSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { launch } from "./chrome.mjs"
 import * as data from "../../demo/data.ts"
 import { Figure } from "../../src/index.ts"
 import { Kinds } from "./kinds.ts"
 
 const at = (file) => new URL(file, import.meta.url).pathname
-mkdirSync(at("out"), { recursive: true })
-await build({ entryPoints: [at("page.ts")], bundle: true, minify: true, format: "iife", outfile: at("out/page.js"), logLevel: "error" })
-await build({ entryPoints: [at("../../src/charts.css")], bundle: true, outdir: at("out"), logLevel: "error" })
+// Two runs at the same time do not write in the same folder. KEEP=1 leaves the pages in `out`, to look at them.
+const out = process.env.KEEP ? "out" : `out/${process.pid}`
+mkdirSync(at(out), { recursive: true })
+await build({ entryPoints: [at("page.ts")], bundle: true, minify: true, format: "iife", outfile: at(`${out}/page.js`), logLevel: "error" })
+await build({ entryPoints: [at("../../src/charts.css")], bundle: true, outdir: at(out), logLevel: "error" })
 
 /** A page of its own for each check. The policy refuses every style that is written in the page. */
 const html = (body = "") => `<!doctype html><html lang="en"><meta charset="utf-8">
@@ -27,7 +29,7 @@ const check = async (name, run, options = {}) => {
 }
 const perform = async ({ name, options, run }, count) => {
   const said = []
-  const file = at(`out/${count}.html`)
+  const file = at(`${out}/${count}.html`)
   writeFileSync(file, html(options.body))
   const browser = await launch()
   const context = await browser.newContext({ viewport: { width: options.width ?? 700, height: 600 }, hasTouch: options.touch ?? false })
@@ -185,9 +187,12 @@ for (const width of [320, 390, 700]) {
       await soon(async () => {
         const { height, width: wide, x, y } = await reading.boundingBox()
         assert.ok(x >= 0 && x + wide <= width, `from ${x} to ${x + wide} at ${across}`)
-        // Clear of the row that it is about: beside it, or over the whole plot when that is narrow.
+        assert.ok(y >= 0, `it starts ${y} over the screen`)
+        // Clear of the row that it is about: beside it, or over the whole plot when that is narrow. With too little screen over the plot, it
+        // is on the side away from the row.
         const row = box.x + box.width * across
-        assert.ok(box.width <= 384 ? y + height <= box.y + 1 : Math.min(Math.abs(x - row), Math.abs(row - x - wide)) < 24 + box.width / 20, `${x} to ${x + wide} beside ${row}`)
+        const isAway = across < 0.5 ? x > box.x + 20 : x + wide < box.x + box.width - 20
+        assert.ok(box.width <= 384 ? y + height <= box.y + 1 || isAway : Math.min(Math.abs(x - row), Math.abs(row - x - wide)) < 24 + box.width / 20, `${x} to ${x + wide} beside ${row}`)
       })
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -676,6 +681,59 @@ await check("the wheel goes sideways over a chart that is zoomed, and else over 
   await soon(async () => assert.equal(await isTaken(), true))
 })
 
+for (const size of ["100%", "200%"]) {
+  await check(`on a phone the box, the names of limits and the sum in a ring fit, with letters at ${size}`, async (page) => {
+    await page.evaluate((size) => (window.page.style(`:root { font-size: ${size} }`), window.page.large()), size)
+    const plot = page.locator(".ec-plot")
+    await plot.waitFor()
+    await page.waitForTimeout(150)
+    const sizeOf = (name) => page.locator(name).first().evaluate((node) => getComputedStyle(node).fontSize)
+    assert.equal(await sizeOf(".ec-note"), await sizeOf(".ec-tick"))
+    const box = await plot.boundingBox()
+    for (const across of [0.05, 0.5, 0.95]) {
+      await page.touchscreen.tap(box.x + box.width * across, box.y + 60)
+      await page.locator(".ec-reading").waitFor()
+      const { width, x } = await page.locator(".ec-reading").boundingBox()
+      assert.ok(x >= 0 && x + width <= 375, `from ${x} to ${x + width}`)
+    }
+    // The chart is the first thing on the page, so there is no room over it.
+    const { y } = await page.locator(".ec-reading").boundingBox()
+    assert.ok(y >= 0, `it starts ${y} over the screen`)
+    const hole = (await page.locator(".ec-round").boundingBox()).width * 0.92 * 0.62
+    const { width } = await page.locator(".ec-amount").boundingBox()
+    assert.ok(width <= hole, `${width} in a hole of ${hole}`)
+  }, { width: 375, touch: true })
+}
+
+await check("the first tap reads the row under the finger, and the second presses it", async (page, plot) => {
+  await page.evaluate(() => window.page.pressed())
+  await plot.waitFor()
+  await page.waitForTimeout(80)
+  const { height, width, x, y } = await plot.boundingBox()
+  const tap = () => page.touchscreen.tap(x + width / 4, y + height / 2)
+  await tap()
+  await soon(async () => assert.match(await plot.getAttribute("aria-valuetext"), /^(99|100),/))
+  await page.waitForTimeout(80)
+  assert.equal(await page.evaluate(() => window.page.lastPressed()), null)
+  await tap()
+  await soon(async () => assert.ok([99, 100].includes(await page.evaluate(() => window.page.lastPressed()))))
+}, { touch: true })
+
+await check("the button that shows all gives the focus back to its chart", async (page) => {
+  const { box } = await pair(page)
+  await page.mouse.move(box.x + 100, box.y + 60)
+  await page.keyboard.press("Tab")
+  const plot = page.locator(".ec-plot").first()
+  await plot.focus()
+  await page.keyboard.press("+")
+  const button = page.getByRole("button", { name: "Show all" }).first()
+  await button.waitFor()
+  await button.focus()
+  await page.keyboard.press("Enter")
+  await soon(async () => assert.ok(await plot.evaluate((node) => node === document.activeElement)))
+  assert.equal(await page.getByRole("button", { name: "Show all" }).count(), 0)
+})
+
 await check("a dark page is printed with dark words on white", async (page) => {
   await page.emulateMedia({ colorScheme: "dark" })
   await page.evaluate(() => (document.documentElement.style.colorScheme = "light dark"))
@@ -713,5 +771,6 @@ await Promise.all(Array.from({ length: 4 }, async () => {
     failed += result
   }
 }))
+if (!process.env.KEEP) rmSync(at(out), { recursive: true })
 console.log(failed === 0 ? "every check passed" : `${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)

@@ -75,6 +75,11 @@ describe("a range on a scale of tens", () => {
     assert.deepStrictEqual(piecesOf(layer!.line).map(({ top }) => top), [0, 240])
   })
 
+  it("is in an image too, beside a bar of zero that has no place there", () => {
+    const chart = Chart.make([1000], { x: Chart.number((_, i) => i), y: { scale: Log.log }, marks: [Chart.line({ name: "A", y: (value) => value }), Chart.bar({ name: "B", y: () => 0 })] })
+    assert.notMatch(Svg.chart(chart, { title: "T" }), /NaN/)
+  })
+
   it("goes on below the plot when it starts at zero, and the scale stays, also between two rows", () => {
     const zoomed = Scene.make(Chart.make([[10, 100], [0, 1000], [10, 100]] as const, { x: Chart.number((_, i) => i), y: { scale: Log.log }, marks: [Chart.band({ name: "A", low: ([low]) => low, high: ([, high]) => high })] }), size, { from: 0.4, to: 0.6 })
     assert.isTrue(zoomed.from >= 1 && zoomed.to <= 3, `${zoomed.from} to ${zoomed.to}`)

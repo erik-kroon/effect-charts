@@ -11,7 +11,7 @@ import * as Mount from "effect/ui/Mount"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
 import { Follow, Followed } from "./Follow.ts"
-import { slicesOf, wide } from "./internal/slices.ts"
+import { inHole, slicesOf, wide } from "./internal/slices.ts"
 import type { Share } from "./Shares.ts"
 import { SharesSchema } from "./Shares.ts"
 
@@ -101,6 +101,7 @@ export const Pie = Html.component({
     const position = Math.max(0, slices.findIndex(({ share }) => share.name === read))
     const said = slices[position]!.share
     const middle = read === null ? { name: words.total, text: shares.totalText } : said
+    const inside = inHole(holeOf(true), middle.text, middle.name)
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]
     const tone = ({ color, tone }: Share) => (color === undefined ? { "data-tone": String(tone) } : { color })
     return h.div.class("ec-figure ec-pie").children(
@@ -130,8 +131,8 @@ export const Pie = Html.component({
             ),
             ...(hole === true
               ? [
-                h.svgText.key("amount").class("ec-amount").attrs({ x: "50%", y: "50%", dy: "0.1em", "text-anchor": "middle" }).children(middle.text),
-                h.svgText.key("name").class("ec-tick").attrs({ x: "50%", y: "50%", dy: "1.6em", "text-anchor": "middle" }).children(middle.name)
+                h.svgText.key("amount").class("ec-amount").attrs({ x: "50%", y: "50%", dy: "0.1em", "text-anchor": "middle", "font-size": String(inside.size) }).children(middle.text),
+                h.svgText.key("name").class("ec-tick").attrs({ x: "50%", y: "50%", dy: "1.6em", "text-anchor": "middle", "font-size": "12" }).children(inside.name)
               ]
               : [])
           )

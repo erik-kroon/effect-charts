@@ -323,7 +323,7 @@ describe("the words of limits", () => {
   it("say the limit as it is, and not as a value is read", () => {
     const chart = Chart.make([1], { x, y: { format: Format.bytes("en") }, marks: [], rules: [{ name: "Limit", y: 1.8125 * 1024 ** 3 }] })
     assert.strictEqual(chart.valueText(1.8125 * 1024 ** 3), "1.81 GB")
-    assert.strictEqual(Scene.make(chart).rules[0]!.text, "1.8125 GB")
+    assert.strictEqual(Scene.make(chart).rules[0]!.words, "Limit 1.8125 GB")
   })
 })
 

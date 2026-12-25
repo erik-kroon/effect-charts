@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
-import { Chart, Format, Grid, Log, Scene, Svg, Zone } from "../src/index.ts"
+import { Chart, Dots, Format, Grid, Log, Scene, Svg, Zone } from "../src/index.ts"
 import * as Scale from "../src/Scale.ts"
 import { placesOf } from "./places.ts"
 import { assertXml } from "./xml.ts"
@@ -15,22 +15,31 @@ const Value = Schema.NullOr(Amount)
 const Row = Schema.Struct({
   /** How far it is from the row before it, in steps. */
   gap: Schema.Literals([1, 1, 1, 1, 1, 2, 3, 40, 0.01, 0]),
-  a: Value,
+  a: Schema.UndefinedOr(Value),
   b: Value,
   c: Value,
   isGuess: Schema.Boolean
 })
 type Row = typeof Row.Type & { readonly at: number; readonly to: number }
 
-const Kind = Schema.Literals(["line", "area", "bar", "band", "stacked bar", "stacked area"])
+const Kind = Schema.Literals(["line", "area", "bar", "band", "stacked bar", "stacked area", "dot"])
 const Drawn = Schema.Struct({
   rows: Schema.Array(Row).check(Schema.isMaxLength(14)),
   copies: Schema.Literals([1, 1, 1, 60]),
   isEven: Schema.Boolean,
-  x: Schema.Literals(["number", "day", "minute", "month", "name"]),
+  x: Schema.Literals(["number", "day", "hour", "minute", "month", "name"]),
+  zone: Schema.NullOr(Schema.Literals(["Europe/Stockholm", "America/New_York", "Asia/Kolkata"])),
+  locale: Schema.Literals(["en-US", "sv-SE", "ja-JP"]),
+  hasEvery: Schema.Boolean,
   hasEnds: Schema.Boolean,
+  /** All of x is larger than the rows, or a part of them. */
+  domain: Schema.Literals(["none", "none", "wider", "narrower"]),
   kinds: Schema.Array(Kind).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
+  curve: Schema.Literals(["straight", "smooth", "step"]),
   hasGuess: Schema.Boolean,
+  isHidden: Schema.Boolean,
+  /** Something that was true for a while, and an event at its start. */
+  happened: Schema.Array(Schema.Struct({ at: Schema.Literals([-50, -1, 0, 1, 1.3, 2, 3.5, 7, 60]), wide: Schema.Literals([0, 0.2, 1, 2, 90]) })).check(Schema.isMaxLength(2)),
   scale: Schema.Literals(["usual", "usual", "no zero", "tens", "fixed"]),
   rules: Schema.Array(Amount).check(Schema.isMaxLength(3)),
   width: Schema.Literals([30, 160, 390, 640, 1400]),
@@ -40,10 +49,11 @@ const Drawn = Schema.Struct({
   view: Schema.NullOr(Schema.Struct({ from: Schema.Literals([0, 0.2, 0.5, 0.9]), wide: Schema.Literals([0.01, 0.1, 0.5]) }))
 })
 
-const start = Date.UTC(2026, 10, 25)
-const steps = { number: 1, day: 86_400_000, minute: 60_000, month: 1, name: 1 }
+// Two days before the night when summer time ends in Stockholm, and a week before the one in New York.
+const start = Date.UTC(2026, 9, 23)
+const steps = { number: 1, day: 86_400_000, hour: 3_600_000, minute: 60_000, month: 1, name: 1 }
 
-const chartOf = ({ copies, hasEnds, hasGuess, isEven, kinds, rows, rules, scale, x }: typeof Drawn.Type) => {
+const chartOf = ({ copies, curve, domain, happened, hasEnds, hasEvery, hasGuess, isEven, isHidden, kinds, locale, rows, rules, scale, x, zone }: typeof Drawn.Type) => {
   const all: Array<Row> = []
   let at = 0
   for (let copy = 0; copy < copies; copy++) {
@@ -52,29 +62,37 @@ const chartOf = ({ copies, hasEnds, hasGuess, isEven, kinds, rows, rules, scale,
       all.push({ ...row, at, to: at })
     }
   }
-  const placed = all.map((row, i): Row => ({ ...row, to: all[i + 1]?.at ?? row.at + 1 }))
-  const timeOf = (at: number) => (x === "month" ? Date.UTC(2026, Math.floor(at), 1) : start + at * steps[x])
-  const isLog = scale === "tens"
-  const positive = (value: number | null) => (isLog && value !== null ? Math.abs(value) : value)
   const isTime = x !== "number" && x !== "name"
-  return Chart.make(placed, {
-    x: x === "name"
-      ? Chart.category((_, i) => `Name ${i}`)
-      : isTime
-      ? Chart.time(({ at }) => timeOf(at), hasEnds ? { to: ({ to }) => timeOf(to) } : {})
-      : Chart.number(({ at }) => at, hasEnds ? { to: ({ to }) => to } : {}),
-    y: scale === "tens" ? { scale: Log.log } : scale === "no zero" ? { zero: false } : scale === "fixed" ? { domain: [-10, 50] } : {},
+  const every = hasEvery && copies === 1 && x !== "number" && x !== "name" ? x : undefined
+  const placed = all.map((row, i): Row => ({ ...row, to: Math.min(all[i + 1]?.at ?? row.at + 1, every === undefined ? Infinity : row.at + 1) }))
+  const placeOf = (at: number) => (x === "month" ? Date.UTC(2026, Math.floor(at), 1) : isTime ? start + at * steps[x] : at)
+  const last = placed[placed.length - 1]?.at ?? 1
+  const ends = domain === "wider" ? [placeOf(-3), placeOf(last + 5)] as const : [placeOf(last * 0.3), placeOf(last * 0.7 + 1)] as const
+  const isLog = scale === "tens"
+  const positive = <A extends number | null | undefined>(value: A) => (isLog && typeof value === "number" ? Math.abs(value) : value) as A
+  const options = { ...(domain !== "none" && ends[0] < ends[1] && { domain: ends }), ...(hasEnds && { to: ({ to }: Row) => placeOf(to) }) }
+  const chart = Chart.make(placed, {
+    locale,
+    ...(zone !== null && { zone: Zone.make(zone) }),
+    x: x === "name" ? Chart.category((_, i) => `Name ${i}`) : isTime
+      ? Chart.time(({ at }) => placeOf(at), { ...options, ...(every !== undefined && { every }) })
+      : Chart.number(({ at }) => at, options),
+    y: isLog ? { scale: Log.log } : scale === "no zero" ? { zero: false } : scale === "fixed" ? { domain: [-10, 50] } : {},
     marks: kinds.map((kind, k) => {
-      const y = (row: Row) => positive([row.a, row.b, row.c][k]!)
+      const y = (row: Row) => positive([row.a, row.b, row.c][k])
       const name = `mark ${k}`
       const estimate = hasGuess ? { estimate: { name: `guess ${k}`, when: ({ isGuess }: Row) => isGuess } } : {}
-      if (kind === "band") return Chart.band<Row>({ name, low: y, high: (row) => { const value = y(row); return value === null ? null : value + 3 } })
-      if (kind === "line") return Chart.line({ name, y, ...estimate })
-      const isStacked = kind.startsWith("stacked") && !isLog
-      return kind.endsWith("bar") ? Chart.bar({ name, y, ...estimate, ...(isStacked && { stack: "s" }) }) : Chart.area({ name, y, ...estimate, ...(isStacked && { stack: "s" }) })
+      if (kind === "band") return Chart.band<Row>({ name, curve, low: y, high: (row) => { const value = y(row); return typeof value === "number" ? value + 3 : value } })
+      if (kind === "line") return Chart.line({ name, y, curve, ...estimate })
+      if (kind === "dot") return Dots.dot({ name, y, ...estimate })
+      const stack = kind.startsWith("stacked") && !isLog ? { stack: "s" } : {}
+      return kind.endsWith("bar") ? Chart.bar({ name, y, ...estimate, ...stack }) : Chart.area({ name, y, curve, ...estimate, ...stack })
     }),
-    rules: rules.map((y, i) => ({ name: `Limit ${i}`, y: positive(y)! })).filter(({ y }) => !isLog || y > 0)
+    rules: rules.map((y, i) => ({ name: `Limit ${i}`, y: positive(y) })).filter(({ y }) => !isLog || y > 0),
+    periods: happened.map(({ at, wide }, i) => ({ name: `period ${i}`, from: placeOf(at), to: placeOf(at + wide) })),
+    events: happened.map(({ at }, i) => ({ name: `event ${i}`, at: placeOf(at) }))
   })
+  return isHidden ? chart.without(["mark 0"]) : chart
 }
 const sceneOf = (drawn: typeof Drawn.Type) => {
   const chart = chartOf(drawn)
@@ -82,6 +100,9 @@ const sceneOf = (drawn: typeof Drawn.Type) => {
   const { view } = drawn
   return Scene.make(chart, drawn, view === null ? undefined : { from: from + view.from * (to - from), to: from + (view.from + view.wide) * (to - from) })
 }
+/** Whether another row is so near that the two are at one place to a person. */
+const hasTwin = ({ chart, width, window }: Scene.Scene, position: number, least = 2) =>
+  [position - 1, position + 1].some((other) => Math.abs(chart.xs[other]! - chart.xs[position]!) * width < least * (window.to - window.from))
 
 /** The boxes of a path, one for each piece. */
 const boxesOf = (d: string) =>
@@ -92,7 +113,7 @@ const boxesOf = (d: string) =>
 
 describe("every chart", () => {
   it.prop("has only numbers that are numbers, and is an image that can be read", [Drawn], ([drawn]) => {
-    const { chart, layers, missing, ...rest } = sceneOf(drawn)
+    const { chart, layers, missing, slots: _, ...rest } = sceneOf(drawn)
     const wrong: Array<string> = []
     const look = (value: unknown, path: string) => {
       if (typeof value === "number" && !Number.isFinite(value)) wrong.push(`${path} is ${value}`)
@@ -140,12 +161,20 @@ describe("every chart", () => {
     for (const { width } of fields) assert.isAtLeast((width / 100) * scene.width, 1.9)
     for (let position = first; position < last; position++) {
       const { items, place } = Scene.read(scene, position)!
+      const px = 100 / scene.width
+      // A row that every mark knows is in no field, when no other row is so near that they share one.
+      if (items.length === chart.series.length && items.every(({ isMissing }) => !isMissing) && !hasTwin(scene, position, 6) && place > 0 && place < 100) {
+        const own = ((chart.middles[position]! - scene.window.from) / (scene.window.to - scene.window.from)) * 100
+        const field = fields.find(({ from, width }) => from + 1.6 * px < own && own < from + width - 1.6 * px)
+        assert.isUndefined(field, `every mark knows row ${position} at ${own}`)
+      }
       for (const { isMissing, series } of items) {
         if (!isMissing) continue
         unknown++
         // A bar that stands beside others has room of its own.
         const slot = chart.ends === undefined ? scene.slots.get(series) : undefined
-        const at = place + (slot === undefined || slot.width === 0 ? 0 : ((slot.offset + slot.width / 2) / scene.width) * 100)
+        const middle = chart.ends === undefined ? ((chart.xs[position]! - scene.window.from) / (scene.window.to - scene.window.from)) * 100 : place
+        const at = middle + (slot === undefined || slot.width === 0 ? 0 : ((slot.offset + slot.width / 2) / scene.width) * 100)
         if (at >= 0 && at <= 100) assert.isTrue(fields.some(({ from, width }) => from - 0.1 <= at && at <= from + width + 0.1), `${series.name} at ${position}, ${at}, is not in ${JSON.stringify(fields)}`)
       }
     }
@@ -165,16 +194,24 @@ describe("every chart", () => {
       for (const { isEstimate, isMissing, place: y, series, value } of items) {
         assert.strictEqual(isMissing, value === null)
         if (value === null || Number.isNaN(series.high[position]!)) continue
-        const x = ((chart.middles[position]! - scene.window.from) / (scene.window.to - scene.window.from)) * width
-        const isIn = x >= 0 && x <= width
+        // A part of nothing has no ink in a stack.
+        if (value === 0 && series.stack !== undefined) continue
+        const from = drawn.curve === "step" && series.kind !== "dot" ? chart.xs : chart.middles
+        const x = ((from[position]! - scene.window.from) / (scene.window.to - scene.window.from)) * width
+        const isIn = x >= 0 && x <= width && chart.middles[position]! <= scene.window.to && chart.middles[position]! >= scene.window.from
+        if (series.kind === "bar" && y !== undefined && value !== 0) {
+          // What is read of a bar is where it ends.
+          const bar = Scene.placesOf(scene, series).find((each) => each.position === position)
+          if (bar !== undefined) assert.isAtMost(Math.min(Math.abs(bar.y - y), Math.abs(bar.y + bar.height - y)), 0.01, `${series.name} at ${position}`)
+        }
         // With ends of its own, a scale may leave a value out. Else each one that is in view is in the plot.
         if (drawn.scale !== "fixed" && (isIn || series.kind === "bar")) assert.isDefined(y, `${series.name} at ${position} is ${value}, and out of the plot`)
-        if (y === undefined || isDense || (series.kind !== "line" && series.kind !== "area")) continue
+        if (y === undefined || !isIn || isDense || series.kind === "bar") continue
         const { guessed, settled } = paths.get(series)!
         const isThere = (places: ReadonlyArray<readonly [number, number]>) => places.some(([a, b]) => Math.abs(a - x) < 0.2 && Math.abs(b - (y / 100) * height) < 0.2)
         assert.isTrue(isThere(isEstimate ? guessed : settled), `${series.name} at ${position} is not drawn at ${x} ${(y / 100) * height}`)
         // Estimates are joined to the settled values beside them, and no other settled value is drawn as an estimate.
-        const isAlone = [position - 1, position + 1].every((other) => series.estimated?.[other] !== 1 && !(Math.abs(chart.xs[other]! - chart.xs[position]!) * width < 2 * (scene.window.to - scene.window.from)))
+        const isAlone = [position - 1, position + 1].every((other) => series.estimated?.[other] !== 1) && !hasTwin(scene, position)
         if (!isEstimate && isAlone && guessed.length > 0) {
           assert.isFalse(isThere(guessed), `${series.name} at ${position} is settled, and is drawn as an estimate`)
         }
@@ -182,8 +219,23 @@ describe("every chart", () => {
     }
   }, { arbitrary })
 
+  it.prop("says what happened where it is drawn, and nothing else", [Drawn], ([drawn]) => {
+    const scene = sceneOf(drawn)
+    const [first, last] = Scene.inView(scene)
+    if (first >= last) return
+    const readings = Array.from({ length: last - first }, (_, i) => Scene.read(scene, first + i)!)
+    const namesOf = (all: ReadonlyArray<{ readonly name: string }>) => [...new Set(all.map(({ name }) => name))].sort()
+    assert.deepStrictEqual(namesOf(readings.flatMap(({ events }) => events)), namesOf(scene.events.flatMap(({ events }) => events.map(({ event }) => event))))
+    assert.deepStrictEqual(namesOf(readings.flatMap(({ periods }) => periods)), namesOf(scene.periods.map(({ period }) => period)))
+    // An event is one moment, so it is said at one place.
+    for (const { events } of scene.events) {
+      for (const { event } of events) assert.strictEqual(new Set(readings.filter((reading) => reading.events.includes(event)).map(({ x }) => x)).size, 1, event.name)
+    }
+  }, { arbitrary })
+
   it.prop("has words on its scales that are apart, inside, and different", [Drawn], ([drawn]) => {
     const { letters, xTicks, yTicks, rules, ...size } = sceneOf(drawn)
+    assert.isTrue(xTicks.length > 0 || size.chart.length === 0 || size.width / letters < 150, "nothing says where it is on x")
     // For words, large letters are the same as a small plot.
     const [height, width] = [size.height / letters, size.width / letters]
     const boxes = xTicks.map(({ middle, text }) => ({ text, left: (middle / 100) * width - Scale.widthOf(text) / 2, right: (middle / 100) * width + Scale.widthOf(text) / 2 }))
@@ -196,8 +248,12 @@ describe("every chart", () => {
     assert.strictEqual(new Set(whole).size, whole.length, whole.join())
     assert.strictEqual(new Set(yTicks.map(({ text }) => text)).size, yTicks.length, yTicks.map(({ text }) => text).join())
     yTicks.forEach(({ place }, i) => i > 0 && assert.isAtLeast(((yTicks[i - 1]!.place - place) / 100) * height, 12))
-    const shown = rules.flatMap(({ isLeft, middle }) => (middle === undefined ? [] : [{ isLeft, y: (middle / 100) * height }]))
-    shown.forEach((one, i) => shown.slice(i + 1).forEach((other) => assert.isTrue(one.isLeft !== other.isLeft || Math.abs(one.y - other.y) >= 13, JSON.stringify(shown))))
+    const shown = rules.flatMap(({ isLeft, middle, words }) => {
+      const wide = Scale.widthOf(words)
+      return middle === undefined ? [] : [{ words, y: (middle / 100) * height, left: isLeft ? 0 : width - wide, right: isLeft ? wide : width }]
+    })
+    for (const { left, right } of shown) assert.isTrue(left >= -1 && right <= width + 1, JSON.stringify(shown))
+    shown.forEach((one, i) => shown.slice(i + 1).forEach((other) => assert.isTrue(one.right <= other.left || other.right <= one.left || Math.abs(one.y - other.y) >= 13, JSON.stringify(shown))))
   }, { arbitrary })
 })
 
@@ -250,12 +306,35 @@ describe("every value", () => {
     assert.notStrictEqual(write(one, { fine }), write(other, { fine }), `${one} and ${other}`)
   }, { arbitrary })
 
-  it.prop("on a scale has words of its own", [Real, Schema.Literals([0.0001, 0.02, 1, 3, 5000, 1e7]), Schema.Literals(["number", "percent", "money", "yen", "bytes", "duration"]), Locale], ([from, wide, name, locale]) => {
-    const chart = Chart.make([from, from + wide], { x: Chart.number((_, i) => i), y: { format: formats[name](locale), zero: false }, marks: [Chart.line({ name: "A", y: (value) => value })], locale })
-    const texts = Scene.make(chart, { width: 640, height: 400 }).yTicks.map(({ text }) => text)
-    assert.strictEqual(new Set(texts).size, texts.length, texts.join("; "))
-    assert.isAtLeast(texts.length, 2)
+  const wides = [0.0001, 0.02, 1, 3, 47, 900, 5000, 194_000, 1e7, 4e8]
+  it.prop("on a scale has words of its own, short ones, all in one unit", [Schema.Literals([0, 0, 1, 1000]), Schema.Literals(wides), Schema.Literals([1, 1.3, 2.2, 7]), Schema.Literals(["number", "percent", "money", "yen", "bytes", "duration"]), Locale, Schema.Literals([100, 240, 500])], ([from, wide, times, name, locale, height]) => {
+    const chart = Chart.make([from, from + wide * times], { x: Chart.number((_, i) => i), y: { format: formats[name](locale) }, marks: [Chart.line({ name: "A", y: (value) => value })], locale })
+    const texts = Scene.make(chart, { width: 640, height }).yTicks.map(({ text }) => text)
+    assert.isTrue(texts.length >= 2 && new Set(texts).size === texts.length, texts.join("; "))
+    // Without its numbers, only the unit is left: one "dia", and more "dias". A large number is short in its own way in each language, as in 500K and 1M.
+    const units = new Set(texts.map((text) => text.replace(/[\p{Nd}.,\s\u066b\u066c’'-]/gu, "").slice(0, 2)))
+    if (name === "bytes" || name === "duration" || name === "percent") assert.strictEqual(units.size, 1, texts.join("; "))
+    // Six digits are more than anyone reads at a glance, but for what is very small.
+    if (wide * times >= 0.1 && !(name === "percent" && wide > 47)) assert.isAtMost(Math.max(...texts.map((text) => (text.match(/\p{Nd}/gu) ?? []).length)), 6, texts.join("; "))
   }, { arbitrary })
+
+  it("has the steps of a clock when it is a time, and of a computer when it is data", () => {
+    const ticksOf = (format: Format.Write, most: number) => Scene.make(Chart.make([0, most], { x: Chart.number((_, i) => i), y: { format }, marks: [Chart.line({ name: "A", y: (value) => value })] }), { width: 640, height: 240 }).yTicks.map(({ text }) => text)
+    const [minute, hour, day] = [60_000, 3_600_000, 86_400_000]
+    assert.deepStrictEqual([0.004, 0.9, 700, 45_000, 194_000, 40 * minute, 5 * hour, 1.6 * day, 30 * day].map((most) => ticksOf(Format.duration("en"), most).join(" ")), [
+      "0μs 1μs 2μs 3μs 4μs",
+      "0ms 0.2ms 0.4ms 0.6ms 0.8ms 1ms",
+      "0ms 200ms 400ms 600ms 800ms",
+      "0s 10s 20s 30s 40s 50s",
+      "0m 1m 2m 3m 4m",
+      "0m 10m 20m 30m 40m",
+      "0h 1h 2h 3h 4h 5h",
+      "0d 0.5d 1d 1.5d 2d",
+      "0d 10d 20d 30d"
+    ])
+    assert.deepStrictEqual([900, 3e6, 1.2 * 1024 ** 3].map((most) => ticksOf(Format.bytes("en"), most).join(" ")), ["0 kB 0.25 kB 0.5 kB 0.75 kB 1 kB", "0 MB 1 MB 2 MB 3 MB", "0 GB 0.25 GB 0.5 GB 0.75 GB 1 GB 1.25 GB"])
+    assert.deepStrictEqual([0.004, 3, 9000, 45_000].map((most) => ticksOf(Format.money("en-US", "USD"), most).join(" ")), ["$0.00 $0.001 $0.002 $0.003 $0.004", "$0 $1 $2 $3", "$0 $2K $4K $6K $8K $10K", "$0 $10K $20K $30K $40K $50K"])
+  })
 
   it.prop("of time says which row it is, in every zone", [Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60_000 })), Schema.Literals([1000, 60_000, 900_000, 3_600_000, 86_400_000]), Schema.Literals(["Europe/Stockholm", "America/New_York", "Asia/Kolkata", "UTC", "Australia/Lord_Howe"]), Locale], ([minutes, step, name, locale]) => {
     const chart = Chart.make(Array.from({ length: 30 }, (_, i) => Date.UTC(2026, 9, 1) + minutes * 60_000 + i * step), { x: Chart.time((at) => at), marks: [Chart.line({ name: "A", y: () => 1 })], locale, zone: Zone.make(name) })
