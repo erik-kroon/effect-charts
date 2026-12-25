@@ -17,7 +17,7 @@ const text = `{
   ]
 }`
 
-/** Fails with a `SchemaError`, or with a `SpecError` that says where: `marks[0].field: No row has a field "p96"`. */
+/** Fails with a `SpecError` that says each mistake once, and where: `marks[0].field: No row has a field "p96". The first one has at, p95`. */
 export const drawing = Spec.decode(JSON.parse(text))
 
 /** In a page. */

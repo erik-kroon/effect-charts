@@ -12,6 +12,7 @@
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
+import * as SchemaIssue from "effect/SchemaIssue"
 import * as Charts from "./Chart.ts"
 import { dot } from "./Dots.ts"
 import * as Format from "./Format.ts"
@@ -156,10 +157,11 @@ export type Drawing =
   | { readonly type: "pie"; readonly title: string; readonly shares: Share.Shares; readonly hole: boolean }
   | { readonly type: "heatmap"; readonly title: string; readonly grid: Grids.Grid }
 
-/** A spec that has the right shape, and still cannot be drawn. */
+/** A spec that cannot be drawn. The message is made to be given back to whoever wrote it, and is never long. */
 export class SpecError extends Schema.TaggedError<SpecError>()("SpecError", {
-  /** Where in the spec, such as `marks[1].field`. The message begins with it too. */
+  /** Where the first mistake is, such as `marks[1].field`. The message begins with it too. */
   path: Schema.String,
+  /** One line for each kind of mistake: where it is first, what is wrong, and how many more places have it. */
   message: Schema.String
 }) {}
 
@@ -231,8 +233,9 @@ const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, S
   const odd = unfit(spec)
   if (odd !== undefined) return fail(...odd)
   const has = (field: string) => rows.length === 0 || rows.some((row) => Object.hasOwn(row, field))
-  if (!has(x.field)) return fail("x.field", `No row has a field "${x.field}"`)
-  if (x.to !== undefined && !has(x.to)) return fail("x.to", `No row has a field "${x.to}"`)
+  const noField = (field: string) => `No row has a field "${field}". The first one has ${Object.keys(rows[0]!).slice(0, 20).join(", ") || "none"}`
+  if (!has(x.field)) return fail("x.field", noField(x.field))
+  if (x.to !== undefined && !has(x.to)) return fail("x.to", noField(x.to))
   const names = marks.map(({ field, name }) => name ?? field)
   /** The first row with something else than a kind of value, or nothing, in a field. */
   const wrongIn = (field: string, kind: "number" | "boolean") => {
@@ -242,12 +245,12 @@ const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, S
   for (const [i, { estimate, field, low, stack }] of marks.entries()) {
     for (const [key, each] of [["field", field], ["low", low]] as const) {
       if (each === undefined) continue
-      if (!has(each)) return fail(`marks[${i}].${key}`, `No row has a field "${each}"`)
+      if (!has(each)) return fail(`marks[${i}].${key}`, noField(each))
       const wrong = wrongIn(each, "number")
       if (wrong !== undefined) return fail(...wrong)
     }
     if (estimate !== undefined) {
-      if (!has(estimate.field)) return fail(`marks[${i}].estimate.field`, `No row has a field "${estimate.field}"`)
+      if (!has(estimate.field)) return fail(`marks[${i}].estimate.field`, noField(estimate.field))
       const wrong = wrongIn(estimate.field, "boolean")
       if (wrong !== undefined) return fail(...wrong)
     }
@@ -370,6 +373,35 @@ export const make = (spec: Spec): Result.Result<Drawing, SpecError> => {
   }
 }
 
+/** A path as it is written in code: `rows[0].value`. */
+const pathText = (path: ReadonlyArray<PropertyKey>): string =>
+  path.reduce<string>((all, each) => (typeof each === "number" ? `${all}[${each}]` : `${all}${all === "" ? "" : "."}${String(each)}`), "")
+
+/** What stands at a place, short enough to be read. */
+const foundAt = (input: unknown, path: ReadonlyArray<PropertyKey>): string => {
+  const value = path.reduce<unknown>((all, key) => (typeof all === "object" && all !== null ? (all as Record<PropertyKey, unknown>)[key] : undefined), input)
+  const text = value === undefined ? "" : JSON.stringify(value) ?? ""
+  return text === "" ? "" : `, and got ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`
+}
+
+/** More kinds of mistakes than this are not told at once. Most of the others are gone with the first ones. */
+const mostKinds = 10
+
+/** All that a schema says is wrong. A mistake that is in a thousand rows is one mistake, so it is told once. */
+const together = (issue: SchemaIssue.Issue, input: unknown): SpecError => {
+  const kinds = new Map<string, { readonly path: string; readonly message: string; count: number }>()
+  for (const { message, path = [] } of SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues) {
+    const keys = path.map((each) => (typeof each === "object" ? each.key : each))
+    const kind = `${message} ${keys.map((key) => (typeof key === "number" ? "*" : String(key))).join(".")}`
+    const known = kinds.get(kind)
+    if (known !== undefined) known.count++
+    else kinds.set(kind, { path: pathText(keys) || "spec", message: message + (message.startsWith("Expected") ? foundAt(input, keys) : ""), count: 0 })
+  }
+  const all = [...kinds.values()]
+  const lines = all.slice(0, mostKinds).map(({ count, message, path }) => `${path}: ${message}${count === 0 ? "" : `. The same in ${count} more`}`)
+  return new SpecError({ path: all[0]?.path ?? "spec", message: [...lines, ...(all.length > mostKinds ? [`And ${all.length - mostKinds} other mistakes`] : [])].join("\n") })
+}
+
 const strict = { errors: "all", onExcessProperty: "error" } as const
 const decoders = {
   chart: Schema.decodeUnknownEffect(ChartSpec, strict),
@@ -380,7 +412,7 @@ const decoders = {
 const types = Object.keys(decoders)
 
 /** What is wrong is said of the type that was asked for, and not of the others too. */
-const decodeSpec = (given: unknown): Effect.Effect<Spec, Schema.SchemaError | SpecError> => {
+const decodeSpec = (given: unknown): Effect.Effect<Spec, SpecError> => {
   let input = given
   if (typeof given === "string") {
     try {
@@ -391,10 +423,10 @@ const decodeSpec = (given: unknown): Effect.Effect<Spec, Schema.SchemaError | Sp
   }
   const type = typeof input === "object" && input !== null && "type" in input ? input.type : undefined
   return typeof type === "string" && types.includes(type)
-    ? decoders[type as keyof typeof decoders](input)
+    ? Effect.mapError(decoders[type as keyof typeof decoders](input) as Effect.Effect<Spec, Schema.SchemaError>, ({ issue }) => together(issue, input))
     : Effect.fromResult(fail("type", `Expected one of ${types.join(", ")}, and got ${JSON.stringify(type) ?? "nothing"}`))
 }
 
 /** Reads anything into a drawing, also JSON that is still text. A field that nobody knows is an error too, since it is most often a name with a mistake in it. */
-export const decode = (input: unknown): Effect.Effect<Drawing, Schema.SchemaError | SpecError> =>
+export const decode = (input: unknown): Effect.Effect<Drawing, SpecError> =>
   Effect.flatMap(decodeSpec(input), (spec) => Effect.fromResult(make(spec)))

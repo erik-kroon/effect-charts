@@ -15,6 +15,7 @@ interface Cell {
 }
 declare const rows: ReadonlyArray<Row>
 declare const cells: ReadonlyArray<Cell>
+declare const errors: ReadonlyArray<{ readonly weekday: string; readonly hour: string; readonly count: number }>
 declare const durations: Float64Array
 
 export const Message = UiSchema.TaggedEnum({
@@ -82,6 +83,17 @@ export const heat = () =>
     rows: ["over 1 s", "300 ms to 1 s", "100 to 300 ms", "under 100 ms"],
     value: (cell) => cell.count,
     name: "Requests"
+  })
+
+export const week = () =>
+  // Names as columns, such as the hours of a day, in the order that you say. A cell that is not there is one that nobody knows.
+  Grid.make(errors, {
+    column: (cell) => cell.hour,
+    columns: Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")),
+    row: (cell) => cell.weekday,
+    rows: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    value: (cell) => cell.count,
+    name: "Errors"
   })
 
 export const histogram = () => {

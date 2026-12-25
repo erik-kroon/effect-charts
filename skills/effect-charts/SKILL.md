@@ -19,7 +19,7 @@ Read [the guide](../../docs/guide.md) for the part that you need. This page says
 | Named amounts | `Shares.make`, then `Ranking`. A `Pie` is for a few parts of one whole |
 | How often values come | `Bins.of`, then bars |
 | An image, or a server with no browser | `Svg.chart`, `Svg.heatmap`, `Svg.pie`, `Svg.ranking` |
-| A chart from JSON that you do not trust | `Spec.decode`. Its error says where and what, so give it back to the model |
+| A chart from JSON that you do not trust | `Spec.decode`. Its error says where and what, each mistake once, so give the whole message back to the model |
 
 ## The shape of it
 

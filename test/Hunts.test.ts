@@ -135,8 +135,25 @@ describe("a chart as JSON", () => {
     }))
   it.effect("says which names there are when one is wrong", () =>
     Effect.gen(function*() {
-      assert.match(yield* messageOf({ ...spec, colour: "red" }), /There is no such name here\. The names are type, title, locale, .*\n?.*colour/)
+      assert.match(yield* messageOf({ ...spec, colour: "red" }), /^colour: There is no such name here\. The names are type, title, locale, [a-zA-Z, ]+$/)
       assert.match(yield* messageOf({ type: "chart", title: "T", rows: [{ a: 1 }], x: { field: "a", kind: "number", from: 1 }, marks: [{ kind: "line", field: "a" }] }), /The names are field, kind, to, every, until/)
+    }))
+  it.effect("tells a mistake once, however many rows have it, with what it got", () =>
+    Effect.gen(function*() {
+      const rows = Array.from({ length: 1000 }, (_, i) => ({ name: `Product ${i}`, value: "12" }))
+      assert.strictEqual(yield* messageOf({ ...spec, rows }), `rows[0].value: Expected number | null, and got "12". The same in 999 more`)
+      const wrong = yield* Effect.flip(Spec.decode({ ...spec, title: 3, rows: [...rows, { name: 1, value: -4 }] }))
+      assert.deepStrictEqual([wrong._tag, wrong.path, wrong.message.split("\n")], ["SpecError", "title", [
+        `title: Expected string, and got 3`,
+        `rows[0].value: Expected number | null, and got "12". The same in 999 more`,
+        `rows[1000].name: Expected string, and got 1`,
+        `rows[1000].value: Expected a value greater than or equal to 0, and got -4`
+      ]])
+      // Neither what it got nor the number of kinds makes it long.
+      const names = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`name${i}`, 1]))
+      const long = yield* messageOf({ ...spec, title: ["x".repeat(5000)], ...names })
+      assert.isBelow(long.length, 3000)
+      assert.match(long, /\nAnd 31 other mistakes$/)
     }))
   it.effect("does not take the name of a part of every object for a colour", () =>
     Effect.gen(function*() {

@@ -200,6 +200,10 @@ layer(TestHost.layer(), { buildPerTest: true })("a figure", (it) => {
       const play = yield* HtmlPlay.make(Figure, { chart, label: "T", tooltip: withDifference })
       yield* play.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.5 }))
       yield* play.expect(box).toHaveText("1A5B6Difference: -1")
+      // The example of the guide makes up nothing where a value is not known.
+      const unknown = yield* HtmlPlay.make(Figure, { chart: Chart.make([1, 2], { x, marks: [Chart.line({ name: "A", y: (value) => (value === 2 ? null : value) }), Chart.line({ name: "B", y: () => 2 })] }), label: "T", tooltip: withDifference })
+      yield* unknown.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.5 }))
+      yield* unknown.expect(box).toHaveText("1ANo dataB2")
     }))
 
   it.effect("so has a heatmap, and it can go without its colours", () =>

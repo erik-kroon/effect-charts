@@ -354,6 +354,8 @@ const breaks = [
   ["a bin has its unit twice", "src/Bins.ts", "first.slice(0, -unit.length)", "first"],
   ["a chart as text is nothing", "src/Spec.ts", `typeof given === "string"`, "false"],
   ["a wrong name does not hear of the right ones", "src/Spec.ts", "Schema.Struct(fields).annotate(", "Schema.Struct(fields).annotate({}); (("],
+  ["a mistake in each row is told for each row", "src/Spec.ts", "if (known !== undefined) known.count++", "if (known !== undefined) kinds.set(kind + kinds.size, { ...known })"],
+  ["a mistake does not say what it got", "src/Spec.ts", `message.startsWith("Expected") ? foundAt(input, keys) : ""`, `""`],
   ["a trace cannot be zoomed", "src/Plot.ts", " || chart.step < 1 ? found", " ? found"],
   ["the box of the keys is off the screen", "src/Plot.ts", "above === model.above && isRight === model.isRight ? model", "true ? model"],
   ["the plot does not hear where the focus is", "src/Follow.ts", `for (const name of ["focus", "keydown"] as const)`, `for (const name of [] as Array<"focus">)`, "what the keys read has its box"],

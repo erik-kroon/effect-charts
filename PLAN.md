@@ -246,8 +246,8 @@ sums, the last value in the legend, your words in one place, and [a guide](docs/
 
 | What | Result |
 | --- | --- |
-| Tests | 405, and 93 checks in a browser |
-| Planted mistakes | 350, and each is found |
+| Tests | 406, and 93 checks in a browser |
+| Planted mistakes | 352, and each is found |
 | Effect 4.2.1 and a policy that refuses styles | Works now: nothing in the page has a style |
 | One cursor on a page of 20 charts | 1.0 ms of work for each move, and 95 of 100 moves under 1.4 ms by the clock. Charts out of sight draw nothing |
 | One cursor on 20 charts that can all be seen | 2.7 to 2.9 ms of work, with painting |
@@ -376,18 +376,22 @@ does not.
 charts, cash with a forecast in Swedish, a histogram beside a heatmap, an own look, and images on a server. They had the documents that each package
 has, and not its code.
 
-| | effect-charts | TanStack 1.6 | Recharts 3.11 |
-| --- | --- | --- | --- |
-| Compiled at the first run | **5 of 5** | 3 of 5 | **5 of 5** |
-| Wholly right at the first look | **2 of 5** | 0 of 5 | 1 of 5 |
-| Rounds until all were right | 7 | 9 | **5** |
-| Lines of code and CSS, without sample data | **about 310** | about 1,340 | about 1,240 |
-| Letters of documents read | 29,000 | 470,000 | **23,000** |
-| What the agent had to write itself: zone, gaps, forecast, table, spoken text, checked JSON | **none** | all | all |
+| | effect-charts, 25 December | TanStack 1.6 | Recharts 3.11 | effect-charts, 26 December |
+| --- | --- | --- | --- | --- |
+| Compiled at the first run | 5 of 5 | 3 of 5 | 5 of 5 | 5 of 5 |
+| Wholly right at the first look | 2 of 5 | 0 of 5 | 1 of 5 | **4 of 5** |
+| Rounds until all were right | 7 | 9 | 5 | **1** |
+| Lines of code and CSS, without sample data | about 310 | about 1,340 | about 1,240 | **about 300** |
+| Letters of documents read | 29,000 | 470,000 | **23,000** | 42,000 |
+| What the agent had to write itself: zone, gaps, forecast, table, spoken text, checked JSON | **none** | all | all | **none** |
 
-It is one agent for each, so a small difference says nothing. Recharts needed fewer rounds: four of our seven were in the dashboard, and the reasons
-are in the table of the fifth person. They are mended, and nobody has tried again since. The agent with Recharts got nothing from its documents, and
-wrote from what it had learned before. An agent has not learned this library, so its documents have to be enough.
+The last column is another fresh agent, after what misled the first one was mended, and with the skill beside the README and the guide. **It is no fair
+race:** our documents were made better with these very tasks, and those of the others were not. What it shows is that the causes are gone. It is one
+agent for each, so a small difference says nothing. The agent with Recharts got nothing from its documents, and wrote from what it had learned before.
+An agent has not learned this library, so its documents have to be enough.
+
+The same agent then gave the charts and an image the look of a company with one colour: right at the first look, in light and in dark, with 44 lines. Two
+rounds went to a mistake in its own test and to an error message that was 260,000 letters long. Such a message now tells each mistake once.
 
 Still not done, or not known: a real phone (left out for now), a screen reader, the examples inside Maple, and charts of more than a few hundred marks.
 

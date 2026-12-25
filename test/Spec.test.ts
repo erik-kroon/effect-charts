@@ -103,8 +103,8 @@ describe("a chart as JSON", () => {
     Effect.gen(function*() {
       const mark = base.marks[0]!
       const wrong: ReadonlyArray<readonly [spec: object, said: RegExp]> = [
-        [{ marks: [{ ...mark, field: "b" }] }, /^marks\[0\]\.field: No row has a field "b"$/],
-        [{ x: { field: "when", kind: "time" } }, /^x\.field: No row has a field "when"$/],
+        [{ marks: [{ ...mark, field: "b" }] }, /^marks\[0\]\.field: No row has a field "b"\. The first one has at, a$/],
+        [{ x: { field: "when", kind: "time" } }, /^x\.field: No row has a field "when"\. The first one has at, a$/],
         [{ rows: [{ at: "2026-01-01", a: "12" }] }, /^rows\[0\]\.a: Expected a number or null, and got "12"$/],
         [{ rows: [{ at: "2026-01-01", a: 1 }, { at: "yesterday", a: 1 }] }, /^rows\[1\]\.at: Expected a time .*"yesterday"$/],
         [{ rows: [{ at: "01/02/2026", a: 1 }] }, /^rows\[0\]\.at/],
