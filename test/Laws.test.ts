@@ -362,9 +362,17 @@ describe("every value", () => {
   ], ([first, step, name, locale, every]) => {
     const days = Array.from({ length: 8 }, (_, i) => (first + i * step) * 86_400_000)
     const of = (zone?: Zone.Zone) => Chart.make(days, { x: Chart.time((at) => at, every === "none" ? {} : { every }), marks: [Chart.line({ name: "A", y: () => 1 })], locale, ...(zone !== undefined && { zone }) })
-    const [there, plain] = [of(Zone.make(name)), of()]
-    const wordsOf = (chart: Chart.Chart) => [...Array.from({ length: chart.length }, (_, i) => chart.textAt(i)), ...Scene.make(chart).xTicks.map(({ text, under }) => `${text} ${under}`)]
-    assert.deepStrictEqual(wordsOf(there), wordsOf(plain))
+    const zone = Zone.make(name)
+    const [there, plain] = [of(zone), of()]
+    const namesOf = (chart: Chart.Chart) => Array.from({ length: chart.length }, (_, i) => chart.textAt(i))
+    assert.deepStrictEqual(namesOf(there), namesOf(plain))
+    /** The words of each tick, by the date that it stands at. */
+    const ticksOf = (chart: Chart.Chart) => new Map(Scene.make(chart).xTicks.map(({ text, under, value }) => [chart.zone?.toLocal(value) ?? value, { text, under }]))
+    const [own, usual] = [ticksOf(there), ticksOf(plain)]
+    // When the clock changes, a day has 23 hours or 25 and stands a little to the side, so one word more or less can have room.
+    if (new Set(days.map((at) => zone.toUtc(at) - at)).size === 1) return assert.deepStrictEqual(own, usual)
+    assert.isTrue(own.size > 1 && [...own.keys()].every((at) => at % 86_400_000 === 0))
+    for (const [at, { text }] of own) if (usual.has(at)) assert.strictEqual(text, usual.get(at)!.text)
   }, { arbitrary })
 
   it.prop("of time says which row it is, in every zone", [Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60_000 })), Schema.Literals([1000, 60_000, 900_000, 3_600_000, 86_400_000]), Schema.Literals(["Europe/Stockholm", "America/New_York", "Asia/Kolkata", "UTC", "Australia/Lord_Howe"]), Locale], ([minutes, step, name, locale]) => {
