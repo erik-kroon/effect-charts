@@ -1,4 +1,5 @@
 // Ticks: the round numbers and the calendar dates that a scale shows, and how they are written. Pure functions.
+import type { Zone } from "./Zone.ts"
 
 /** The round step, 1, 2 or 5 times a power of ten, that gives about `count` steps between `from` and `to`. */
 export const stepOf = (from: number, to: number, count: number): number => {
@@ -33,6 +34,19 @@ export const nice = (from: number, to: number, step: number): readonly [number, 
   Math.max(to, Math.ceil(to / step - 1e-9) * step + 0)
 ]
 
+/** Another way to place values than side by side at the same distance. `Log.log` is one. */
+export interface YScale {
+  /** Where a value stands. NaN is a value with no place. */
+  readonly place: (value: number) => number
+  /** The ends of the scale in places, and the values that get a tick. */
+  readonly scaleOf: (from: number, to: number, count: number) => {
+    readonly from: number
+    readonly to: number
+    readonly ticks: ReadonlyArray<number>
+  }
+  readonly texts: (values: ReadonlyArray<number>, locale: string) => ReadonlyArray<string>
+}
+
 const second = 1000
 const minute = 60 * second
 const hour = 60 * minute
@@ -56,26 +70,45 @@ const timeSteps: ReadonlyArray<readonly [length: number, unit: "ms" | "week" | "
 /** What a time tick is a start of. It decides how the tick is written. */
 export type TimeUnit = "year" | "month" | "day" | "minute" | "second" | "ms"
 
-/** Calendar dates in UTC: the start of a year, a month, a Monday, a day, an hour. */
-export const timeTicks = (from: number, to: number, count: number): ReadonlyArray<number> => {
+/** A tick of a time scale: the time, and what the clock shows then. */
+export interface TimeTick {
+  readonly at: number
+  readonly local: number
+}
+
+/** Calendar dates: the start of a year, a month, a Monday, a day, an hour. In UTC unless there is a zone. */
+export const timeTicks = (from: number, to: number, count: number, zone?: Zone): ReadonlyArray<TimeTick> => {
+  const toLocal = zone?.toLocal ?? ((at: number) => at)
+  const toUtc = zone?.toUtc ?? ((local: number) => local)
   const rough = (to - from) / Math.max(1, count)
-  if (!(rough > 0) || !Number.isFinite(rough)) return [from]
-  const [, unit, every] = timeSteps.find(([length]) => length >= rough * 0.75) ?? timeSteps[timeSteps.length - 1]!
-  const all: Array<number> = []
+  if (!(rough > 0) || !Number.isFinite(rough)) return [{ at: from, local: toLocal(from) }]
+  const [length, unit, every] = timeSteps.find(([length]) => length >= rough * 0.75) ?? timeSteps[timeSteps.length - 1]!
+  const all: Array<TimeTick> = []
+  const add = (at: number, local: number) => {
+    // An hour that the clock went past gives the same time as the one after it.
+    if (at >= from && at <= to && (all.length === 0 || at > all[all.length - 1]!.at)) all.push({ at, local })
+  }
+  if (unit === "ms" && length < hour) {
+    // Under an hour, the time is counted and not the clock. So an hour that comes twice has its ticks twice.
+    for (let at = Math.ceil(from / every) * every; at <= to && all.length < 1000; at += every) add(at, toLocal(at))
+    return all
+  }
+  const [low, high] = [toLocal(from) - 2 * hour, toLocal(to) + 2 * hour]
   if (unit === "ms" || unit === "week") {
     // 1 January 1970 was a Thursday, so the first Monday is 4 days later.
     const offset = unit === "week" ? 4 * day : 0
-    for (let at = Math.ceil((from - offset) / every) * every + offset; at <= to && all.length < 1000; at += every) all.push(at)
+    for (let local = Math.floor((low - offset) / every) * every + offset; local <= high && all.length < 1000; local += every) {
+      add(toUtc(local), local)
+    }
     return all
   }
-  const start = new Date(from)
+  const start = new Date(low)
   const months = unit === "year" ? every * 12 : every
-  let month = Math.floor((start.getUTCFullYear() * 12 + start.getUTCMonth()) / months) * months
-  for (; all.length < 1000; month += months) {
-    const at = new Date(0)
-    at.setUTCFullYear(Math.floor(month / 12), month % 12, 1)
-    if (at.getTime() > to) return all
-    if (at.getTime() >= from) all.push(at.getTime())
+  for (let month = Math.floor((start.getUTCFullYear() * 12 + start.getUTCMonth()) / months) * months; all.length < 1000; month += months) {
+    const date = new Date(0)
+    date.setUTCFullYear(Math.floor(month / 12), month % 12, 1)
+    if (date.getTime() > high) return all
+    add(toUtc(date.getTime()), date.getTime())
   }
   return all
 }
@@ -171,24 +204,29 @@ export const areYears = (all: ArrayLike<number>): boolean => {
   return all.length > 0
 }
 
-/** Every step from one time to the next: a unit of the calendar, or a number of milliseconds. */
+/** How often something comes: a unit of the calendar, or a number of milliseconds. */
 export type Every = "year" | "month" | "week" | "day" | "hour" | "minute" | "second" | number
 
 const lengths = { second, minute, hour, day, week: 7 * day, month: 30.4 * day, year: 365.25 * day }
 
 /** The times between two rows where a row should have been. A row may come up to half a step late. */
-export const missingBetween = (from: number, to: number, every: Every, most: number): ReadonlyArray<number> => {
+export const missingBetween = (from: number, to: number, every: Every, most: number, zone?: Zone): ReadonlyArray<number> => {
   const length = typeof every === "number" ? every : lengths[every]
+  const isMonths = every === "month" || every === "year"
+  // A day with summer time can have 23 or 25 hours, so days are counted in the calendar.
+  const local = zone === undefined || typeof every === "number" || length < day ? undefined : zone.toLocal(from)
+  const start = local ?? from
   const all: Array<number> = []
   for (let k = 1; all.length <= most; k++) {
-    let at = from + k * length
-    if (every === "month" || every === "year") {
-      const date = new Date(from)
+    let at = start + k * length
+    if (isMonths) {
+      const date = new Date(start)
       const month = date.getUTCMonth() + k * (every === "year" ? 12 : 1)
       // The 31st of a month becomes the last day of a shorter one.
       const last = new Date(Date.UTC(date.getUTCFullYear(), month + 1, 0)).getUTCDate()
-      at = Date.UTC(date.getUTCFullYear(), month, Math.min(last, date.getUTCDate())) + (((from % day) + day) % day)
+      at = Date.UTC(date.getUTCFullYear(), month, Math.min(last, date.getUTCDate())) + (((start % day) + day) % day)
     }
+    if (local !== undefined) at = zone!.toUtc(at)
     if (!(at <= to - length / 2)) break
     all.push(at)
   }
@@ -204,7 +242,7 @@ const fullFormats: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
   ms: { day: "numeric", month: "short", ...timeFormats.second, fractionalSecondDigits: 3 }
 }
 
-/** Writes one time in full, as fine as `unit` and no finer. */
+/** Writes what a clock and a calendar show, as fine as `unit` and no finer. */
 export const timeText = (at: number, locale: string, unit: TimeUnit): string =>
   timeFormat(locale, `full ${unit}`, fullFormats[unit]).format(at)
 

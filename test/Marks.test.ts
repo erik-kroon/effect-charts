@@ -1,0 +1,110 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Schema } from "effect"
+import { Chart, Log, Scene } from "../src/index.ts"
+
+const x = Chart.number<number>((_, i) => i)
+const a = { name: "A", y: (value: number) => value }
+const size = { width: 640, height: 240 }
+const Positive = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1e9 }))
+
+describe("a scale of tens", () => {
+  const sceneOf = (values: ReadonlyArray<number>, mark = Chart.line, y: Chart.Y = {}) =>
+    Scene.make(Chart.make(values, { x, y: { scale: Log.log, ...y }, marks: [mark(a)] }), size)
+
+  it.prop("gives each ten the same room, and leaves no value outside", [Schema.Array(Positive).check(Schema.isMinLength(1))], ([values]) => {
+    const scene = sceneOf(values)
+    for (const { value, y } of Scene.placesOf(scene, scene.chart.series[0]!)) {
+      assert.isTrue(y >= -0.01 && y <= 100.01)
+      assert.closeTo(y, (100 * (scene.to - Math.log10(value))) / (scene.to - scene.from), 0.01)
+    }
+    const { yTicks } = scene
+    assert.isTrue(yTicks.length >= 2 && yTicks.length <= 14, `${yTicks.length} ticks`)
+    yTicks.slice(1).forEach((tick, i) => assert.isTrue(tick.value > yTicks[i]!.value && tick.place < yTicks[i]!.place))
+    assert.strictEqual(new Set(yTicks.map(({ text }) => text)).size, yTicks.length)
+  })
+
+  it("has ticks that people know", () => {
+    assert.deepStrictEqual(sceneOf([1, 1000]).yTicks.map(({ text }) => text), ["1", "3", "10", "30", "100", "300", "1,000"])
+    assert.deepStrictEqual(sceneOf([1, 90]).yTicks.map(({ text }) => text), ["1", "2", "5", "10", "20", "50", "100"])
+    assert.deepStrictEqual(sceneOf([0.001, 1e9]).yTicks.map(({ text }) => text).slice(-1), ["1B"])
+    assert.deepStrictEqual(sceneOf([210, 480]).yTicks.map(({ value }) => value), [200, 250, 300, 350, 400, 450, 500])
+  })
+
+  it("reads a zero as zero, does not draw it, and counts it", () => {
+    const scene = sceneOf([10, 0, -5, 100])
+    const [series] = scene.chart.series
+    const item = Scene.read(scene, 1)!.items[0]!
+    assert.deepStrictEqual([item.text, item.isMissing, item.place, series!.unplaced, series!.unknown], ["0", false, undefined, 2, 0])
+    assert.strictEqual(scene.missing.fields.length, 0)
+  })
+
+  it("lets a bar stand on the floor, wherever that is", () => {
+    const scene = sceneOf([10, 1000], Chart.bar)
+    const [low, high] = Scene.placesOf(scene, scene.chart.series[0]!)
+    assert.closeTo(low!.y + low!.height, 100, 0.01)
+    assert.closeTo(high!.y + high!.height, 100, 0.01)
+    assert.strictEqual(scene.from, 1)
+    assert.isTrue(scene.isCut)
+  })
+
+  it("refuses marks that stand on each other", () => {
+    assert.throws(() => Chart.make([1], { x, y: { scale: Log.log }, marks: [Chart.bar({ ...a, stack: "s" })] }), /stand on each other/)
+  })
+})
+
+describe("a rule", () => {
+  it("is always on the scale, at its value", () => {
+    const scene = Scene.make(Chart.make([1, 2, 3], { x, marks: [Chart.line(a)], rules: [{ name: "Limit", y: 80 }] }), size)
+    assert.strictEqual(scene.to, 80)
+    assert.deepStrictEqual(scene.rules.map(({ place, text }) => [place, text]), [[0, "80"]])
+    assert.strictEqual(Scene.make(Chart.make([1, 1000], { x, y: { scale: Log.log }, marks: [Chart.line(a)], rules: [{ name: "L", y: 100 }] }), size).rules[0]!.place, 33.333)
+  })
+
+  it("is left out when it is outside the ends that you give", () => {
+    assert.deepStrictEqual(Scene.make(Chart.make([1], { x, y: { domain: [0, 10] }, marks: [Chart.line(a)], rules: [{ name: "L", y: 80 }] }), size).rules, [])
+  })
+})
+
+describe("periods and events", () => {
+  const chart = Chart.make(Array.from({ length: 11 }, (_, i) => i), {
+    x,
+    marks: [Chart.line(a)],
+    periods: [{ name: "Incident", from: 2, to: 4 }, { name: "Later", from: 20, to: 30 }, { name: "Before", from: -5, to: 1 }],
+    events: [{ name: "C", at: 9 }, { name: "A", at: 5 }, { name: "B", at: 5.05 }, { name: "D", at: 40 }]
+  })
+
+  it("stand where they were, cut at the edges, and are gone when out of view", () => {
+    const { events, periods } = Scene.make(chart, size)
+    assert.deepStrictEqual(periods.map(({ from, period, width }) => [period.name, from, width]), [["Incident", 20, 20], ["Before", 0, 10]])
+    assert.deepStrictEqual(events.map(({ events, place }) => [events.map(({ event }) => event.name).join(), place]), [["A,B", 50], ["C", 90]])
+  })
+
+  it("come apart when one looks closer", () => {
+    assert.strictEqual(Scene.make(chart, size, { from: 4.9, to: 5.2 }).events.length, 2)
+  })
+
+  it("are read out at the row that is nearest", () => {
+    const scene = Scene.make(chart, size)
+    assert.deepStrictEqual([4, 5, 9].map((at) => Scene.read(scene, at)!.events.map(({ name }) => name)), [[], ["A", "B"], ["C"]])
+  })
+})
+
+describe("a chart without one of its marks", () => {
+  const chart = Chart.make([1, 2], {
+    x,
+    marks: [Chart.bar({ ...a, stack: "s" }), Chart.bar({ name: "B", y: () => 100, stack: "s" }), Chart.bar({ name: "C", y: () => 5, stack: "s" })]
+  })
+
+  it("lets the others stand on each other, with the colours they had, on a scale of their own", () => {
+    const left = chart.without(["B"])
+    assert.deepStrictEqual(left.series.map(({ low, name, tone }) => [name, tone, [...low]]), [["A", 1, [0, 0]], ["C", 3, [1, 2]]])
+    assert.isBelow(Scene.make(left).to, 10)
+    assert.deepStrictEqual(left.all.map(({ name }) => name), ["A", "B", "C"])
+  })
+
+  it("is the same chart again for the same names, and whole again for none", () => {
+    assert.strictEqual(chart.without(["B"]), chart.without(["B", "nobody"]))
+    assert.deepStrictEqual(chart.without(["B"]).without([]).series.map(({ low }) => [...low]), chart.series.map(({ low }) => [...low]))
+    assert.strictEqual(chart.without([]), chart)
+  })
+})

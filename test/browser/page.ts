@@ -1,7 +1,9 @@
 import { Effect, Layer } from "effect"
 import { BrowserHost, HtmlHydrate } from "effect/ui/html"
 import * as data from "../../demo/data.ts"
-import { Chart, Figure, Scene } from "../../src/index.ts"
+import { Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { Chart, Figure, PlotGroup, Scene } from "../../src/index.ts"
 import * as path from "../../src/internal/path.ts"
 
 // What the browser checks call. `run.mjs` opens the page and asks.
@@ -65,7 +67,30 @@ const boxes = () =>
       return `${node.tagName} ${[x, y, width, height].map((side) => side.toFixed(1)).join(" ")}`
     })
 
+/** Two charts that belong together, and what the group told. */
+const told: Array<unknown> = []
+const Pair = Html.component({ name: "Pair", model: Schema.Struct({ clicks: Schema.Number }), message: Schema.Union([Schema.Struct({ told: Schema.Unknown }), Schema.Literal("ClickedPlot")]) }).make({
+  init: () => ({ clicks: 0 }),
+  update: ($, message) => {
+    if (message === "ClickedPlot") return $.evolve({ clicks: $.model.clicks + 1 })
+    told.push(message.told)
+    return $.model
+  },
+  view: (h, { clicks }) =>
+    PlotGroup(h, {
+      props: { zoom: true },
+      onEmit: (event) => ({ told: event }),
+      view: () =>
+        h.div.attr("data-clicks", String(clicks)).children(
+          h.div.on("click", "ClickedPlot").children(Figure(h, { key: "one", props: { chart: data.latency(145), label: "one" } })),
+          Figure(h, { key: "two", props: { chart: data.latency(140, 7), label: "two" } })
+        )
+    })
+})
+
 const page = {
+  told: () => told,
+  pair: () => void Effect.runFork(Layer.launch(BrowserHost.mount(Pair, {}, app()))),
   difference,
   boxes,
   mount: (name: Name) => void Effect.runFork(Layer.launch(BrowserHost.mount(Figure, { chart: charts[name], label: name }, app()))),

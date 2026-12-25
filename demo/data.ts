@@ -1,4 +1,4 @@
-import { Chart } from "../src/index.ts"
+import { Chart, Log, Zone } from "../src/index.ts"
 
 // Made-up amounts of a made-up company.
 
@@ -54,3 +54,36 @@ export const latency = (n: number, seed = 1) => {
     ]
   })
 }
+
+// One night of a made-up service: a release, then an incident, in the time of Stockholm.
+
+const night = Date.UTC(2026, 11, 23, 21)
+const minutes = Array.from({ length: 240 }, (_, i) => night + i * 60_000)
+const isBad = (i: number) => i >= 96 && i < 131
+const share = (i: number, phase: number) => 0.2 + 0.09 * Math.sin(i / 17 + phase) + 0.02 * Math.sin(i * 2.3 + phase)
+const about = {
+  x: Chart.time<number>((at) => at, { every: "minute" }),
+  zone: Zone.make("Europe/Stockholm"),
+  locale: "en-GB",
+  periods: [{ name: "Incident", from: minutes[96]!, to: minutes[131]!, color: "#e23d3e" }],
+  events: [{ name: "Release 41", at: minutes[92]! }, { name: "Release 42", at: minutes[133]! }, { name: "Flag on", at: minutes[134]! }]
+}
+const percent = (value: number) => `${Math.round(value * 100)}%`
+
+export const cpu = Chart.make(minutes, {
+  ...about,
+  y: { format: percent, include: [1] },
+  rules: [{ name: "Limit", y: 0.8 }],
+  marks: ["user", "system", "wait"].map((name, k) =>
+    Chart.area({ name, stack: "cpu", y: (_, i) => share(i, k * 2) + (isBad(i) ? 0.1 : 0) })
+  )
+})
+
+export const wait = Chart.make(minutes.filter((_, i) => i < 150 || i > 170), {
+  ...about,
+  y: { scale: Log.log, format: (value) => (value >= 1000 ? `${value / 1000} s` : `${Math.round(value)} ms`) },
+  marks: [
+    Chart.line({ name: "p99", y: (at, i) => (isBad(i) ? 2100 : 90) * (1 + 0.3 * Math.sin(at / 4e5)) }),
+    Chart.line({ name: "p50", y: (at, i) => (isBad(i) ? 60 : 12) * (1 + 0.2 * Math.sin(at / 3e5)) })
+  ]
+})

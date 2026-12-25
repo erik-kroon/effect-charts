@@ -33,11 +33,11 @@ describe("the ticks of numbers", () => {
 
 describe("the ticks of time", () => {
   it("are starts of months, also after a month of 28 days", () => {
-    assert.deepStrictEqual(Scale.timeTicks(utc(2026, 0, 15), utc(2026, 5, 2), 5), [1, 2, 3, 4, 5].map((month) => utc(2026, month)))
+    assert.deepStrictEqual(Scale.timeTicks(utc(2026, 0, 15), utc(2026, 5, 2), 5).map(({ at }) => at), [1, 2, 3, 4, 5].map((month) => utc(2026, month)))
   })
 
   it("are Mondays when they are weeks", () => {
-    const ticks = Scale.timeTicks(utc(2026, 11, 1), utc(2027, 0, 20), 7)
+    const ticks = Scale.timeTicks(utc(2026, 11, 1), utc(2027, 0, 20), 7).map(({ at }) => at)
     assert.isTrue(ticks.length > 4 && ticks.every((at) => new Date(at).getUTCDay() === 1))
   })
 

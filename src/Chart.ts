@@ -24,8 +24,10 @@ import * as Hash from "effect/Hash"
 import * as Schema from "effect/Schema"
 import type { Column, Curve } from "./internal/path.ts"
 import { extent } from "./internal/path.ts"
-import type { Every } from "./Scale.ts"
+import type { Every, YScale } from "./Scale.ts"
 import { finestOf, isWhole, missingBetween, numberText, timeText } from "./Scale.ts"
+
+import type { Zone } from "./Zone.ts"
 
 export type { Every } from "./Scale.ts"
 
@@ -60,7 +62,7 @@ export interface TimeOptions {
   readonly text?: (at: number) => string
 }
 
-/** Rows at a time. Ticks and dates are in UTC. Give dates as "2026-01-01": a browser reads "2026-1-1" as a local time. */
+/** Rows at a time. Ticks and dates are in UTC, or in the `zone` of the chart. Give dates as "2026-01-01": a browser reads "2026-1-1" as a local time. */
 export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, options?: TimeOptions): X<A> => ({
   kind: "time",
   at,
@@ -133,13 +135,39 @@ export const area = <A>(options: AreaOptions<A>): Mark<A> => ({ kind: "area", op
 /** A bar from zero to each value. */
 export const bar = <A>(options: BarOptions<A>): Mark<A> => ({ kind: "bar", options })
 
+/** A line across the chart at a value, such as a limit. The scale always has it. */
+export interface Rule {
+  readonly name: string
+  readonly y: number
+  /** The words for the value. */
+  readonly text?: string
+  readonly color?: string
+}
+
+/** A part of x that something was true for, such as an incident. */
+export interface Period {
+  readonly name: string
+  readonly from: Time
+  readonly to: Time
+  readonly color?: string
+}
+
+/** Something that happened at one place on x, such as a release. */
+export interface Event {
+  readonly name: string
+  readonly at: Time
+  readonly color?: string
+}
+
 export interface Y {
+  /** `Log.log` for a scale where each step is ten times the one before. Such a scale has no zero. */
+  readonly scale?: YScale
   /**
    * Whether the scale always has zero. It does unless this is `false`, since a scale from another number makes a small change
    * look large. Bars and areas always have zero.
    */
   readonly zero?: boolean
-  /** Values that the scale always has, such as a limit. */
+  /** Values that the scale always has. The scale still grows past them when a value does. */
   readonly include?: ReadonlyArray<number>
   /** The exact ends of the scale, whatever the values are. A mark is cut where it goes outside. */
   readonly domain?: readonly [from: number, to: number]
@@ -155,6 +183,11 @@ export interface Options<in A> {
   readonly x: X<A>
   readonly y?: Y
   readonly marks: ReadonlyArray<Mark<A>>
+  readonly rules?: ReadonlyArray<Rule>
+  readonly periods?: ReadonlyArray<Period>
+  readonly events?: ReadonlyArray<Event>
+  /** Where the clock and the calendar are read, from `Zone.make`. UTC without it. */
+  readonly zone?: Zone
   /** The language of numbers and dates, such as "sv-SE". It is "en" unless you say, the same on a server and in a browser. */
   readonly locale?: string
   /** What is read out in place of a value that nobody knows. "No data" unless you say. */
@@ -178,11 +211,14 @@ export interface Series {
   readonly tone: number
   readonly curve: Curve
   readonly stack: string | undefined
+  /** What a person reads. */
   readonly values: Column
-  /** Where the mark starts and ends on y. For a line, both are its values. */
+  /** Where the mark starts and ends on y, as places on the scale. For a line, both are its values. */
   readonly low: Column
   readonly high: Column
-  /** The lowest and the highest known value. */
+  /** How many values are known and have no place on the scale, such as zero on a scale of tens. */
+  readonly unplaced: number
+  /** The lowest and the highest place. */
   readonly extent: readonly [low: number, high: number] | undefined
   /** How many values nobody knows, and which rows have nothing to do with the mark. */
   readonly unknown: number
@@ -250,13 +286,13 @@ const inOrder = <A>(rows: ArrayLike<A>, x: X<A>): Placed => {
 const mostAdded = 1_000_000
 
 /** Puts a place where each row that did not come should have been. */
-const withMissing = ({ order, xs }: Placed, every: Every): Placed => {
+const withMissing = ({ order, xs }: Placed, every: Every, zone: Zone | undefined): Placed => {
   const places: Array<number> = []
   const indexes: Array<number> = []
   let added = 0
   for (let i = 0; i < xs.length; i++) {
     if (i > 0) {
-      const missing = missingBetween(xs[i - 1]!, xs[i]!, every, mostAdded - added)
+      const missing = missingBetween(xs[i - 1]!, xs[i]!, every, mostAdded - added, zone)
       added += missing.length
       if (added > mostAdded) throw new RangeError(`Chart.time: with every ${every}, more than a million rows are missing`)
       for (const at of missing) {
@@ -283,12 +319,13 @@ const partsOf = (estimated: Uint8Array | undefined, length: number): ReadonlyArr
   return parts
 }
 
-const stackKey = ({ kind, options }: Mark<never>): string | undefined =>
-  options.stack === undefined ? undefined : `${kind} ${options.stack}`
+type Stacked = Pick<Series, "kind" | "stack">
+
+const stackKey = ({ kind, stack }: Stacked): string | undefined => (stack === undefined ? undefined : `${kind} ${stack}`)
 
 /** Puts the marks of each stack on each other. What is above zero and what is below grow away from it on their own. */
-const stacked = (marks: ReadonlyArray<Mark<never>>, values: ReadonlyArray<Column>, length: number) => {
-  const zero = marks.some(({ kind }) => kind !== "line") ? new Float64Array(length) : new Float64Array(0)
+const stacked = (marks: ReadonlyArray<Stacked>, values: ReadonlyArray<Column>, length: number, floor: number) => {
+  const zero = new Float64Array(marks.some(({ kind }) => kind !== "line") ? length : 0).fill(floor)
   const tops = new Map<string, readonly [up: Column, down: Column]>()
   const spans = marks.map((mark, index) => {
     const own = values[index]!
@@ -353,15 +390,29 @@ export class Chart {
   readonly y: Y
   readonly locale: string
   readonly missing: string
+  readonly rules: ReadonlyArray<Rule>
+  readonly periods: ReadonlyArray<{ readonly period: Period; readonly from: number; readonly to: number }>
+  /** What happened, from left to right. */
+  readonly events: ReadonlyArray<{ readonly event: Event; readonly at: number }>
+  readonly zone: Zone | undefined
   /** The least distance between two rows. A bar has this much room. */
   readonly step: number
+  /** The names of the marks that are not shown. */
+  readonly hidden: ReadonlyArray<string>
   /** How many rows have no place on x. They cannot be drawn, so check this when your data can hold a wrong date. */
   readonly skipped: number
+  readonly #fields: ConstructorParameters<typeof Chart>[0]
+  readonly #without = new Map<string, Chart>()
   readonly #order: Int32Array | undefined
   readonly #xText: (position: number) => string
   readonly #name: ((position: number) => string) | undefined
 
   constructor(fields: {
+    readonly hidden: ReadonlyArray<string>
+    readonly rules: ReadonlyArray<Rule>
+    readonly periods: Chart["periods"]
+    readonly events: Chart["events"]
+    readonly zone: Zone | undefined
     readonly kind: X<never>["kind"]
     readonly xs: Column
     readonly order: Int32Array | undefined
@@ -371,10 +422,19 @@ export class Chart {
     readonly missing: string
     readonly step: number
     readonly skipped: number
+    readonly all: ReadonlyArray<Series>
+    readonly write: (at: number) => string
+    readonly format: (value: number) => string
     readonly xText: (position: number) => string
     readonly name: ((position: number) => string) | undefined
   }) {
+    this.#fields = fields
     this.kind = fields.kind
+    this.hidden = fields.hidden
+    this.rules = fields.rules
+    this.periods = fields.periods
+    this.events = fields.events
+    this.zone = fields.zone
     this.xs = fields.xs
     this.series = fields.series
     this.y = fields.y
@@ -412,6 +472,37 @@ export class Chart {
     return this.#name?.(position)
   }
 
+  /** The words for a value that no row has to have, such as a limit. */
+  valueText(value: number): string {
+    return this.#fields.format(value)
+  }
+
+  /** The words for a place on x that no row has to be at. */
+  xText(at: number): string {
+    return this.#fields.write(at)
+  }
+
+  /**
+   * The same chart without some of its marks. What is left keeps its colours, stands on what is left under it, and gets the
+   * whole scale. The same names give the same chart again.
+   */
+  without(names: ReadonlyArray<string>): Chart {
+    const hidden = this.#fields.all.filter(({ name }) => names.includes(name)).map(({ name }) => name)
+    if (hidden.length === this.hidden.length && hidden.every((name) => this.hidden.includes(name))) return this
+    const key = JSON.stringify(hidden)
+    const known = this.#without.get(key)
+    if (known !== undefined) return known
+    const series = restacked(this.#fields.all.filter(({ name }) => !hidden.includes(name)), this.length, this.y)
+    const made = new Chart({ ...this.#fields, series, hidden })
+    this.#without.set(key, made)
+    return made
+  }
+
+  /** Every mark, also those that are not shown. */
+  get all(): ReadonlyArray<Series> {
+    return this.#fields.all
+  }
+
   /** Whether no mark has a known value. */
   get isEmpty(): boolean {
     return this.series.every(({ values }) => values.every((value) => value !== value))
@@ -427,17 +518,27 @@ export class Chart {
   }
 }
 
+/** Puts marks on each other again, after one of them is gone. */
+const restacked = (all: ReadonlyArray<Series>, length: number, { scale }: Y): ReadonlyArray<Series> => {
+  if (all.every(({ stack }) => stack === undefined)) return all
+  const spans = stacked(all, all.map(({ values }) => values), length, 0)
+  return all.map((series, index) => (series.stack === undefined || scale !== undefined ? series : { ...series, ...spans[index]! }))
+}
+
 /** A chart as a prop, or as a part of a Model. */
 export const ChartSchema: Schema.declare<Chart> = Schema.declare((value): value is Chart => value instanceof Chart)
 
 /** Reads the rows into a chart. The rows may come in any order. */
 export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
-  const { x, y = {}, marks, locale = "en", missing = "No data" } = options
+  const { events = [], locale = "en", marks, missing = "No data", periods = [], rules = [], x, y = {}, zone } = options
+  if (y.scale !== undefined && marks.some(({ options }) => options.stack !== undefined)) {
+    throw new RangeError("Chart.make: marks cannot stand on each other when the scale of y has no zero")
+  }
   if (y.domain !== undefined && !(y.domain[0] < y.domain[1])) {
     throw new RangeError(`Chart.make: the domain of y goes from ${y.domain[0]} to ${y.domain[1]}, and has to go up`)
   }
   const known = inOrder(rows, x)
-  const { xs, order } = x.every === undefined ? known : withMissing(known, x.every)
+  const { xs, order } = x.every === undefined ? known : withMissing(known, x.every, zone)
   const length = xs.length
   const rowOf = (position: number) => (order === undefined ? position : order[position]!)
   const format = y.format ?? numberText(locale)
@@ -463,10 +564,20 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     return { values, unknown, absent, estimated, extent: extent(values, [0, length]) }
   })
 
-  const spans = stacked(marks, read.map(({ values }) => values), length)
+  // On a scale of its own, a mark is drawn at the place of each value, and a bar stands on the floor of the plot.
+  const { scale } = y
+  const placed = read.map((each) => {
+    if (scale === undefined) return { high: each.values, extent: each.extent, unplaced: 0 }
+    const high = each.values.map(scale.place)
+    const known = (all: Column) => all.reduce((count, value) => (value === value ? count + 1 : count), 0)
+    return { high, extent: extent(high, [0, length]), unplaced: known(each.values) - known(high) }
+  })
+  const kinds = marks.map(({ kind, options: { stack } }): Stacked => ({ kind, stack }))
+  const spans = stacked(kinds, placed.map(({ high }) => high), length, scale === undefined ? 0 : -1e300)
 
   const series = marks.map(({ kind, options }, index): Series => {
-    const { absent, estimated, extent, unknown, values } = read[index]!
+    const { absent, estimated, unknown, values } = read[index]!
+    const { extent, unplaced } = placed[index]!
     const { text } = options
     return {
       kind,
@@ -479,6 +590,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
       values,
       ...spans[index]!,
       extent,
+      unplaced,
       unknown,
       absent,
       estimated,
@@ -494,11 +606,20 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
 
   const nameOf = x.name
   const name = nameOf === undefined ? undefined : (position: number) => nameOf(rows[rowOf(position)]!, rowOf(position))
-  const unit = x.kind === "time" && x.text === undefined ? finestOf(xs) : "day"
-  const write = x.text ?? (x.kind === "time" ? (at: number) => timeText(at, locale, unit) : numberText(locale, xs))
+  const toLocal = zone?.toLocal ?? ((at: number) => at)
+  const unit = x.kind === "time" && x.text === undefined ? finestOf(zone === undefined ? xs : xs.map(toLocal)) : "day"
+  const write = x.text ?? (x.kind === "time" ? (at: number) => timeText(toLocal(at), locale, unit) : numberText(locale, xs))
   const least = marks.some(({ kind }) => kind === "bar") ? leastStep(xs) : Number.POSITIVE_INFINITY
 
   return new Chart({
+    hidden: [],
+    all: series,
+    write,
+    format,
+    rules,
+    periods: periods.map((period) => ({ period, from: toNumber(period.from), to: toNumber(period.to) })),
+    events: events.map((event) => ({ event, at: toNumber(event.at) })).sort((one, other) => one.at - other.at),
+    zone,
     kind: x.kind,
     xs,
     order,

@@ -46,3 +46,16 @@ jobs:
       - run: npm run browser
         env:
           BROWSER: ${{ matrix.browser }}
+
+  # It shows the numbers of a quiet machine. It does not fail the run, since no two runners are as fast.
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run speed || true

@@ -6,10 +6,9 @@ import { launch } from "../test/browser/chrome.mjs"
 
 const at = (file) => new URL(file, import.meta.url).pathname
 let failed = 0
-/** `isLater` is a limit that belongs to a phase that is not built yet. It is shown, and does not fail. */
-const gate = (what, value, most, unit, isLater = false) => {
-  if (!(value <= most) && !isLater) failed++
-  console.log(`${value <= most ? "ok   " : isLater ? "LATER" : "OVER "} ${what.padEnd(66)} ${value.toFixed(1).padStart(7)} ${unit}, at most ${most}`)
+const gate = (what, value, most, unit) => {
+  if (!(value <= most)) failed++
+  console.log(`${value <= most ? "ok   " : "OVER "} ${what.padEnd(66)} ${value.toFixed(1).padStart(7)} ${unit}, at most ${most}`)
 }
 
 mkdirSync(at("out"), { recursive: true })
@@ -29,15 +28,28 @@ const page = await browser.newPage()
 page.on("pageerror", (error) => { failed++; console.log("ERROR", String(error)) })
 await page.goto(`file://${at("out/index.html")}`)
 const run = (name, ...input) => page.evaluate(([name, input]) => window.speed[name](...input), [name, input])
+const session = await page.context().newCDPSession(page)
+await session.send("Performance.enable")
+const counted = async () => {
+  const { metrics } = await session.send("Performance.getMetrics")
+  return ["ScriptDuration", "RecalcStyleDuration", "LayoutDuration"].reduce((sum, each) => sum + metrics.find(({ name }) => name === each).value * 1000, 0)
+}
+/** What Chrome itself counts as work for each move: script, style and layout. On a busy computer the clock says much more. */
+const moves = async (...input) => {
+  const before = await counted()
+  const result = await run("move", ...input)
+  return { ...result, work: ((await counted()) - before) / 90 }
+}
 
 const many = await run("mount", 20, 145, 9)
 gate("20 finished charts of 3 x 145 mount", many.p50, 5, "ms")
-const move = await run("move", 20, 145, false)
+const move = await moves(20, 145, false)
+gate("a pointer moves over 1 of 20 charts, the work of a move", move.work, 1, "ms")
 gate("a pointer moves over 1 of 20 charts, 95 of 100 times", move.p95, 2, "ms")
-const linked = await run("move", 20, 145, true)
+const linked = await moves(20, 145, true)
 if (linked.charts !== 20) { failed++; console.log(`OVER  only ${linked.charts} of 20 charts followed`) }
-// Phase 2 brings linked charts of their own. The page here links them by hand.
-gate("one cursor moves on all 20 charts, 95 of 100 times", linked.p95, 2, "ms", true)
+gate("one cursor moves on all 20 charts, the work of a move", linked.work, 2, "ms")
+gate("one cursor moves on all 20 charts, 95 of 100 times", linked.p95, 2, "ms")
 for (const [rows, most] of [[10_000, 2], [100_000, 5], [1_000_000, 16]]) {
   const { newData, zoom, zoomToHalf } = await run("scene", rows)
   gate(`3 x ${rows.toLocaleString("en")} new values become paths`, newData, most, "ms")

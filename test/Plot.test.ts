@@ -21,9 +21,9 @@ const chart = chartOf(rows)
 const plot = HtmlLocator.role("slider", { name: "Cash per month" })
 const props = { chart, label: "Cash per month" }
 const reading = Locator.className("ec-reading")
-const stopped = PlotEvents.StoppedReading()
+const stopped = PlotEvents.Read({ row: undefined, x: null })
 const read = (row: number, x = row) => PlotEvents.Read({ row, x })
-const moved = (across: number) => Followed.Moved({ across })
+const moved = (across: number, down = 0.5) => Followed.Moved({ across, down })
 
 layer(TestHost.layer(), { buildPerTest: true })("a chart", (it) => {
   it.effect("is read with the keys, from the latest settled row on", () =>
@@ -154,7 +154,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart", (it) => {
         view: (h, isLater) =>
           h.div.children(
             h.button.on("click", Message.ClickedNext()).children("Next"),
-            Figure(h, { props: { chart: isLater ? second : first, label: "Cash per month" }, onEmit: { Read: () => undefined, StoppedReading: () => undefined } })
+            Figure(h, { props: { chart: isLater ? second : first, label: "Cash per month" }, onEmit: () => undefined })
           )
       })
       const play = yield* HtmlPlay.make(Parent, {})

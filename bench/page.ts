@@ -1,8 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { BrowserHost, Html } from "effect/ui/html"
-import { UiSchema } from "effect/ui"
 import { latency, wave } from "../demo/data.ts"
-import { Chart, Figure, Scene } from "../src/index.ts"
+import { Chart, Figure, PlotGroup, Scene } from "../src/index.ts"
 
 // What `speed.mjs` measures, in a page. Every number is script and layout, up to where the page could be painted.
 
@@ -10,20 +9,15 @@ const frame = () => new Promise<number>((resolve) => requestAnimationFrame(() =>
 const at = (all: Array<number>, part: number) => all.sort((one, other) => one - other)[Math.floor(all.length * part)]!
 const settle = () => void document.body.getBoundingClientRect()
 
-/** Many finished charts on one page, with or without one cursor over all of them. */
-const Message = UiSchema.TaggedEnum({ Read: { x: Schema.NullOr(Schema.Number) } })
+/** Many finished charts on one page, with or without a group around them. */
 const pageOf = (charts: ReadonlyArray<Chart.Chart>, isLinked: boolean) =>
-  Html.component({ name: "Page", model: Schema.Struct({ x: Schema.NullOr(Schema.Number) }), message: Message }).make({
-    init: () => ({ x: null }),
-    update: ($, { x }) => $.evolve({ x }),
-    view: (h, { x }) =>
-      h.div.children(charts.map((chart, i) =>
-        Figure(h, {
-          key: String(i),
-          props: { chart, label: `Chart ${i}`, ...(isLinked && { reading: x }) },
-          onEmit: { Read: ({ x }) => (isLinked ? Message.Read({ x }) : undefined), StoppedReading: () => (isLinked ? Message.Read({ x: null }) : undefined) }
-        })
-      ))
+  Html.component({ name: "Page", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => {
+      const all = () => h.div.children(charts.map((chart, i) => Figure(h, { key: String(i), props: { chart, label: `Chart ${i}` }})))
+      return isLinked ? PlotGroup(h, { props: { zoom: true }, view: all }) : all()
+    }
   })
 
 const mount = async (component: ReturnType<typeof pageOf>, count: number) => {

@@ -1,6 +1,6 @@
 import { Effect, Layer, Schema } from "effect"
 import { BrowserHost, Html } from "effect/ui/html"
-import { Figure } from "../src/index.ts"
+import { Figure, PlotGroup } from "../src/index.ts"
 import * as data from "./data.ts"
 
 const charts = [
@@ -14,7 +14,18 @@ const charts = [
 const Demo = Html.component({ name: "Demo", model: Schema.Null, message: Schema.Never }).make({
   init: () => null,
   update: ($) => $.model,
-  view: (h) => h.main.children(charts.map(([label, chart]) => h.section.key(label).children(h.h2(label), Figure(h, { key: label, props: { chart, label } }))))
+  view: (h) => h.main.children(
+    PlotGroup(h, {
+      props: { zoom: true },
+      view: () =>
+        h.div.class("group").children(
+          ([["CPU, with a limit and an incident", data.cpu], ["Response time, on a scale of tens", data.wait]] as const).map(([label, chart]) =>
+            h.section.key(label).children(h.h2(label), Figure(h, { key: label, props: { chart, label } }))
+          )
+        )
+    }),
+    charts.map(([label, chart]) => h.section.key(label).children(h.h2(label), Figure(h, { key: label, props: { chart, label } })))
+  )
 })
 
 BrowserHost.mount(Demo, {}, document.getElementById("app")!).pipe(Layer.launch, Effect.runFork)
