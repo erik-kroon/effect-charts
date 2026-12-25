@@ -8,6 +8,7 @@
  * | --- | --- |
  * | `ec-mark` | One mark. Its CSS `color` is the colour of the mark. `data-tone` is its number in the theme, and `data-faded` says that another one is lit |
  * | `ec-area`, `ec-bars`, `ec-line`, `ec-points` | The parts of a mark. With `data-estimate`, the part is not settled. A line with `data-dense` has more points than there is room for |
+ * | `ec-dots` | The dots of a mark that has only dots |
  * | `ec-missing`, `ec-hatching` | Where a value is missing: the field, and the lines in it |
  * | `ec-grid`, `ec-zero` | The lines of the scale |
  * | `ec-tick` | The words of a scale |
@@ -17,10 +18,16 @@
  */
 import type { Html } from "effect/ui/html"
 import type { Chart, Series } from "./Chart.ts"
+import { entriesOf } from "./internal/labels.ts"
 import { widthOf } from "./Scale.ts"
 import type { Layer, Marked, Reading, Scene } from "./Scene.ts"
 
 const at = (place: number): string => `${place}%`
+
+// Lines and fields go from one side of the plot to the other.
+const upright = (place: number) => ({ x1: at(place), x2: at(place), y1: "0%", y2: "100%" })
+const level = (place: number) => ({ x1: "0%", x2: "100%", y1: at(place), y2: at(place) })
+const over = ({ from, width }: { readonly from: number; readonly width: number }) => ({ x: at(from), width: at(width), y: "0%", height: "100%" })
 
 /** The colour of a mark: the next one of the theme, or its own. */
 export const colorOf = ({ color, tone }: Series) => (color === undefined ? { "data-tone": String(tone) } : { color })
@@ -30,6 +37,7 @@ const pen = { fill: "none", stroke: "currentColor", "vector-effect": "non-scalin
 
 const layer = <M>(h: Html.H<M>, { area, estimate, isDense, line, points, series }: Layer, isFaded: boolean) => {
   const fill = series.kind === "bar" ? "ec-bars" : "ec-area"
+  const dots = series.kind === "dot" ? "ec-dots" : "ec-points"
   const part = (name: string, d: string, isEstimate: boolean) =>
     d !== "" &&
     h.path.key(`${name} ${isEstimate}`).class(name).attrs({
@@ -43,8 +51,8 @@ const layer = <M>(h: Html.H<M>, { area, estimate, isDense, line, points, series 
     part(fill, estimate.area, true),
     part("ec-line", line, false),
     part("ec-line", estimate.line, true),
-    part("ec-points", points, false),
-    part("ec-points", estimate.points, true)
+    part(dots, points, false),
+    part(dots, estimate.points, true)
   )
 }
 
@@ -69,14 +77,14 @@ export const grid = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("grid").children(
     scene.yTicks.map(({ place, value }) =>
       h.line.key(String(value)).class(value === 0 ? "ec-zero" : "ec-grid")
-        .attrs({ x1: "0%", x2: "100%", y1: at(place), y2: at(place) })
+        .attrs(level(place))
     )
   )
 
 /** The room of the row that is read, for a chart with bars. Draw it under the marks. */
 export const band = <M>(h: Html.H<M>, { band }: Reading) =>
   band !== undefined &&
-  h.rect.key("band").class("ec-band").attrs({ x: at(band.from), width: at(band.width), y: "0%", height: "100%" })
+  h.rect.key("band").class("ec-band").attrs(over(band))
 
 /** Where something was true for a while. Draw it under the marks. */
 export const periods = <M>(h: Html.H<M>, scene: Scene) =>
@@ -85,11 +93,8 @@ export const periods = <M>(h: Html.H<M>, scene: Scene) =>
       h.rect.key(`${name} ${from}`).class("ec-period").attrs({
         color,
         "data-period": name,
-        x: at(from),
         // What was over at once can still be seen.
-        width: at(Math.max(width, 0.3)),
-        y: "0%",
-        height: "100%"
+        ...over({ from, width: Math.max(width, 0.3) })
       })
     )
   )
@@ -99,7 +104,7 @@ export const rules = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("rules").children(
     scene.rules.map(({ place, rule: { color, name }, text }) =>
       h.g.key(name).class("ec-rule").attrs({ color, "data-rule": name }).children(
-        h.line.attrs({ x1: "0%", x2: "100%", y1: at(place), y2: at(place) }),
+        h.line.attrs(level(place)),
         // Under the line when there is no room over it.
         h.svgText.class("ec-note").attrs({ x: "100%", y: at(place), dy: place < 8 ? "1.2em" : "-0.4em", "text-anchor": "end" })
           .children(`${name} ${text}`)
@@ -113,7 +118,7 @@ export const events = <M>(h: Html.H<M>, scene: Scene) =>
     scene.events.map(({ events, place }) =>
       h.g.key(String(events[0]!.at)).class("ec-event").attrs({ color: events[0]!.event.color, "data-event": events[0]!.event.name })
         .children(
-          h.line.attrs({ x1: at(place), x2: at(place), y1: "0%", y2: "100%" }),
+          h.line.attrs(upright(place)),
           h.circle.attrs({ cx: at(place), cy: "0%", r: events.length > 1 ? "7" : "3.5" }),
           events.length > 1 &&
             h.svgText.attrs({ x: at(place), y: "0%", dy: "0.33em", "text-anchor": "middle" }).children(String(events.length))
@@ -122,18 +127,19 @@ export const events = <M>(h: Html.H<M>, scene: Scene) =>
   )
 
 /** The part that a drag has marked so far. Draw it over the marks. */
-export const marked = <M>(h: Html.H<M>, { from, width }: Marked) =>
-  h.rect.key("marked").class("ec-marked").attrs({ x: at(from), width: at(width), y: "0%", height: "100%" })
+export const marked = <M>(h: Html.H<M>, marked: Marked) =>
+  h.rect.key("marked").class("ec-marked").attrs(over(marked))
 
 /** A line at a place that is read in another chart, where this one has no row. */
 export const place = <M>(h: Html.H<M>, across: number) =>
-  h.line.key("place").class("ec-cursor").attrs({ x1: at(across), x2: at(across), y1: "0%", y2: "100%" })
+  h.line.key("place").class("ec-cursor").attrs(upright(across))
 
 /** A line at the row that is read, and a point on each line. Draw it over the marks. */
 export const cursor = <M>(h: Html.H<M>, reading: Reading) =>
   h.g.key("cursor").children(
-    reading.band === undefined &&
-      h.line.class("ec-cursor").attrs({ x1: at(reading.place), x2: at(reading.place), y1: "0%", y2: "100%" }),
+    // Dots do not stand over each other, so there is nothing to line up.
+    reading.band === undefined && reading.items.some(({ series }) => series.kind !== "dot") &&
+      h.line.class("ec-cursor").attrs(upright(reading.place)),
     ...reading.items.map(({ isEstimate, place, series }) =>
       place !== undefined && series.kind !== "bar" &&
       h.circle.key(series.name).class("ec-dot").attrs({
@@ -147,15 +153,15 @@ export const cursor = <M>(h: Html.H<M>, reading: Reading) =>
   )
 
 /** The words of the y scale, in an element of its own at the side of the plot, as wide as the longest of them. */
-export const yAxis = <M>(h: Html.H<M>, scene: Scene) => {
-  const longest = scene.yTicks.reduce((most, { text }) => Math.max(most, widthOf(text)), 1)
+export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
+  const longest = yTicks.reduce((most, { text }) => Math.max(most, widthOf(text)), 1)
   return h.svg.key("y").class("ec-axis").attrs({
     width: `${Math.ceil((longest + 3) / 1.2) / 10}em`,
     height: "100%",
     overflow: "visible",
     "aria-hidden": "true"
   }).children(
-    scene.yTicks.map(({ place, text, value }) =>
+    yTicks.map(({ place, text, value }) =>
       h.svgText.key(String(value)).class("ec-tick").attrs({ x: "100%", y: at(place), dy: "0.32em", "text-anchor": "end" })
         .children(text)
     )
@@ -163,10 +169,10 @@ export const yAxis = <M>(h: Html.H<M>, scene: Scene) => {
 }
 
 /** The words of the x scale, in an element of its own under the plot. */
-export const xAxis = <M>(h: Html.H<M>, scene: Scene) =>
+export const xAxis = <M>(h: Html.H<M>, { xTicks }: Pick<Scene, "xTicks">) =>
   h.svg.key("x").class("ec-axis").attrs({ width: "100%", height: "1.5em", overflow: "visible", "aria-hidden": "true" })
     .children(
-      scene.xTicks.map(({ anchor, place, text, value }) =>
+      xTicks.map(({ anchor, place, text, value }) =>
         h.svgText.key(String(value)).class("ec-tick").attrs({ x: at(place), y: "1.1em", "text-anchor": anchor })
           .children(text)
       )
@@ -188,6 +194,8 @@ export const sample = <M>(h: Html.H<M>, series: Series, isEstimate = false) =>
         fill: "currentColor",
         "data-estimate": isEstimate ? "" : undefined
       })
+      : series.kind === "dot"
+      ? h.circle.class("ec-dots").attrs({ cx: "7", cy: "5", r: "3.5", fill: "currentColor" })
       : h.path.class("ec-line").attrs({
         d: "M1 5H13",
         fill: "none",
@@ -196,11 +204,6 @@ export const sample = <M>(h: Html.H<M>, series: Series, isEstimate = false) =>
         "data-estimate": isEstimate ? "" : undefined
       })
   )
-
-/** The name of what is not settled yet, beside a sample of how it looks. */
-const estimateOf = <M>(h: Html.H<M>, series: Series) =>
-  series.estimated !== undefined && series.estimateName !== undefined &&
-  h.li.key(`${series.name} estimate`).children(sample(h, series, true), series.estimateName)
 
 /** Whether a chart needs its names. With only one, the title of the chart says it. */
 export const hasLegend = ({ all }: Chart): boolean =>
@@ -213,27 +216,22 @@ export interface LegendHandlers<M> {
   readonly onPoint: (name: string | null) => M
 }
 
-/** The names of the marks and of their estimates. With more than one mark, each name is a button. */
-export const legend = <M>(h: Html.H<M>, { all }: Chart, hidden: ReadonlyArray<string>, { onPoint, onPress }: LegendHandlers<M>) =>
+/** The names of the marks and of their estimates. With more than one mark, the name of each is a button. */
+export const legend = <M>(h: Html.H<M>, chart: Chart, hidden: ReadonlyArray<string>, { onPoint, onPress }: LegendHandlers<M>) =>
   h.ul.key("legend").class("ec-legend").children(
-    all.flatMap((series) => {
-      const { name } = series
-      const isShown = !hidden.includes(name)
-      return [
-        h.li.key(name).children(
-          all.length === 1 ? [sample(h, series), name] : h.button.class("ec-entry")
-            .attrs({ type: "button", "aria-pressed": isShown ? "true" : "false" })
-            .on("click", ({ ctrl, meta, shift }) => onPress(name, ctrl || meta || shift))
-            // A finger does not point at a name before it presses it.
-            .on("pointerenter", ({ pointerType }) => (pointerType === "touch" ? undefined : onPoint(name)))
-            .on("pointerleave", onPoint(null))
-            .on("focus", onPoint(name))
-            .on("blur", onPoint(null))
-            .children(sample(h, series), name)
-        ),
-        isShown && estimateOf(h, series)
-      ]
-    })
+    entriesOf(chart, hidden).map(({ isEstimate, key, name, series }) =>
+      h.li.key(key).children(
+        isEstimate || chart.all.length === 1 ? [sample(h, series, isEstimate), name] : h.button.class("ec-entry")
+          .attrs({ type: "button", "aria-pressed": hidden.includes(name) ? "false" : "true" })
+          .on("click", ({ ctrl, meta, shift }) => onPress(name, ctrl || meta || shift))
+          // A finger does not point at a name before it presses it.
+          .on("pointerenter", ({ pointerType }) => (pointerType === "touch" ? undefined : onPoint(name)))
+          .on("pointerleave", onPoint(null))
+          .on("focus", onPoint(name))
+          .on("blur", onPoint(null))
+          .children(sample(h, series), name)
+      )
+    )
   )
 
 /** What the chart says about a row: its time or name, then the value and the name of each mark, then what happened. */
@@ -255,26 +253,30 @@ export const notes = <M>(h: Html.H<M>, chart: Chart) =>
     ...chart.events.map(({ at, event: { name } }, i) => h.li.key(`event ${i}`).children(`${name}: ${chart.xText(at)}`))
   )
 
-/** Every row as a table, for those who would rather read it, or cannot see the chart. */
-export const table = <M>(h: Html.H<M>, chart: Chart, label: string) =>
+/** A table with a column for each mark. */
+const columns = <M>(
+  h: Html.H<M>,
+  { series }: Chart,
+  label: string,
+  rows: ReadonlyArray<string>,
+  cell: (series: Series, row: number, column: number) => string
+) =>
   h.table.class("ec-table").children(
     h.caption(label),
-    h.thead(h.tr.children(h.td(), ...chart.series.map(({ name }) => h.th.key(name).attr("scope", "col").children(name)))),
+    h.thead(h.tr.children(h.td(), ...series.map(({ name }) => h.th.key(name).attr("scope", "col").children(name)))),
     h.tbody.children(
-      Array.from({ length: chart.length }, (_, position) =>
-        h.tr.key(String(position)).children(
-          h.th.attr("scope", "row").children(chart.textAt(position)),
-          ...chart.series.map((series) =>
-            h.td.key(series.name).children(
-              series.absent?.[position] === 1 ? "" : series.textAt(position),
-              // Nobody hears a dash, so the words say what is an estimate.
-              series.estimated?.[position] === 1 && series.estimateName !== undefined ? ` (${series.estimateName})` : ""
-            )
-          )
-        )
+      rows.map((row, i) =>
+        h.tr.key(String(i)).children(h.th.attr("scope", "row").children(row), ...series.map((each, k) => h.td.key(each.name).children(cell(each, i, k))))
       )
     )
   )
+
+/** Every row as a table, for those who would rather read it, or cannot see the chart. */
+export const table = <M>(h: Html.H<M>, chart: Chart, label: string) =>
+  columns(h, chart, label, Array.from(chart.xs, (_, position) => chart.textAt(position)), ({ absent, estimated, estimateName, textAt }, position) =>
+    (absent?.[position] === 1 ? "" : textAt(position)) +
+    // Nobody hears a dash, so the words say what is an estimate.
+    (estimated?.[position] === 1 && estimateName !== undefined ? ` (${estimateName})` : ""))
 
 /** The words of a summary. */
 export interface SummaryWords {
@@ -287,29 +289,18 @@ export interface SummaryWords {
 /** The first, last, lowest and highest value of each mark, and where they are. For a chart with too many rows for a table. */
 export const summary = <M>(h: Html.H<M>, chart: Chart, label: string, words: SummaryWords) => {
   const found = chart.series.map(({ values }) => {
-    const at = { first: -1, last: -1, lowest: -1, highest: -1 }
+    let at: [first: number, last: number, lowest: number, highest: number] | undefined
     values.forEach((value, i) => {
       if (value !== value) return
-      if (at.first < 0) at.first = at.lowest = at.highest = i
-      at.last = i
-      if (value < values[at.lowest]!) at.lowest = i
-      if (value > values[at.highest]!) at.highest = i
+      at ??= [i, i, i, i]
+      at[1] = i
+      if (value < values[at[2]]!) at[2] = i
+      if (value > values[at[3]]!) at[3] = i
     })
     return at
   })
-  return h.table.class("ec-table").children(
-    h.caption(label),
-    h.thead(h.tr.children(h.td(), ...chart.series.map(({ name }) => h.th.key(name).attr("scope", "col").children(name)))),
-    h.tbody.children(
-      (["first", "last", "lowest", "highest"] as const).map((which) =>
-        h.tr.key(which).children(
-          h.th.attr("scope", "row").children(words[which]),
-          ...chart.series.map((series, i) => {
-            const at = found[i]![which]
-            return h.td.key(series.name).children(at < 0 ? chart.missing : `${series.textAt(at)}, ${chart.textAt(at)}`)
-          })
-        )
-      )
-    )
-  )
+  return columns(h, chart, label, [words.first, words.last, words.lowest, words.highest], (series, i, k) => {
+    const at = found[k]?.[i]
+    return at === undefined ? chart.missing : `${series.textAt(at)}, ${chart.textAt(at)}`
+  })
 }

@@ -20,7 +20,7 @@ export type Curve = "straight" | "smooth" | "step"
 export type Range = readonly [first: number, last: number]
 
 /** A tenth of a pixel is as fine as anyone can see, and keeps the path short. `+ 0` turns -0 into 0. */
-const round = (value: number): number => Math.round(value * 10) / 10 + 0
+export const round = (value: number): number => Math.round(value * 10) / 10 + 0
 
 /** The first index whose value is `at` or more. `xs` goes up. */
 export const lowerBound = (xs: Column, at: number): number => {
@@ -65,8 +65,8 @@ export const nearest = (xs: Column, at: number): number => {
 
 /** The lowest and the highest known value of a range, or `undefined` when none is known. */
 export const extent = (ys: Column, [first, last]: Range): readonly [number, number] | undefined => {
-  let low = Number.POSITIVE_INFINITY
-  let high = Number.NEGATIVE_INFINITY
+  let low = Infinity
+  let high = -Infinity
   for (let i = first; i < last; i++) {
     const y = ys[i]!
     if (y < low) low = y
@@ -90,7 +90,7 @@ export const isDense = ([first, last]: Range, view: Pick<View, "width">): boolea
  * How far a path may go outside the plot. It is cut there, since a browser draws a dashed line as a solid one when it runs ten
  * thousand plots away, and no line at all when it runs a million. A dash here means that something is not settled.
  */
-const margin = 10
+export const margin = 10
 
 interface Box {
   readonly left: number
@@ -99,17 +99,17 @@ interface Box {
   readonly foot: number
 }
 
-const boxOf = ({ height, width }: View): Box => ({ left: -margin, right: width + margin, top: -margin, foot: height + margin })
+export const boxOf = ({ height, width }: View): Box => ({ left: -margin, right: width + margin, top: -margin, foot: height + margin })
 
-const isIn = ({ foot, left, right, top }: Box, x: number, y: number): boolean => x >= left && x <= right && y >= top && y <= foot
+export const isIn = ({ foot, left, right, top }: Box, x: number, y: number): boolean => x >= left && x <= right && y >= top && y <= foot
 
 /** A place on y. A number too large to count with stands very far away instead. */
-const placeY = (view: View, value: number): number => {
+export const placeY = (view: View, value: number): number => {
   const y = ((view.toY - value) / (view.toY - view.fromY)) * view.height
   return Math.max(-1e15, Math.min(1e15, y))
 }
 
-const placeX = (view: View, value: number): number => ((value - view.fromX) / (view.toX - view.fromX)) * view.width
+export const placeX = (view: View, value: number): number => ((value - view.fromX) / (view.toX - view.fromX)) * view.width
 
 /** Draws straight lines, and leaves out what is outside the box. */
 class Pen {
@@ -464,7 +464,8 @@ export const bars = (
   view: View,
   slot: Slot,
   isEnd: (index: number) => boolean,
-  isDrawn: (index: number) => boolean
+  isDrawn: (index: number) => boolean,
+  ends?: Column
 ): string => {
   if (slot.width < thinnest) return denseArea(xs, low, high, range, view)
   const [first, last] = range
@@ -475,22 +476,25 @@ export const bars = (
     const from = low[i]!
     const to = high[i]!
     if (from !== from || to !== to || !isDrawn(i)) continue
-    const x = placeX(view, xs[i]!) + slot.offset
-    if (x > box.right || x + slot.width < box.left) continue
+    const start = placeX(view, xs[i]!)
+    // A row that is a part of x has a bar as wide as itself, but for a pixel between it and the next.
+    const width = ends === undefined ? slot.width : Math.max(0.5, placeX(view, ends[i]!) - start - 1)
+    const x = ends === undefined ? start + slot.offset : start + 0.5
+    if (x > box.right || x + width < box.left) continue
     const y = within(placeY(view, from))
     const end = within(placeY(view, to))
     // Not a part of the bar is in the plot.
     if (y === end && from !== to) continue
     const up = to >= from ? -1 : 1
     const length = Math.abs(end - y)
-    const ends = isEnd(i)
-    const height = ends ? Math.max(leastHeight, length) : length - apart
+    const isOuter = isEnd(i)
+    const height = isOuter ? Math.max(leastHeight, length) : length - apart
     if (height <= 0) continue
-    const r = ends ? Math.min(4, slot.width / 2, height) : 0
+    const r = isOuter ? Math.min(4, width / 2, height) : 0
     d += `M${round(x)} ${round(y)}v${round(up * (height - r))}`
     d += r > 0
-      ? `q0 ${round(up * r)} ${round(r)} ${round(up * r)}h${round(slot.width - 2 * r)}q${round(r)} 0 ${round(r)} ${round(-up * r)}`
-      : `h${round(slot.width)}`
+      ? `q0 ${round(up * r)} ${round(r)} ${round(up * r)}h${round(width - 2 * r)}q${round(r)} 0 ${round(r)} ${round(-up * r)}`
+      : `h${round(width)}`
     d += `v${round(-up * (height - r))}Z`
   }
   return d

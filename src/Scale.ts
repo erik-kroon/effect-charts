@@ -58,19 +58,19 @@ const minute = 60 * second
 const hour = 60 * minute
 const day = 24 * hour
 
+type TimeStep = readonly [length: number, unit: "ms" | "week" | "month" | "year", every: number]
+
+const every = (length: number, ...counts: ReadonlyArray<number>) => counts.map((n): TimeStep => [n * length, "ms", n * length])
+
 /** Every step a time scale may take: its length, about, and how it counts. */
-const timeSteps: ReadonlyArray<readonly [length: number, unit: "ms" | "week" | "month" | "year", every: number]> = [
-  ...[1, 2, 5, 10, 20, 50, 100, 200, 500].map((n) => [n, "ms", n] as const),
-  ...[1, 5, 15, 30].map((n) => [n * second, "ms", n * second] as const),
-  ...[1, 5, 15, 30].map((n) => [n * minute, "ms", n * minute] as const),
-  ...[1, 3, 6, 12].map((n) => [n * hour, "ms", n * hour] as const),
-  [day, "ms", day],
-  [2 * day, "ms", 2 * day],
+const timeSteps: ReadonlyArray<TimeStep> = [
+  ...every(1, 1, 2, 5, 10, 20, 50, 100, 200, 500),
+  ...every(second, 1, 5, 15, 30),
+  ...every(minute, 1, 5, 15, 30),
+  ...every(hour, 1, 3, 6, 12, 24, 48),
   [7 * day, "week", 7 * day],
-  [30.4 * day, "month", 1],
-  [91.3 * day, "month", 3],
-  [182.6 * day, "month", 6],
-  ...[1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((n) => [n * 365.25 * day, "year", n] as const)
+  ...[1, 3, 6].map((n): TimeStep => [n * 30.4 * day, "month", n]),
+  ...[1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((n): TimeStep => [n * 365.25 * day, "year", n])
 ]
 
 /** What a time tick is a start of. It decides how the tick is written. */
@@ -129,42 +129,42 @@ export const unitOf = (at: number): TimeUnit => {
   return date.getUTCMonth() === 0 ? "year" : "month"
 }
 
+const date: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }
+const fullDate: Intl.DateTimeFormatOptions = { ...date, year: "numeric" }
+
 const timeFormats: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
   year: { year: "numeric" },
   month: { month: "short" },
-  day: { day: "numeric", month: "short" },
+  day: date,
   minute: { hour: "numeric", minute: "2-digit" },
   second: { hour: "numeric", minute: "2-digit", second: "2-digit" },
   ms: { second: "2-digit", fractionalSecondDigits: 3 }
 }
 
 /** Making a format takes longer than drawing a small chart, so each one is made once. */
-const formats = new Map<string, Intl.DateTimeFormat>()
-
-const numberFormats = new Map<string, Intl.NumberFormat>()
+const once = <A, F>(make: (locale: string, options: A) => F) => {
+  const all = new Map<string, F>()
+  return (locale: string, options: A): F => {
+    const id = locale + JSON.stringify(options)
+    const known = all.get(id)
+    if (known !== undefined) return known
+    const made = make(locale, options)
+    all.set(id, made)
+    return made
+  }
+}
 
 /** Writes numbers in a language. The same options give the same format again. */
-export const numberFormat = (locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat => {
-  const id = `${locale} ${JSON.stringify(options)}`
-  const known = numberFormats.get(id)
-  if (known !== undefined) return known
-  const made = new Intl.NumberFormat(locale, options)
-  numberFormats.set(id, made)
-  return made
-}
+export const numberFormat = once((locale, options: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options))
 
-const timeFormat = (locale: string, key: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => {
-  const id = `${locale} ${key}`
-  const known = formats.get(id)
-  if (known !== undefined) return known
-  let made = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
+const timeFormat = once((locale, options: Intl.DateTimeFormatOptions) => {
+  const made = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
   // The language chooses between 1:15 PM and 13:15. In the second, an hour before ten is 09:15.
   if (options.hour !== undefined && made.resolvedOptions().hour12 !== true) {
-    made = new Intl.DateTimeFormat(locale, { ...options, hour: "2-digit", timeZone: "UTC" })
+    return new Intl.DateTimeFormat(locale, { ...options, hour: "2-digit", timeZone: "UTC" })
   }
-  formats.set(id, made)
   return made
-}
+})
 
 /**
  * Writes the ticks of a time scale. Each one says only what is new: "2026", "Feb", "Mar". The first one also says the year
@@ -174,10 +174,10 @@ export const timeTexts = (at: ReadonlyArray<number>, locale: string): ReadonlyAr
   const hasYear = at.some((each) => unitOf(each) === "year")
   return at.map((each, index) => {
     const unit = unitOf(each)
-    if (index > 0 || hasYear) return timeFormat(locale, unit, timeFormats[unit]).format(each)
-    if (unit === "month") return timeFormat(locale, "first month", { month: "short", year: "numeric" }).format(each)
-    if (unit === "day") return timeFormat(locale, "first day", { day: "numeric", month: "short", year: "numeric" }).format(each)
-    return timeFormat(locale, "first time", { day: "numeric", month: "short", ...timeFormats[unit] }).format(each)
+    if (index > 0 || hasYear) return timeFormat(locale, timeFormats[unit]).format(each)
+    if (unit === "month") return timeFormat(locale, { month: "short", year: "numeric" }).format(each)
+    if (unit === "day") return timeFormat(locale, fullDate).format(each)
+    return timeFormat(locale, { ...date, ...timeFormats[unit] }).format(each)
   })
 }
 
@@ -246,19 +246,19 @@ export const missingBetween = (from: number, to: number, every: Every, most: num
 const fullFormats: Record<TimeUnit, Intl.DateTimeFormatOptions> = {
   year: { year: "numeric" },
   month: { month: "long", year: "numeric" },
-  day: { day: "numeric", month: "short", year: "numeric" },
-  minute: { day: "numeric", month: "short", year: "numeric", ...timeFormats.minute },
-  second: { day: "numeric", month: "short", year: "numeric", ...timeFormats.second },
-  ms: { day: "numeric", month: "short", ...timeFormats.second, fractionalSecondDigits: 3 }
+  day: fullDate,
+  minute: { ...fullDate, ...timeFormats.minute },
+  second: { ...fullDate, ...timeFormats.second },
+  ms: { ...date, ...timeFormats.second, fractionalSecondDigits: 3 }
 }
 
 /** Writes what a clock and a calendar show, as fine as `unit` and no finer. */
 export const timeText = (at: number, locale: string, unit: TimeUnit): string =>
-  timeFormat(locale, `full ${unit}`, fullFormats[unit]).format(at)
+  timeFormat(locale, fullFormats[unit]).format(at)
 
 /** Writes two times as one text that says what they share only once: "1 Oct 2026, 13:18 – 13:35". */
 export const timeRangeText = (from: number, to: number, locale: string, unit: TimeUnit): string =>
-  timeFormat(locale, `full ${unit}`, fullFormats[unit]).formatRange(from, to)
+  timeFormat(locale, fullFormats[unit]).formatRange(from, to)
 
 /** Writes the ticks of numbers, all in one style: in full under 10,000, and short from there, as in 10K and 20K. */
 export const numberTexts = (all: ReadonlyArray<number>, locale: string, canBeYears = false): ReadonlyArray<string> => {
@@ -291,15 +291,11 @@ export const numberText = (locale: string, all: ArrayLike<number> = []): (value:
 }
 
 /**
- * How wide each letter from the space to the tilde is, in hundredths of the size of the letters. Measured in Chrome on a Mac on
- * 25 December 2026: the wider of the system font and Arial.
+ * How wide each letter from the space to the tilde is, in hundredths of the size of the letters: the code of the letter that
+ * stands for it here, less 13. As numbers they would take twice the room. Measured in Chrome on a Mac on 25 December 2026: the
+ * wider of the system font and Arial.
  */
-const widths = [
-  28, 28, 40, 60, 60, 89, 67, 25, 33, 33, 40, 60, 28, 43, 28, 28, 61, 56, 57, 59, 60, 58, 62, 56, 60, 62, 28, 28, 60, 60, 60,
-  56, 102, 67, 67, 72, 72, 67, 61, 78, 72, 28, 50, 67, 56, 83, 72, 78, 67, 78, 72, 67, 61, 72, 67, 94, 67, 67, 62, 32, 28, 32,
-  60, 56, 50, 56, 56, 50, 56, 56, 30, 56, 56, 22, 22, 50, 22, 83, 56, 56, 56, 56, 33, 50, 30, 56, 50, 72, 50, 50, 50, 33, 26,
-  33, 60
-]
+const widths = "))5IIfP&..5I)8))JEFHIGKEIK))IIIEsPPUUPJ[U)?PE`U[P[UPJUPkPPK-)-IE?EE?EE+EE##?#`EEEE.?+E?U???.'.I"
 
 /** About how wide words are, in pixels, at the 12 pixels that labels have. It asks no browser, so a server gives the same. */
 export const widthOf = (text: string): number => {
@@ -307,7 +303,7 @@ export const widthOf = (text: string): number => {
   for (const each of text) {
     const code = each.codePointAt(0)!
     // From the Korean letters on, the scripts of East Asia have letters as wide as they are high.
-    width += widths[code - 32] ?? (code === 0xa0 ? 28 : code === 0x202f ? 12 : code >= 0x1100 ? 100 : 60)
+    width += widths.charCodeAt(code - 32) - 13 || (code === 0xa0 ? 28 : code === 0x202f ? 12 : code === 0x2026 || code >= 0x1100 ? 100 : 60)
   }
   return width * 0.12
 }

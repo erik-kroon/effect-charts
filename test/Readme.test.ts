@@ -5,5 +5,5 @@ const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.ur
 
 // `npm run check` compiles the examples, so what the README shows compiles too.
 it("the README shows the examples as they are", () => {
-  for (const file of ["examples/finished.ts", "examples/own-look.ts"]) assert.include(read("README.md"), read(file))
+  for (const file of ["examples/finished.ts", "examples/own-look.ts", "examples/from-json.ts"]) assert.include(read("README.md"), read(file))
 })

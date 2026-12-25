@@ -125,7 +125,7 @@ const stateOf = (props: PlotProps, model: PlotModel, group: Group): State => {
   const isOwn = props.reading === undefined && model.position !== null && chart.xs[model.position] === x
   const near = x === null ? undefined : isOwn ? model.position! : Scenes.nearest(scene, x)
   const step = (whole.to - whole.from) / Math.max(1, chart.length - 1)
-  const isFar = !isOwn && near !== undefined && Math.abs(chart.xs[near]! - x!) > 1.5 * step
+  const isFar = !isOwn && near !== undefined && Math.max(chart.xs[near]! - x!, x! - (chart.ends ?? chart.xs)[near]!) > 1.5 * step
   return { chart, look, canZoom: group?.zoom ?? props.zoom === true, whole, scene, isZoomed: window !== undefined, x, position: isFar ? undefined : near }
 }
 
@@ -153,7 +153,7 @@ const steps: Readonly<Record<string, (at: number, step: number, count: number, l
 }
 
 /** How much more is in view after each key. */
-const zooms: Readonly<Record<string, number>> = { "+": 0.5, "=": 0.5, "-": 2, "0": Number.POSITIVE_INFINITY }
+const zooms: Readonly<Record<string, number>> = { "+": 0.5, "=": 0.5, "-": 2, "0": Infinity }
 
 /** The pointer is on a mark when it is this many pixels above or below it, or nearer. */
 const reach = 30
@@ -232,7 +232,11 @@ export const Plot = Html.component({
       FollowedArea: ({ followed }) =>
         Followed.match(followed, {
           Resized: (size) => $.evolve({ size: { width: size.width, height: size.height } }),
-          Moved: ({ across, down }) => go(Scenes.nearest(scene, at(across)), false, down),
+          Moved: ({ across, down }) => {
+            if (!Scenes.isOfDots(chart)) return go(Scenes.nearest(scene, at(across)), false, down)
+            const dot = chart.series[0]!.dots!.nearest(scene, across, down)
+            return dot === undefined ? stop() : go(dot, false, down)
+          },
           Left: () => (model.isByKeys ? $.model : stop()),
           Dragged: ({ from, to }) => looks({ drag: { from: at(Math.min(from, to)), to: at(Math.max(from, to)) } }),
           Dropped: () => {

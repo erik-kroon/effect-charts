@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { launch } from "./chrome.mjs"
 import * as data from "../../demo/data.ts"
 import { Figure } from "../../src/index.ts"
+import { Kinds } from "./kinds.ts"
 
 const at = (file) => new URL(file, import.meta.url).pathname
 mkdirSync(at("out"), { recursive: true })
@@ -86,6 +87,17 @@ for (const name of ["cash", "result", "flow", "latency"]) {
     assert.deepEqual(await page.evaluate(() => window.page.boxes()), before)
     await plot.hover()
     await reading.waitFor()
+  }, { body: rendered.html, width: 520 })
+}
+
+for (const title of ["Visits by browser", "Errors by service and hour", "Slowest routes", "How long requests take"]) {
+  const rendered = await Effect.runPromise(HtmlServer.renderToHtml(Kinds, { only: title }, { budget: 0 }))
+  await check(`a server page comes alive and nothing moves: ${title}`, async (page) => {
+    const before = await page.evaluate(() => window.page.boxes())
+    assert.ok(before.length > 5)
+    await page.evaluate(([title, state]) => window.page.hydrateKinds(title, state), [title, JSON.parse(JSON.stringify(rendered.state))])
+    await page.waitForTimeout(150)
+    assert.deepEqual(await page.evaluate(() => window.page.boxes()), before)
   }, { body: rendered.html, width: 520 })
 }
 
@@ -291,6 +303,81 @@ await check("the words of the scales stay inside the figure and apart", async (p
 await check("a chart with no rows says so", async (page) => {
   await page.evaluate(() => window.page.mountEmptyRows())
   await page.getByText("No data").waitFor()
+})
+
+const kind = async (page, title) => {
+  await page.evaluate((title) => window.page.kinds(title), title)
+  await page.locator(".ec-figure").waitFor()
+  await page.waitForTimeout(80)
+}
+
+for (const width of [320, 700]) {
+  await check(`every kind of chart fits in ${width} pixels`, async (page) => {
+    await page.evaluate(() => window.page.kinds(null))
+    await page.locator("section").last().waitFor()
+    await page.waitForTimeout(150)
+    assert.ok(await page.locator("section").count() > 20)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    const outside = await page.locator(".ec-tick, .ec-names td, .ec-ranking td").evaluateAll((all) =>
+      all.filter((node) => node.getBoundingClientRect().right > innerWidth || node.getBoundingClientRect().left < 0).map((node) => node.textContent))
+    assert.deepEqual(outside, [])
+  }, { width })
+}
+
+await check("every image can be read by a browser, and has its words inside", async (page) => {
+  assert.deepEqual(await page.evaluate(() => window.page.images()), [])
+})
+
+await check("a pie is read under the mouse, by its names, and by its keys", async (page) => {
+  await kind(page, "Visits by browser")
+  const round = page.locator(".ec-round")
+  const box = await round.boundingBox()
+  assert.equal(Math.round(box.width), Math.round(box.height))
+  const middle = page.locator(".ec-amount")
+  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2)
+  await soon(async () => assert.equal(await middle.innerHTML(), "5,120"))
+  assert.equal(await page.locator(".ec-slice[data-faded]").count(), 7)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await soon(async () => assert.equal(await middle.innerHTML(), "9,930"))
+  await page.getByRole("rowheader", { name: "Firefox" }).hover()
+  await soon(async () => assert.equal(await middle.innerHTML(), "811"))
+  await page.mouse.move(box.x + 100, box.y + box.height + 200)
+  await soon(async () => assert.equal(await middle.innerHTML(), "9,930"))
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("End")
+  assert.match(await round.getAttribute("aria-valuetext"), /^Other: 82/)
+  assert.notEqual(await round.evaluate((node) => getComputedStyle(node).outlineStyle), "none")
+})
+
+await check("a heatmap is read cell by cell, and what is read stays inside the page", async (page, plot, reading) => {
+  await kind(page, "Errors by service and hour")
+  const box = await plot.boundingBox()
+  for (const [across, down, words] of [[0.01, 0.05, "checkout, 00:00"], [0.99, 0.05, "checkout, 23:00"], [0.51, 0.3, "search, 12:00"], [0.02, 0.7, "mail, 00:00"], [0.99, 0.95, "a-service-with-a-name-that-is-far-too-long, 23:00"]]) {
+    await page.mouse.move(box.x + box.width * across, box.y + box.height * down)
+    await soon(async () => assert.ok((await reading.innerText()).startsWith(words), `${await reading.innerText()} is not ${words}`))
+    const { width, x } = await reading.boundingBox()
+    assert.ok(x >= 0 && x + width <= 390, `from ${x} to ${x + width} at ${words}`)
+    // The frame stands on the cell that is read.
+    const cell = await page.locator(".ec-cell").boundingBox()
+    const [left, top] = [box.x + box.width * across, box.y + box.height * down]
+    assert.ok(cell.x <= left + 1 && cell.x + cell.width >= left - 1 && cell.y <= top + 1 && cell.y + cell.height >= top - 1)
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+}, { width: 390 })
+
+await check("the pointer reads the dot that is nearest", async (page, plot) => {
+  await kind(page, "Size against time")
+  const box = await plot.boundingBox()
+  const said = async (across, down) => {
+    await page.mouse.move(box.x + box.width * across, box.y + box.height * down)
+    await page.waitForTimeout(60)
+    return plot.getAttribute("aria-valuetext")
+  }
+  assert.match(await said(0.5, 0.86), /, Cached: /)
+  assert.match(await said(0.5, 0.5), /, Not cached: /)
+  assert.equal(await page.locator(".ec-dot").count(), 1)
+  await said(0.5, 0.05)
+  assert.equal(await page.locator(".ec-dot").count(), 0)
 })
 
 let failed = 0

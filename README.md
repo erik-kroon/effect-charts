@@ -2,9 +2,9 @@
 
 Charts for [`effect/ui`](https://effect.website). Fast enough for millions of values, and honest about what it does not know.
 
-> **Early.** Lines, areas, bars, zoom and linked charts work. Histograms, heatmaps, pies and pictures from a server come next:
-> see [PLAN.md](PLAN.md). It is not on npm yet. `effect/ui` is itself marked experimental, so an update of Effect may
-> break this.
+> **Early.** Every kind of chart below works, and is tested in Chromium, Firefox and WebKit. It is not on npm yet, and nobody has
+> tried it with a real phone or a screen reader: see [PLAN.md](PLAN.md). `effect/ui` is itself marked experimental, so an update
+> of Effect may break this.
 
 - **One path for each mark.** A million points become a path of about 5,000 corners, as SVG. So it has your CSS, it works on a
   server, and a test can read it.
@@ -16,7 +16,7 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
 - **Your words.** Each value can have its own text, so an amount of money is shown as you wrote it.
 - **For everyone.** Every row can be reached with the keys and heard, and there is a table.
 - **No style in the HTML of a server,** so a strict security policy can stay on.
-- About 17 KiB with gzip for a finished chart, beside Effect. No other package.
+- About 18 KiB with gzip for a finished chart, beside Effect. No other package. What you do not import is not there.
 
 ## A finished chart
 
@@ -123,6 +123,73 @@ export const Service = Html.component({
 })
 ```
 
+## A chart as JSON, and as an image
+
+`Spec` reads a chart that has no functions in it, so it can come from a server or a language model. `Svg` makes an image as text,
+with no page around it. Both work in a worker.
+
+```ts
+import { Effect } from "effect"
+import type { Html } from "effect/ui/html"
+import { Figure, Heatmap, Pie, Ranking, Spec, Svg } from "effect-charts"
+
+// Text from a server, or from a language model that was given the schema `Spec.Spec`.
+const text = `{
+  "type": "chart",
+  "title": "Response time",
+  "x": { "field": "at", "kind": "time", "every": "hour" },
+  "y": { "format": "milliseconds" },
+  "marks": [{ "kind": "line", "field": "p95" }],
+  "rules": [{ "name": "Goal", "y": 200 }],
+  "rows": [
+    { "at": "2026-12-01T10:00", "p95": 118 },
+    { "at": "2026-12-01T11:00", "p95": 164 },
+    { "at": "2026-12-01T12:00", "p95": 141 }
+  ]
+}`
+
+/** Fails with a `SchemaError`, or with a `SpecError` that says where: `marks[0].field: No row has a field "p96"`. */
+export const drawing = Spec.decode(JSON.parse(text))
+
+/** In a page. */
+export const view = <M>(h: Html.H<M>, drawing: Spec.Drawing) => {
+  const label = drawing.title
+  switch (drawing.type) {
+    case "chart":
+      return Figure(h, { key: label, props: { chart: drawing.chart, label } })
+    case "heatmap":
+      return Heatmap(h, { key: label, props: { grid: drawing.grid, label } })
+    case "pie":
+      return Pie(h, { key: label, props: { shares: drawing.shares, label, hole: drawing.hole } })
+    case "ranking":
+      return Ranking(h, drawing.shares, label)
+  }
+}
+
+/** On a server, for a chat or a letter. */
+export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { theme: "dark", width: 640 }))
+```
+
+## What there is
+
+| You want | Use | KiB more |
+| --- | --- | --- |
+| Lines, areas, bars, in stacks too | `Chart.line`, `Chart.area`, `Chart.bar` in a `Figure` | |
+| Charts that are read and zoomed together | `PlotGroup` | 0.3 |
+| Dots | `Dots.dot`, a mark like the others. The pointer reads the nearest one | 0.4 |
+| A histogram | `Bins.of(values)`, then bars with `Chart.number((bin) => bin.from, { to: (bin) => bin.to })` | 0.2 |
+| Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it | 0.8 |
+| Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.0 |
+| Values in rows and columns | `Heatmap` with `Grid.make` | 2.2 |
+| A small chart beside a number | `Spark` | 0.1 |
+| Bytes, money, percent, how long something took | `y: Format.y(Format.bytes("en"))` | 0.5 |
+| A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.4, 0.5 |
+| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema, so it can tell a language model what to write | 5.1 |
+| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap` | 3.7 |
+
+[demo/kinds.ts](demo/kinds.ts) has 22 working examples, one for each kind of chart that a real dashboard draws. `npm run demo` shows
+them.
+
 ## Good to know
 
 | You have | Do this |
@@ -138,7 +205,10 @@ export const Service = Html.component({
 | Things that are counted | `y: { step: 1 }`, or the scale may show half a request |
 | A line that never comes near zero | `y: { zero: false }`. Bars and areas always have zero |
 | A chart that is not 640 by 240 pixels | Give its `size`, so that a page from a server has the right labels before it comes alive |
-| Bytes | `y: { base: 1024 }`, so that the scale says 10 MB and 20 MB, and not 9.5 and 19.1 |
+| Bytes | `Format.bytes`, or `y: { base: 1024 }` with a `format` of your own. The scale then says 10 MB and 20 MB, and not 9.5 and 19.1 |
+| Forecasts for many marks | Give them the same name. It stands once in the legend, and is read with the name of its mark |
+| A colour from a person or a model | `Spec` takes only plain colours, so a colour cannot load anything. In `Chart.make` a colour is used as you give it |
+| An image for a program that knows no fonts | Give `font`. The room for words is measured for Arial and the system fonts |
 | Charts under each other | Give them the same `domain` of x, and the CSS variable `--chart-gutter`. They then line up |
 | Dates | In UTC, or `zone: Zone.make("Europe/Stockholm")`. `"2026-01-01"` is a UTC date, and `"2026-1-1"` is not |
 | Rows whose date is wrong | They cannot be drawn. `chart.skipped` counts them |
@@ -150,7 +220,7 @@ export const Service = Html.component({
 | `npm run check` | Types |
 | `npm test` | Rules on random data, the component, and a page from a server |
 | `npm run browser` | What only a browser can show: how a line looks, touch, keys, sizes. `BROWSER=webkit` for Safari's engine |
-| `npm run breaks` | Plants one mistake at a time. The tests must find each |
+| `npm run breaks` | Plants one mistake at a time. The tests must find each. `npm run breaks -- 1/2` runs the first half |
 | `npm run speed` | The limits for speed and size |
 | `npm run demo` | Builds `demo/index.html` |
 

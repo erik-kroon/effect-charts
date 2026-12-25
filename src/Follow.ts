@@ -55,7 +55,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
   /** Whether a finger was lifted here, and left what it read. */
   let isHeld = false
   let drag: { readonly from: number; readonly id: number; isDrag: boolean } | undefined
-  let draggedAt = Number.NEGATIVE_INFINITY
+  let draggedAt = -Infinity
   let wheel: { x: number; by: number; sideways: number } | undefined
   let resting: number | undefined
 
@@ -97,14 +97,21 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     tell(Followed.GaveUp())
   }
 
-  node.addEventListener("pointerdown", (event) => {
+  const on = <K extends keyof GlobalEventHandlersEventMap>(
+    target: EventTarget | null,
+    name: K,
+    listener: (event: GlobalEventHandlersEventMap[K]) => void,
+    options?: AddEventListenerOptions
+  ) => target?.addEventListener(name, listener as EventListener, { ...options, signal })
+
+  on(node, "pointerdown", (event) => {
     at = [event.clientX, event.clientY]
     isHeld = event.pointerType === "touch"
     // A finger reads. It cannot also drag, or nobody could read with it.
     if (isZoomable() && event.button === 0 && !isHeld) drag = { from: event.clientX, id: event.pointerId, isDrag: false }
     soon()
-  }, { signal })
-  node.addEventListener("pointermove", (event) => {
+  })
+  on(node, "pointermove", (event) => {
     // Some browsers send a move when nothing moved. It must not take the row from someone who reads with the keys.
     const next = `${event.clientX} ${event.clientY}`
     if (next === place) return
@@ -122,8 +129,8 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     at = [event.clientX, event.clientY]
     isHeld = event.pointerType === "touch"
     soon()
-  }, { signal })
-  node.addEventListener("pointerup", (event) => {
+  })
+  on(node, "pointerup", (event) => {
     if (drag?.isDrag !== true) {
       drag = undefined
       return
@@ -133,37 +140,37 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     drag = undefined
     draggedAt = event.timeStamp
     tell(Followed.Dropped())
-  }, { signal })
+  })
   // The end of a drag is no click on what is around it. Effect UI hears a click at the root of the page, so it has to be stopped
   // before it gets there.
-  page?.addEventListener("click", (event) => {
+  on(page, "click", (event) => {
     if (event.timeStamp - draggedAt < 50) event.stopImmediatePropagation()
-  }, { capture: true, signal })
-  node.addEventListener("dblclick", (event) => {
+  }, { capture: true })
+  on(node, "dblclick", (event) => {
     // Two quick drags are no double click.
     if (isZoomable() && event.timeStamp - draggedAt > 500) tell(Followed.PressedTwice())
-  }, { signal })
-  node.addEventListener("pointercancel", () => {
+  })
+  on(node, "pointercancel", () => {
     giveUp()
     leave()
-  }, { signal })
+  })
   // A finger that is lifted leaves what it read, since nobody can read under a finger. A press elsewhere ends it.
-  node.addEventListener("pointerleave", ({ pointerType }) => {
+  on(node, "pointerleave", ({ pointerType }) => {
     if (pointerType !== "touch" && drag?.isDrag !== true) leave()
-  }, { signal })
-  node.ownerDocument.addEventListener("pointerdown", ({ target }) => {
+  })
+  on(node.ownerDocument, "pointerdown", ({ target }) => {
     if (isHeld && !node.contains(target as Node | null)) leave()
-  }, { signal })
-  page?.addEventListener("keydown", (event) => {
+  })
+  on(page, "keydown", (event) => {
     if (event.key !== "Escape" || drag?.isDrag !== true) return
     event.stopImmediatePropagation()
     event.preventDefault()
     giveUp()
-  }, { capture: true, signal })
+  }, { capture: true })
   // Text is not marked while one drags over it.
-  node.addEventListener("selectstart", (event) => drag !== undefined && event.preventDefault(), { signal })
+  on(node, "selectstart", (event) => drag !== undefined && event.preventDefault())
 
-  node.addEventListener("wheel", (event) => {
+  on(node, "wheel", (event) => {
     if (!isZoomable()) return
     // A pinch on a trackpad comes as a wheel with Control. A wheel alone belongs to the page.
     const isPinch = event.ctrlKey || event.metaKey
@@ -181,7 +188,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
       now()
       tell(Followed.Rested())
     }, rest)
-  }, { passive: false, signal })
+  }, { passive: false })
 
   return () => {
     stopping.abort()

@@ -100,3 +100,16 @@ describe("a chart in a zone", () => {
     assert.isTrue(xTicks.length > 2 && xTicks.every(({ value }) => value % (12 * hour) === 0))
   })
 })
+
+describe("a day that did not come", () => {
+  it("is missing at its own midnight, also after a day of 23 hours", () => {
+    // The clocks of Stockholm went forward on 29 March 2026.
+    const midnights = ["2026-03-27T23:00Z", "2026-03-30T22:00Z"].map(Date.parse)
+    const chart = Chart.make(midnights, {
+      x: Chart.time((at) => at, { every: "day" }),
+      zone: Zone.make("Europe/Stockholm"),
+      marks: [Chart.line({ name: "A", y: () => 1 })]
+    })
+    assert.deepStrictEqual([...chart.xs].slice(1, 3).map((at) => new Date(at).toISOString()), ["2026-03-28T23:00:00.000Z", "2026-03-29T22:00:00.000Z"])
+  })
+})

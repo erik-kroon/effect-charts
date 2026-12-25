@@ -3,8 +3,9 @@ import { BrowserHost, HtmlHydrate } from "effect/ui/html"
 import * as data from "../../demo/data.ts"
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { Chart, Figure, PlotGroup, Scene } from "../../src/index.ts"
+import { Chart, Figure, PlotGroup, Scene, Svg } from "../../src/index.ts"
 import * as path from "../../src/internal/path.ts"
+import { drawings, Kinds } from "./kinds.ts"
 
 // What the browser checks call. `run.mjs` opens the page and asks.
 
@@ -89,6 +90,26 @@ const Pair = Html.component({ name: "Pair", model: Schema.Struct({ clicks: Schem
 })
 
 const page = {
+  kinds: (only: string | null) => void Effect.runFork(Layer.launch(BrowserHost.mount(Kinds, { only }, app()))),
+  hydrateKinds: (only: string, state: unknown) => void Effect.runFork(Layer.launch(HtmlHydrate.hydrate(Kinds, { only }, app(), state as never))),
+  /** Reads each image as a browser does, and gives back what is wrong with them. */
+  images: () =>
+    Promise.all(drawings.flatMap((drawing) => (["light", "dark"] as const).map(async (theme) => {
+      const text = Svg.of(drawing, { theme })
+      const { documentElement } = new DOMParser().parseFromString(text, "image/svg+xml")
+      if (documentElement.localName !== "svg" || documentElement.querySelector("parsererror") !== null) return `${drawing.title}: ${documentElement.textContent}`
+      // Nothing that is written goes outside.
+      const host = document.createElement("div")
+      host.append(document.importNode(documentElement, true))
+      document.body.append(host)
+      const box = host.firstElementChild!.getBoundingClientRect()
+      const outside = [...host.querySelectorAll("text")].filter((node) => {
+        const { bottom, left, right, top } = node.getBoundingClientRect()
+        return left < box.left - 1 || right > box.right + 1 || top < box.top - 1 || bottom > box.bottom + 1
+      }).map((node) => node.textContent)
+      host.remove()
+      return outside.length === 0 ? "" : `${drawing.title}: ${outside.join()} outside`
+    }))).then((all) => all.filter((each) => each !== "")),
   told: () => told,
   pair: () => void Effect.runFork(Layer.launch(BrowserHost.mount(Pair, {}, app()))),
   difference,

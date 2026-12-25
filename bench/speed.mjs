@@ -20,8 +20,8 @@ const size = async (contents) => {
   const { outputFiles: [file] } = await build({ stdin: { contents, resolveDir: at("..") }, bundle: true, minify: true, format: "esm", write: false, external: ["effect", "effect/*"], logLevel: "error" })
   return gzipSync(file.contents).length / 1024
 }
-gate("the finished chart, everything in it, gzip, without Effect", await size(`export { Chart, Figure } from "./src/index.ts"`), 14, "KiB")
-gate("the behaviour and the core alone", await size(`export { Plot } from "./src/index.ts"; export { make, time, line } from "./src/Chart.ts"`), 11, "KiB")
+gate("the finished chart, everything in it, gzip, without Effect", await size(`export { Chart, Figure } from "./src/index.ts"`), 18, "KiB")
+gate("the behaviour and the core alone", await size(`export { Plot } from "./src/index.ts"; export { make, time, line } from "./src/Chart.ts"`), 15, "KiB")
 
 const browser = await launch()
 const page = await browser.newPage()

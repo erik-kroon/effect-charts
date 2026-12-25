@@ -134,3 +134,15 @@ describe("a scale of bytes", () => {
     assert.deepStrictEqual(yTicks.map(({ text }) => text), ["0 MB", "10 MB", "20 MB", "30 MB", "40 MB"])
   })
 })
+
+describe("a stack of bars", () => {
+  it("is round only where it ends, above zero and below", () => {
+    const cornersOf = (...values: ReadonlyArray<number | null>) =>
+      Scene.make(Chart.make([0], { x, marks: values.map((value, k) => Chart.bar({ name: `${k}`, stack: "s", y: () => value })) }), size)
+        .layers.map(({ area }) => (area.match(/q/g) ?? []).length)
+    assert.deepStrictEqual(cornersOf(2, 3), [0, 2])
+    assert.deepStrictEqual(cornersOf(2, 3, null), [0, 2, 0])
+    assert.deepStrictEqual(cornersOf(2, 3, 0), [0, 2, 0])
+    assert.deepStrictEqual(cornersOf(2, -3, 4, -1), [0, 0, 2, 2])
+  })
+})
