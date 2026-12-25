@@ -36,4 +36,4 @@ export const view = <M>(h: Html.H<M>, drawing: Spec.Drawing) => {
 }
 
 /** On a server, for a chat or a letter. */
-export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { theme: "dark", width: 640 }))
+export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { scheme: "dark", width: 640 }))

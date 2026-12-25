@@ -47,7 +47,7 @@ describe("a chart as JSON", () => {
       assert.deepStrictEqual([chart.length, a!.unknown, b!.unknown, b!.absent?.[3]], [4, 2, 3, 1])
       assert.deepStrictEqual([a!.textAt(1), a!.textAt(3), a!.color, a!.estimateName], ["Saknas", "2,50\u00a0kr", "#123456", "Guess"])
       // Its rows are dates, which are the same in every zone.
-      assert.deepStrictEqual([chart.rules.length, chart.periods.length, chart.zone], [1, 1, undefined])
+      assert.deepStrictEqual([chart.rules.length, chart.periods.length, chart.textAt(0)], [1, 1, "1 jan. 2026"])
     }))
 
   it.effect("reads a time with no zone as UTC, whatever computer it is on", () =>

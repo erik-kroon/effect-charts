@@ -463,7 +463,8 @@ export const bars = (
   view: View,
   { lefts, rows, widths }: Stand,
   isEnd: (index: number) => boolean,
-  isDrawn: (index: number) => boolean
+  isDrawn: (index: number) => boolean,
+  radius = 4
 ): string => {
   const box = boxOf(view)
   const within = (y: number) => Math.max(box.top, Math.min(box.foot, y))
@@ -483,7 +484,7 @@ export const bars = (
     const length = Math.abs(end - y)
     const isOuter = isEnd(i)
     const height = isOuter ? Math.max(leastHeight, length) : Math.max(1, width < 6 || length < 6 ? length : length - apart)
-    const r = isOuter && width >= 4 ? Math.min(4, width / 2, height) : 0
+    const r = isOuter && width >= 4 ? Math.max(0, Math.min(radius, width / 2, height)) : 0
     d += `M${round(x)} ${round(y)}v${round(up * (height - r))}`
     d += r > 0
       ? `q0 ${round(up * r)} ${round(r)} ${round(up * r)}h${round(width - 2 * r)}q${round(r)} 0 ${round(r)} ${round(-up * r)}`

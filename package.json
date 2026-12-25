@@ -9,6 +9,8 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
     "./charts.css": "./src/charts.css",
     "./layout.css": "./src/layout.css"
   },
@@ -18,7 +20,8 @@
     "browser": "node test/browser/run.mjs",
     "breaks": "node test/breaks.mjs",
     "speed": "node bench/speed.mjs",
-    "demo": "node demo/build.mjs"
+    "demo": "node demo/build.mjs",
+    "looks": "node demo/looks.mjs"
   },
   "peerDependencies": {
     "effect": "^4.2.1"
@@ -35,6 +38,9 @@
   "license": "MIT",
   "files": [
     "src",
+    "docs/*.md",
+    "skills",
+    "llms.txt",
     "LICENSE",
     "README.md"
   ],

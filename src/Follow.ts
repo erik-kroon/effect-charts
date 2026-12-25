@@ -9,6 +9,8 @@ import * as Stream from "effect/Stream"
 import * as Mount from "effect/ui/Mount"
 import * as UiSchema from "effect/ui/UiSchema"
 
+const onPage = { isRight: Schema.optionalKey(Schema.Boolean), above: Schema.optionalKey(Schema.Number) }
+
 /** `across` and `down` are from 0 to 1, from the top left corner of the element. */
 export const Followed = UiSchema.TaggedEnum({
   /** `letters` is how large its letters are, against the usual 12 pixels. */
@@ -22,7 +24,9 @@ export const Followed = UiSchema.TaggedEnum({
    * the page, so that something wider than it has more room to the left. `above` is how many pixels of the screen are over the element,
    * when that is little.
    */
-  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean), isRight: Schema.optionalKey(Schema.Boolean), above: Schema.optionalKey(Schema.Number) },
+  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean), ...onPage },
+  /** The focus came, or a key was pressed: where the element stands then. */
+  Placed: onPage,
   Left: {},
   /** A drag goes on. It may go to the left, so `from` can be more than `to`. */
   Dragged: { from: Schema.Number, to: Schema.Number },
@@ -101,6 +105,8 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
 
   const part = (x: number, from: number, wide: number) => (wide > 0 ? Math.min(1, Math.max(0, (x - from) / wide)) : 0)
 
+  const placeOf = ({ left, right, top }: DOMRect) => ({ ...(left + right > page!.innerWidth && { isRight: true }), ...(top < 400 && { above: Math.round(top / 20) * 20 }) })
+
   const onFrame = () => {
     frame = undefined
     const box = node.getBoundingClientRect()
@@ -112,7 +118,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     if (at === undefined) return
     const across = part(at[0], box.left, box.width)
     if (drag?.isDrag === true) tell(Followed.Dragged({ from: part(drag.from, box.left, box.width), to: across }))
-    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }), ...(box.left + box.right > page!.innerWidth && { isRight: true }), ...(box.top < 400 && { above: Math.round(box.top / 20) * 20 }) }))
+    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }), ...placeOf(box) }))
     at = undefined
     isAgain = false
   }
@@ -257,8 +263,12 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
   on(node.ownerDocument, "pointerdown", ({ target }) => {
     if (isHeld && !node.contains(target as Node | null)) leave()
   })
+  // Before the plot hears of them, so that what the keys read has its box where there is room.
+  for (const name of ["focus", "keydown"] as const) on(node, name, () => tell(Followed.Placed(placeOf(node.getBoundingClientRect()))), { capture: true })
   on(page, "keydown", (event) => {
-    if (event.key !== "Escape" || drag?.isDrag !== true) return
+    if (event.key !== "Escape") return
+    // The box covers a part of the page, so there is a way to be rid of it with no move of the hand.
+    if (drag?.isDrag !== true) return void (over !== undefined && leave())
     event.stopImmediatePropagation()
     event.preventDefault()
     giveUp()

@@ -17,25 +17,28 @@ const wholeSteps = (steps: number, round: (steps: number) => number): number => 
   return Math.abs(steps - nearest) <= 1e-9 + Math.abs(steps) * 1e-12 ? nearest : round(steps)
 }
 
+/** Some steps from zero, written as a person counts them. `+ 0` turns -0 into 0. */
+const multiple = (steps: number, step: number): number => {
+  // A step under 1 is most often one part of a whole number. To divide by that is exact, and to multiply by 0.1 is not.
+  const inverse = Math.round(1 / step)
+  return (Number.isInteger(step) ? steps * step : Math.abs(inverse * step - 1) < 1e-12 ? steps / inverse : Number((steps * step).toPrecision(15))) + 0
+}
+
 /** The multiples of a round step from `from` to `to`. Without a step, it is the one that gives about `count` of them. */
 export const ticks = (from: number, to: number, count: number, step = stepOf(from, to, count), most = 1000): ReadonlyArray<number> => {
   // The numbers are so large that a step from one is hardly another number, so only the ends can be told apart.
   if (Math.max(Math.abs(from), Math.abs(to)) / step > 2 ** 50) return from === to ? [from] : [from, to]
-  // A step under 1 is one part of a whole number. To divide by that is exact, and to multiply by 0.1 is not.
-  const inverse = step < 1 ? Math.round(1 / step) : undefined
-  const isExact = inverse !== undefined && Number.isSafeInteger(inverse)
   const first = wholeSteps(from / step, Math.ceil)
   const last = wholeSteps(to / step, Math.floor)
   const all: Array<number> = []
-  // `+ 0` turns -0 into 0.
-  for (let i = first; i <= last && all.length < most; i++) all.push((isExact ? i / inverse : i * step) + 0)
+  for (let i = first; i <= last && all.length < most; i++) all.push(multiple(i, step))
   return all
 }
 
 /** `from` and `to` moved out to the nearest multiple of a step. */
 export const nice = (from: number, to: number, step: number): readonly [number, number] => [
-  Math.min(from, wholeSteps(from / step, Math.floor) * step + 0),
-  Math.max(to, wholeSteps(to / step, Math.ceil) * step + 0)
+  Math.min(from, multiple(wholeSteps(from / step, Math.floor), step)),
+  Math.max(to, multiple(wholeSteps(to / step, Math.ceil), step))
 ]
 
 /** Another way to place values than side by side at the same distance. `Log.log` is one. */
@@ -123,16 +126,6 @@ export const timeTicks = (from: number, to: number, [length, counts, every]: Tim
   return all
 }
 
-/** The largest unit that `at` is a start of. */
-export const unitOf = (at: number): TimeUnit => {
-  const date = new Date(at)
-  if (at % second !== 0) return "ms"
-  if (at % minute !== 0) return "second"
-  if (at % day !== 0) return "minute"
-  if (date.getUTCDate() !== 1) return "day"
-  return date.getUTCMonth() === 0 ? "year" : "month"
-}
-
 const date: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }
 const fullDate: Intl.DateTimeFormatOptions = { ...date, year: "numeric" }
 
@@ -171,7 +164,11 @@ const once = <A, F>(make: (locale: string, options: A) => F) => {
 /** Writes numbers in a language. The same options give the same format again. A little less than nothing is 0, and never -0. */
 export const numberFormat = once((locale, options: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, { signDisplay: "negative", ...options }))
 
-const timeFormat = once((locale, options: Intl.DateTimeFormatOptions) => {
+const timeFormat = once((locale, usual: Intl.DateTimeFormatOptions) => {
+  // Ticks stand where the months of this calendar start. The Persian ones start on other days, so their names would be wrong there. The
+  // Buddhist and the Japanese calendar and that of Taiwan (roc) have the same months, and only count other years.
+  const { calendar } = new Intl.DateTimeFormat(locale).resolvedOptions()
+  const options = { ...usual, ...(!/^[bgjr]/.test(calendar) && { calendar: "gregory" }) }
   const made = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
   // The language chooses between 1:15 PM and 13:15. In the second, an hour before ten is 09:15.
   if (options.hour !== undefined && made.resolvedOptions().hour12 !== true) {
@@ -221,9 +218,9 @@ export const finestOf = (all: Float64Array): TimeUnit => {
   if (!isWhole(all, day)) return "minute"
   let finest: TimeUnit = "year"
   for (let i = 0; i < all.length; i++) {
-    const unit = unitOf(all[i]!)
-    if (unit === "day") return "day"
-    if (unit === "month") finest = "month"
+    const date = new Date(all[i]!)
+    if (date.getUTCDate() !== 1) return "day"
+    if (date.getUTCMonth() !== 0) finest = "month"
   }
   return finest
 }
@@ -232,14 +229,16 @@ const units: ReadonlyArray<TimeUnit> = ["ms", "second", "minute", "day", "month"
 
 /** The finest unit that says something when rows come this often. A row each minute needs no seconds, however odd its time is. */
 export const unitFor = (all: Float64Array, step: number, every: Every | undefined): TimeUnit => {
-  const least = typeof every === "string"
-    ? every === "week" ? "day" : every === "hour" ? "minute" : every
-    : (every ?? step) >= minute
+  // Rows that come each day are days, also when there is only one so far and it is the first of a month.
+  if (typeof every === "string") return every === "week" ? "day" : every === "hour" ? "minute" : every
+  const least = (every ?? step) >= minute
     ? "minute"
     : (every ?? step) >= second
     ? "second"
     : "ms"
-  return units[Math.max(units.indexOf(finestOf(all)), units.indexOf(least))]!
+  const found = units[Math.max(units.indexOf(finestOf(all)), units.indexOf(least))]!
+  // Nor does one row alone say that it is a month.
+  return leastOf[found] > day && !((every ?? step) > 27 * day) ? "day" : found
 }
 
 /** Whether the numbers are years, which are written with no sign between their digits. */
@@ -303,10 +302,10 @@ const digitsOf = (value: number): number => {
 }
 
 /**
- * Writes the ticks of numbers, all in one style: in full under 10,000, and short from there, as in 10K and 20K. Each has all of its
+ * Writes the ticks of numbers, all in one style: in full under `short`, and short from there, as in 10K and 20K. Each has all of its
  * digits: 15,000 is 1.5万 in Japanese, which does not count in thousands.
  */
-export const numberTexts = (all: ReadonlyArray<number>, locale: string, canBeYears = false): ReadonlyArray<string> => {
+export const numberTexts = (all: ReadonlyArray<number>, locale: string, canBeYears = false, short = 10_000): ReadonlyArray<string> => {
   const highest = Math.max(0, ...all.map(Math.abs))
   const format = numberFormat(locale, {
     maximumSignificantDigits: Math.max(1, ...all.map(digitsOf)),
@@ -314,7 +313,7 @@ export const numberTexts = (all: ReadonlyArray<number>, locale: string, canBeYea
       ? { useGrouping: false }
       : highest > 0 && (highest < 1e-6 || highest >= 1e18)
       ? { notation: "scientific" }
-      : highest >= 10_000
+      : highest >= short
       ? { notation: "compact" }
       : {})
   })
@@ -342,7 +341,8 @@ const widths = "))5IIfP&..5I)8))JEFHIGKEIK))IIIEsPPUUPJ[U)?PE`U[P[UPJUPkPPK-)-IE
 /** About how wide words are, in pixels, at the 12 pixels that labels have. It asks no browser, so a server gives the same. */
 export const widthOf = (text: string): number => {
   let width = 0
-  for (const each of text) {
+  // Letters that are joined, as in the image of a family, are drawn as one.
+  for (const each of text.includes("\u200d") ? text.replace(/\u200d./gu, "") : text) {
     const code = each.codePointAt(0)!
     // From the Korean letters on, the scripts of East Asia have letters as wide as they are high.
     width += widths.charCodeAt(code - 32) - 13 || (code === 0xa0 ? 28 : code === 0x202f ? 12 : code === 0x2026 || code >= 0x1100 ? 100 : 60)

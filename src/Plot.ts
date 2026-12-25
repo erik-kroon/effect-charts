@@ -153,17 +153,16 @@ const stateOf = (props: PlotProps, model: PlotModel, above: Shared | undefined):
   // A chart that has nothing to do with the others of its group is zoomed by itself.
   const canZoom = above?.zoom ?? props.zoom === true
   const own = Scenes.wholeOf(chart)
-  const window = group !== undefined ? group.window : props.window !== undefined ? props.window : canZoom ? partOf(model.window, own) : null
+  const window = group !== undefined ? group.window : props.window !== undefined ? props.window && chart.partOf(props.window) : canZoom ? partOf(model.window, own) : null
   // A chart with nothing in this part says so. To show another part would look as if it was the same one.
   const shown = model.moving ?? passing?.moving ?? window ?? undefined
   const size = model.size ?? props.size
   const scene = Scenes.make(chart, size ?? Scenes.usual, shown, size === undefined && model.isMeasured)
   // The group hears of it a moment later, so what is new here does not wait for that.
   const isHere = model.read !== null && model.read.turn >= (passing?.turn ?? 0)
-  const x = props.reading !== undefined ? props.reading : (isHere ? model.read?.x : passing?.x) ?? null
+  const x = props.reading !== undefined ? props.reading && chart.placeOf(props.reading) : (isHere ? model.read?.x : passing?.x) ?? null
   const isOwn = model.read !== null && x === model.read.x && chart.xs[model.read.position] === x
-  const near = x === null ? undefined : isOwn ? model.read!.position : Scenes.nearest(scene, x)
-  const isFar = !isOwn && near !== undefined && Math.max(chart.xs[near]! - x!, x! - (chart.ends ?? chart.xs)[near]!) > 1.5 * chart.step
+  const near = x === null ? undefined : isOwn ? model.read!.position : Scenes.rowFor(scene, x)
   return {
     chart,
     group,
@@ -175,7 +174,7 @@ const stateOf = (props: PlotProps, model: PlotModel, above: Shared | undefined):
     isZoomed: shown !== undefined,
     isHere,
     x,
-    position: near === undefined || isFar || !isInView(scene, near) ? undefined : near
+    position: near === undefined || !isInView(scene, near) ? undefined : near
   }
 }
 
@@ -297,8 +296,8 @@ export const Plot = Html.component({
     const at = (across: number) => from + across * (to - from)
     const fit = (next: Window) => {
       const found = kept(next, whole, 2 * chart.step)
-      // Nobody can say a part of a millisecond, and an address with one is hard to read.
-      return found === null || chart.kind !== "time" ? found : { from: Math.round(found.from), to: Math.round(found.to) }
+      // Nobody can say a part of a millisecond, and an address with one is hard to read. Only the spans of a trace are shorter than that.
+      return found === null || chart.kind !== "time" || chart.step < 1 ? found : { from: Math.round(found.from), to: Math.round(found.to) }
     }
 
     /** Shows another part of x, here or in the group. A turn of the wheel that has not come to rest does not take it back. */
@@ -361,6 +360,7 @@ export const Plot = Html.component({
             const row = rowUnder(across, down)
             return row === undefined ? stop() : go(row, { above, across, down, isRight, isAgain: isAgain === true })
           },
+          Placed: ({ above = null, isRight = false }) => (above === model.above && isRight === model.isRight ? model : $.evolve({ above, isRight })),
           Left: () => (model.read?.isByKeys === true ? model : stop()),
           // The start is kept as a place on x, since the chart can move while a person drags.
           Dragged: ({ from, to }) => !canZoom ? model : $.evolve({ drag: { start: model.drag?.start ?? at(from), end: at(to) } }),
@@ -430,7 +430,7 @@ export const Plot = Html.component({
     // A screen reader says the row that is read here, and not the one of another chart in the group.
     const resting = ownOf(chart, model) ?? position ?? lastOf(scene, model) ?? latestOf(scene)
     const said = resting === undefined ? undefined : resting === position ? reading : Scenes.read(scene, resting)
-    const near = reading === undefined || !isHere || model.read === null || chart.series.length < 2 ? undefined : nearOf(scene, reading.position, model.read.across, model.read.down)
+    const near = reading === undefined || !isHere || model.read === null || (chart.series.length < 2 && !isOfCells(chart)) ? undefined : nearOf(scene, reading.position, model.read.across, model.read.down)
     return {
       /** What to draw. It is the same object until the chart, its size or its window changes, so pass it to `h.lazy`. */
       scene,
@@ -470,6 +470,7 @@ export const Plot = Html.component({
               ? cellOf(said, chart.series[laneOf(chart, model.read?.down ?? 0)]!)
               : spokenOf(said, chart.words),
             "data-zoom": canZoom ? "" : undefined,
+            "aria-keyshortcuts": canZoom ? "+ - 0" : undefined,
             "data-here": isHere ? "" : undefined,
             "data-edge": model.isRight ? "right" : undefined,
             // A box over the plot would go out of the screen. It is about as high as its lines.

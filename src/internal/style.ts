@@ -6,20 +6,25 @@ import type { Series } from "../Chart.ts"
 export const lightTones = ["#257de0", "#de5a1c", "#009a7d", "#b27a00", "#dd5c92", "#008a17", "#6a4ce2", "#e23d3e"] as const
 export const darkTones = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] as const
 
-/** Colours that mean something, and which of the eight each is unless the theme says another. */
-const meanings: Readonly<Record<string, number>> = { critical: 8, warning: 4, good: 6 }
+/**
+ * The colours that mean something, on white and on black. A person who does not see red or green tells them apart by how light they are, so
+ * they are not three of the eight.
+ */
+export const lightMeanings = { critical: "#cf2845", warning: "#c37900", good: "#1e7100" } as const
+export const darkMeanings = { critical: "#f56b76", warning: "#dfa700", good: "#3e9727" } as const
+export type Meaning = keyof typeof lightMeanings
 
-export const toneOf = (color: string | undefined): number | undefined => (color === undefined ? undefined : meanings[color])
+export const isMeaning = (color: string | undefined): color is Meaning => color !== undefined && Object.hasOwn(lightMeanings, color)
 
 /**
  * The colours that marks get by themselves beside one that means something. The others are too near to those: nobody can tell the second
  * colour from "critical", and with a colour blindness that is common not from "warning" either. In this order, neighbours are far apart.
  */
-const besideMeanings = [1, 3, 7, 5]
+export const besideMeanings = [1, 3, 7, 5]
 
 /** Which colour each mark has by itself, from 1 to 8, and how many times all of them were used before it. */
 export const tonesFor = (colors: ReadonlyArray<string | undefined>): ReadonlyArray<{ readonly tone: number; readonly round: number }> => {
-  if (colors.every((color) => toneOf(color) === undefined)) return colors.map((_, i) => ({ tone: (i % 8) + 1, round: Math.floor(i / 8) }))
+  if (!colors.some(isMeaning)) return colors.map((_, i) => ({ tone: (i % 8) + 1, round: Math.floor(i / 8) }))
   let own = 0
   return colors.map((color) => {
     const at = color === undefined ? own++ : 0
@@ -28,14 +33,12 @@ export const tonesFor = (colors: ReadonlyArray<string | undefined>): ReadonlyArr
 }
 
 /** A colour of the theme, or the one that was given. `color` is for a page with no style sheet: the sheet knows `data-tone`. */
-export const colored = (color: string | undefined, tone?: number, round = 0) => {
-  const found = tone ?? toneOf(color)
-  return color !== undefined && toneOf(color) === undefined
-    ? { color }
-    : found === undefined
+export const colored = (color: string | undefined, tone?: number, round = 0) =>
+  color !== undefined
+    ? isMeaning(color) ? { color: lightMeanings[color], "data-tone": color } : { color }
+    : tone === undefined
     ? {}
-    : { color: lightTones[found - 1], "data-tone": color ?? String(tone), "data-round": round === 0 ? undefined : String(Math.min(round, 3)) }
-}
+    : { color: lightTones[tone - 1], "data-tone": String(tone), "data-round": round === 0 ? undefined : String(Math.min(round, 3)) }
 
 /** The dashes of a line: an estimate, a comparison, or a colour that is used again. */
 export const dashOf = ({ dash, round }: Series, isEstimate: boolean): string | undefined =>
@@ -45,11 +48,12 @@ export const dashOf = ({ dash, round }: Series, isEstimate: boolean): string | u
 export const sampleDashOf = ({ dash, round }: Series, isEstimate: boolean): string | undefined =>
   isEstimate ? "1 5" : dash ? "4 4" : [undefined, "8 3", "3 3", "6 3 1 3"][Math.min(round, 3)]
 
-export const thicknessOf = ({ kind, width }: Series, isDense: boolean): number => width ?? (kind === "band" ? 1 : isDense ? 1.5 : 2)
+/** `usual` is what a theme says. On a page, the style sheet has it. */
+export const thicknessOf = ({ width }: Series, isDense: boolean, usual = 2): number => width ?? (isDense ? usual * 0.75 : usual)
 
 /** How much of its colour a field has. An estimated bar is nearly empty, with an edge that can be seen as well as a settled one. */
-export const strengthOf = ({ kind, round, stack }: Series, isEstimate: boolean): number =>
-  kind === "bar" ? (isEstimate ? 0.2 : round > 0 ? 0.6 : 1) : kind === "band" ? 0.2 : (stack === undefined ? 0.12 : 0.35) * (isEstimate ? 0.45 : 1)
+export const strengthOf = ({ kind, round, stack }: Series, isEstimate: boolean, usual = 0.12): number =>
+  kind === "bar" ? (isEstimate ? 0.2 : round > 0 ? 0.6 : 1) : kind === "band" ? 0.2 : (stack === undefined ? usual : 0.35) * (isEstimate ? 0.45 : 1)
 
 /** Whether a bar is so faint that it needs an edge in its full colour, or nobody could see how high it is. */
 export const hasEdge = (series: Series, isEstimate: boolean): boolean => series.kind === "bar" && strengthOf(series, isEstimate) < 1

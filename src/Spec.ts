@@ -23,6 +23,10 @@ import { lastTime } from "./Scale.ts"
 import * as Share from "./Shares.ts"
 import * as Zone from "./Zone.ts"
 
+/** An object that says which names it knows, when it gets another one. Whoever wrote it can then put it right in one go. */
+const object = <F extends Schema.Struct.Fields>(fields: F) =>
+  Schema.Struct(fields).annotate({ messageUnexpectedKey: `There is no such name here. The names are ${Object.keys(fields).join(", ")}` })
+
 /** What a field means stands in the schema, so that a language model which is given it reads the same as a person does here. */
 const field = <S extends Schema.Top>(schema: S, description: string) => schema.annotate({ description })
 const optional = <S extends Schema.Top>(schema: S, description: string) => Schema.optionalKey(schema.annotate({ description }))
@@ -54,7 +58,7 @@ const Place = Schema.Union([Schema.Finite, Schema.String])
 
 const Rows = Schema.Array(Schema.Record(Schema.String, Schema.Union([Schema.Finite, Schema.String, Schema.Boolean, Schema.Null])))
 
-export const Mark = Schema.Struct({
+export const Mark = object({
   kind: field(
     Schema.Literals(["line", "area", "band", "bar", "dot"]),
     "Lines and areas are for values that follow each other, bars for amounts, dots for rows that do not follow each other. A band is the space between two values"
@@ -67,17 +71,17 @@ export const Mark = Schema.Struct({
   dash: optional(Schema.Boolean, "Long dashes, for a line that the others are compared with, such as a budget or last year"),
   color,
   estimate: optional(
-    Schema.Struct({ field: Schema.String, name: Schema.String }),
+    object({ field: Schema.String, name: Schema.String }),
     "For values that are not settled, such as a forecast: the field that is true in those rows, and what to call them"
   )
 })
 
 /** Lines, areas, bars and dots over a scale. */
-export const ChartSpec = Schema.Struct({
+export const ChartSpec = object({
   type: Schema.Literal("chart"),
   ...about,
   rows: field(Rows, "One object for each place on x, with all of its values"),
-  x: Schema.Struct({
+  x: object({
     field: field(Schema.String, "The field that says where a row stands"),
     kind: field(
       Schema.Literals(["time", "number", "category"]),
@@ -89,7 +93,7 @@ export const ChartSpec = Schema.Struct({
   }),
   marks: Schema.Array(Mark).check(Schema.isMinLength(1)),
   y: optional(
-    Schema.Struct({
+    object({
       name: optional(Schema.String, "What the values are, such as \"Requests per second\", over the scale"),
       ...written,
       scale: optional(Schema.Literals(["even", "tens"]), "On a scale of tens, each step is ten times the one before. For values that are very far apart"),
@@ -100,21 +104,21 @@ export const ChartSpec = Schema.Struct({
     "The scale of the values"
   ),
   rules: optional(
-    Schema.Array(Schema.Struct({ name: Schema.String, y: Schema.Finite, to: optional(Schema.Finite, "The other end of a range that is good or bad"), color })),
+    Schema.Array(object({ name: Schema.String, y: Schema.Finite, to: optional(Schema.Finite, "The other end of a range that is good or bad"), color })),
     "Limits and goals: a line across the chart at a value, or a field between two"
   ),
-  periods: optional(Schema.Array(Schema.Struct({ name: Schema.String, from: Place, to: Place, color })), "Parts of x that something was true for, such as an incident"),
-  events: optional(Schema.Array(Schema.Struct({ name: Schema.String, at: Place, color })), "What happened at one place on x, such as a release"),
+  periods: optional(Schema.Array(object({ name: Schema.String, from: Place, to: Place, color })), "Parts of x that something was true for, such as an incident"),
+  events: optional(Schema.Array(object({ name: Schema.String, at: Place, color })), "What happened at one place on x, such as a release"),
   zone: optional(Schema.String, "The time zone to show times in, such as Europe/Stockholm. UTC without it")
 }).annotate({ description: "Lines, areas, bars and dots over a scale" })
 export type ChartSpec = typeof ChartSpec.Type
 
 /** Named amounts: bars from the left, or the parts of a whole. */
-export const SharesSpec = Schema.Struct({
+export const SharesSpec = object({
   type: field(Schema.Literals(["ranking", "pie"]), "A ranking has the largest first, and is easier to read. A pie is for a few parts of one whole"),
   ...about,
   ...written,
-  rows: Schema.Array(Schema.Struct({
+  rows: Schema.Array(object({
     name: Schema.String,
     value: field(Schema.NullOr(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))), "Null when nobody knows it"),
     color
@@ -127,12 +131,12 @@ export const SharesSpec = Schema.Struct({
 export type SharesSpec = typeof SharesSpec.Type
 
 /** Values in rows and columns, as colours. */
-export const HeatmapSpec = Schema.Struct({
+export const HeatmapSpec = object({
   type: Schema.Literal("heatmap"),
   ...about,
   ...written,
   rows: field(
-    Schema.Array(Schema.Struct({ row: Schema.String, column: Schema.String, value: field(Schema.NullOr(Schema.Finite), "Null when nobody knows it") })),
+    Schema.Array(object({ row: Schema.String, column: Schema.String, value: field(Schema.NullOr(Schema.Finite), "Null when nobody knows it") })),
     "One object for each cell, in the order that rows and columns should have"
   ),
   columns: optional(Schema.Literals(["category", "time"]), "What the columns are. A time is text such as 2026-01-31T12:00:00Z. Names without it"),
@@ -376,13 +380,21 @@ const decoders = {
 const types = Object.keys(decoders)
 
 /** What is wrong is said of the type that was asked for, and not of the others too. */
-const decodeSpec = (input: unknown): Effect.Effect<Spec, Schema.SchemaError | SpecError> => {
+const decodeSpec = (given: unknown): Effect.Effect<Spec, Schema.SchemaError | SpecError> => {
+  let input = given
+  if (typeof given === "string") {
+    try {
+      input = JSON.parse(given)
+    } catch (error) {
+      return Effect.fromResult(fail("text", `This is not JSON: ${error instanceof Error ? error.message : String(error)}`))
+    }
+  }
   const type = typeof input === "object" && input !== null && "type" in input ? input.type : undefined
   return typeof type === "string" && types.includes(type)
     ? decoders[type as keyof typeof decoders](input)
     : Effect.fromResult(fail("type", `Expected one of ${types.join(", ")}, and got ${JSON.stringify(type) ?? "nothing"}`))
 }
 
-/** Reads anything into a drawing. A field that nobody knows is an error too, since it is most often a name with a mistake in it. */
+/** Reads anything into a drawing, also JSON that is still text. A field that nobody knows is an error too, since it is most often a name with a mistake in it. */
 export const decode = (input: unknown): Effect.Effect<Drawing, Schema.SchemaError | SpecError> =>
   Effect.flatMap(decodeSpec(input), (spec) => Effect.fromResult(make(spec)))

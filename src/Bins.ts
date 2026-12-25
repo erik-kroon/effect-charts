@@ -10,6 +10,7 @@
  * })
  * ```
  */
+import type { Write } from "./Format.ts"
 import { nice, stepOf, ticks } from "./Scale.ts"
 
 export interface Bin {
@@ -25,7 +26,7 @@ export interface Options {
   readonly edges?: ReadonlyArray<number>
   /**
    * 1, 2, 5, 10, 20, 50 and so on, for values that are far apart, such as how long requests take. Give them to `Chart.category`, so
-   * that each has the same room: `(bin) => `${write(bin.from)} – ${write(bin.to)}``. Values of zero and below are not counted.
+   * that each has the same room, with `Bins.text` for the name. Values of zero and below are not counted.
    */
   readonly isInTens?: boolean
 }
@@ -67,4 +68,11 @@ export const of = (values: ArrayLike<number>, options: Options = {}): ReadonlyAr
   const step = stepOf(low, high, wanted)
   const edges = ticks(...nice(low, high, step), wanted, step, 10_000)
   return edges.length < 2 ? [{ from: low, to: high, count: all.length }] : counted(all, edges, false)
+}
+
+/** What is in a bin, in words, with the unit once where both ends have the same: 100–200ms, and 500ms–1s. */
+export const text = ({ from, to }: Pick<Bin, "from" | "to">, format: Write): string => {
+  const [first, last] = [from, to].map((value) => (typeof format === "function" ? format(value) : format.write(value))) as [string, string]
+  const unit = /\D*$/.exec(last)![0]
+  return `${unit !== "" && /\D*$/.exec(first)![0] === unit ? first.slice(0, -unit.length) : first}–${last}`
 }

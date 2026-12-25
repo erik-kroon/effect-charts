@@ -9,6 +9,9 @@ const mostRows = 500
 export const detailsOf = <M>(h: Html.H<M>, chart: Chart, label: string, isOpen: boolean, onToggle: (isOpen: boolean) => M) =>
   h.details.class("ec-details").on("toggle", ({ open }) => onToggle(open)).children(
     h.summary(chart.words.table),
-    isOpen && h.div.class("ec-scroll").children(h.lazy(chart.length <= mostRows ? Draw.table : Draw.summary, chart, label)),
-    isOpen && chart.rules.length + chart.periods.length + chart.events.length > 0 && h.lazy(Draw.notes, chart)
+    // It scrolls, so the keys have to get to it.
+    isOpen && h.div.class("ec-scroll").attrs({ tabindex: "0", role: "region", "aria-label": label }).children(
+      h.lazy(chart.length <= mostRows ? Draw.table : Draw.summary, chart, label),
+      chart.rules.length + chart.periods.length + chart.events.length > 0 && h.lazy(Draw.notes, chart)
+    )
   )

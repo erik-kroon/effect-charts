@@ -3,7 +3,7 @@
  * size in it, so it needs no style sheet, and a program that turns SVG into PNG can read it.
  *
  * ```ts
- * const image = Svg.chart(chart, { title: "Response time", theme: "dark" })
+ * const image = Svg.chart(chart, { title: "Response time", scheme: "dark" })
  * ```
  */
 import type { Chart, Series } from "./Chart.ts"
@@ -13,35 +13,52 @@ import { isPlainColor } from "./internal/color.ts"
 import type { Tick } from "./internal/labels.ts"
 import { entriesOf, shortened as shortenedTo } from "./internal/labels.ts"
 import { inHole, slicesOf, wide } from "./internal/slices.ts"
-import { darkTones, dashOf, dotOf, hasEdge, hatchingOpacity, lightTones, sampleDashOf, sampleStrengthOf, strengthOf as fillOf, thicknessOf, toneOf } from "./internal/style.ts"
+import type { Rgb } from "./internal/palette.ts"
+import { contrast, hexOf, over, read, readOn } from "./internal/palette.ts"
+import type { Meaning } from "./internal/style.ts"
+import { dashOf, dotOf, hasEdge, hatchingOpacity, isMeaning, sampleDashOf, sampleStrengthOf, strengthOf as fillOf, thicknessOf } from "./internal/style.ts"
 import { widthOf as usualWidthOf } from "./Scale.ts"
 import * as Scenes from "./Scene.ts"
 import type { Share, Shares } from "./Shares.ts"
 import type { Drawing } from "./Spec.ts"
+import type { Color, Scheme, Theme } from "./Theme.ts"
+import { standard } from "./Theme.ts"
 
-export interface Theme {
+/** A theme for one image: each colour as a number that every reader of SVG knows. */
+interface Look {
   readonly surface: string
   readonly ink: string
   readonly quiet: string
-  readonly line: string
-  /** The colours of the marks, in order. */
-  readonly tones: ReadonlyArray<string>
+  readonly grid: string
+  readonly colors: ReadonlyArray<string>
+  readonly meanings: Readonly<Record<Meaning, string>>
+  readonly stroke: number | undefined
+  readonly area: number | undefined
 }
 
-export const light: Theme = {
-  surface: "#ffffff",
-  ink: "#191919",
-  quiet: "#666666",
-  line: "#e7e7e7",
-  tones: lightTones
+/** A colour as every reader of SVG knows it: a hex number, or its name. Not all of them read `oklch`. A variable is none. */
+const known = (color: string | undefined, ground: Rgb): string | undefined => {
+  if (color === undefined || !isPlainColor(color)) return undefined
+  const rgb = readOn(color, ground)
+  return rgb === undefined ? color : hexOf(rgb)
 }
 
-export const dark: Theme = {
-  surface: "#191919",
-  ink: "#efefef",
-  quiet: "#9c9c9c",
-  line: "#303030",
-  tones: darkTones
+/** A variable of a style sheet means nothing in an image, so in its place is the colour of the usual theme. */
+const lookOf = (theme: Theme, scheme: Scheme): Look => {
+  const shown = (color: Color | undefined) => (typeof color === "object" ? color[scheme] : color)
+  const surface = known(shown(theme.surface), [1, 1, 1]) ?? standard.surface[scheme]
+  const ground = read(surface) ?? [1, 1, 1]
+  const one = (color: Color | undefined, usual: Color): string => known(shown(color), ground) ?? shown(usual)!
+  return {
+    surface,
+    ink: one(theme.ink, standard.ink),
+    quiet: one(theme.quiet, standard.quiet),
+    grid: one(theme.grid, standard.grid),
+    colors: standard.colors.map((usual, i) => one(theme.colors?.[i], usual)),
+    meanings: { critical: one(theme.critical, standard.critical), warning: one(theme.warning, standard.warning), good: one(theme.good, standard.good) },
+    stroke: theme.stroke,
+    area: theme.area
+  }
 }
 
 export interface Options {
@@ -49,7 +66,10 @@ export interface Options {
   readonly title: string
   readonly width?: number
   readonly height?: number
-  readonly theme?: "light" | "dark" | Theme
+  /** For a light or a dark place. An image cannot see where it stands, so it is light unless you say. */
+  readonly scheme?: Scheme
+  /** The colours, how thick a line is and how strong an area is, from a `Theme`. Its lengths are for a page. */
+  readonly theme?: Theme
   /** Whether bars and cells have their value on them, where all of them have room. They do, unless this is `false`: nobody can point at an image. */
   readonly values?: boolean
   readonly font?: string
@@ -79,7 +99,7 @@ const widthOf = (words: string): number => usualWidthOf(words) * letters
 const shortened = (words: string, room: number): string => shortenedTo(words, room / letters)
 
 interface Sheet {
-  readonly theme: Theme
+  readonly theme: Look
   readonly width: number
   readonly height: number
   /** Where the chart starts, under the title. */
@@ -88,7 +108,7 @@ interface Sheet {
 
 /** The image around a chart: its size, its ground, its title and its letters. */
 const sheet = (options: Options, usual: Scenes.Size, draw: (sheet: Sheet) => string, height?: number): string => {
-  const theme = options.theme === "dark" ? dark : options.theme === "light" || options.theme === undefined ? light : options.theme
+  const theme = lookOf(options.theme ?? {}, options.scheme ?? "light")
   const width = options.width ?? usual.width
   const tall = height ?? options.height ?? usual.height
   return tag(
@@ -111,31 +131,21 @@ const sheet = (options: Options, usual: Scenes.Size, draw: (sheet: Sheet) => str
 }
 
 /** A colour that was given, or one of the theme. A variable of a style sheet means nothing here, so it is not one that was given. */
-const plain = (color: string | undefined, theme: Theme, or: string): string => {
-  const tone = toneOf(color)
-  return tone !== undefined ? theme.tones[tone - 1] ?? or : color !== undefined && isPlainColor(color) ? color : or
-}
+const plain = (color: string | undefined, theme: Look, or: string): string =>
+  isMeaning(color) ? theme.meanings[color] : known(color, read(theme.surface) ?? [1, 1, 1]) ?? or
 
-const colorOf = ({ color, tone }: Pick<Series | Share, "color" | "tone">, theme: Theme): string => plain(color, theme, theme.tones[tone - 1] ?? theme.quiet)
-
-/** How light a colour is to an eye, from 0 to 1, as WCAG has it. */
-const lightnessOf = (color: ReadonlyArray<number>): number => {
-  const [red, green, blue] = color.map((part) => (part <= 10 ? part / 3294 : ((part / 255 + 0.055) / 1.055) ** 2.4))
-  return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
-}
-
-const partsOf = (color: string): ReadonlyArray<number> => [1, 3, 5].map((i) => parseInt(color.length === 4 ? color[(i + 1) / 2]! + color[(i + 1) / 2]! : color.slice(i, i + 2), 16))
+const colorOf = ({ color, tone }: Pick<Series | Share, "color" | "tone">, theme: Look): string => plain(color, theme, theme.colors[tone - 1] ?? theme.quiet)
 
 /** The words that can be read best on a colour of some strength: black or white, since a theme's own are too near to a strong colour. */
-const wordsOn = (color: string, strength: number, { surface }: Theme): string => {
-  const ground = partsOf(surface)
-  const under = lightnessOf(partsOf(color).map((part, i) => part * strength + ground[i]! * (1 - strength)))
-  // The two are as easy to read at this lightness.
-  return under > 0.179 ? "#000000" : "#ffffff"
+const wordsOn = (color: string, strength: number, { surface }: Look): string => {
+  const [top, ground] = [read(color), read(surface)]
+  if (top === undefined || ground === undefined) return "#000000"
+  const under = over(top, strength, ground)
+  return contrast([0, 0, 0], under) >= contrast([1, 1, 1], under) ? "#000000" : "#ffffff"
 }
 
 /** The names of the marks beside a sample, on as many lines as they need. */
-const names = (chart: Chart, theme: Theme, width: number, top: number): { readonly drawn: string; readonly height: number } => {
+const names = (chart: Chart, theme: Look, width: number, top: number): { readonly drawn: string; readonly height: number } => {
   const entries = entriesOf(chart, chart.hidden).filter(({ isEstimate, name }) => isEstimate || !chart.hidden.includes(name))
   if (entries.length < 2) return { drawn: "", height: 0 }
   let [x, y] = [pad, top + 6]
@@ -149,7 +159,7 @@ const names = (chart: Chart, theme: Theme, width: number, top: number): { readon
       ? tag("rect", { x, y: y - 5, width: 10, height: 10, rx: 2.5, fill: color, "fill-opacity": sampleStrengthOf(series, isEstimate), stroke: color })
       : series.kind === "dot"
       ? tag("circle", { cx: x + 5, cy: y, r: 3.5, fill: color })
-      : tag("path", { d: `M${x + 1} ${y}h12`, stroke: color, "stroke-width": Math.min(3, thicknessOf(series, false)), "stroke-linecap": "round", "stroke-dasharray": sampleDashOf(series, isEstimate) })
+      : tag("path", { d: `M${x + 1} ${y}h12`, stroke: color, "stroke-width": Math.min(6, thicknessOf(series, false, theme.stroke)), "stroke-linecap": "round", "stroke-dasharray": sampleDashOf(series, isEstimate) })
     const words = text(name, { x: x + (isField ? 16 : 20), y: y + 4 })
     x += room
     return sample + words
@@ -158,7 +168,7 @@ const names = (chart: Chart, theme: Theme, width: number, top: number): { readon
 }
 
 /** The words under a plot, on one line, or on two for a chart over time. */
-const xWords = (ticks: ReadonlyArray<Tick>, theme: Theme, width: number, height: number): string =>
+const xWords = (ticks: ReadonlyArray<Tick>, theme: Look, width: number, height: number): string =>
   ticks.map(({ middle, place, text: words, under }) => {
     const [x, at] = [Math.round(middle * width) / 100, Math.round(place * width) / 100]
     return tag("path", { d: `M${at} ${height}v4`, stroke: theme.quiet, "stroke-opacity": 0.6 }) +
@@ -177,10 +187,10 @@ interface Happened {
 }
 
 /** What was true for a while, and what happened, with their names over the plot on as many lines as they need. None is on another. */
-const happenedIn = (scene: Scenes.Scene, theme: Theme) => {
+const happenedIn = (scene: Scenes.Scene, theme: Look) => {
   const x = (place: number) => Math.round(place * scene.width) / 100
   const colorOf = (color: string | undefined) => plain(color, theme, theme.quiet)
-  const eventColorOf = (color: string | undefined) => plain(color, theme, theme.tones[6] ?? theme.quiet)
+  const eventColorOf = (color: string | undefined) => plain(color, theme, theme.colors[6] ?? theme.quiet)
   const all: ReadonlyArray<Happened> = [
     ...scene.periods.map(({ from, period }) => ({ x: x(from), name: period.name, color: colorOf(period.color), isEvent: false })),
     ...scene.events.flatMap(({ events, place }) => events.map(({ event }) => ({ x: x(place), name: event.name, color: eventColorOf(event.color), isEvent: true })))
@@ -283,8 +293,8 @@ export const chart = (chart: Chart, options: Options): string =>
       const part = (d: string, attributes: Attributes) => (d === "" ? "" : tag("path", { d, ...attributes }))
       const half = (own: typeof estimate, isEstimate: boolean) => {
         const dot = dotOf(isEstimate, isDense)
-        return part(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate), stroke: hasEdge(series, isEstimate) ? color : undefined }) +
-          part(own.line, { stroke: color, ...line, "stroke-width": thicknessOf(series, isDense), "stroke-dasharray": dashOf(series, isEstimate) }) +
+        return part(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate, theme.area), stroke: hasEdge(series, isEstimate) ? color : undefined }) +
+          part(own.line, { stroke: color, ...line, "stroke-width": thicknessOf(series, isDense, theme.stroke), "stroke-dasharray": dashOf(series, isEstimate) }) +
           part(own.points, { stroke: color, ...line, "stroke-width": isDots ? dot.width : 6, "stroke-opacity": isDots ? dot.opacity : undefined })
       }
       return half({ area, line: solid, points }, false) + half(estimate, true)
@@ -292,7 +302,7 @@ export const chart = (chart: Chart, options: Options): string =>
     const plot = [
       happened.fields,
       ...scene.yTicks.map(({ place, value }) =>
-        tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: value === 0 ? theme.quiet : theme.line, "stroke-opacity": value === 0 ? 0.6 : undefined })),
+        tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: value === 0 ? theme.quiet : theme.grid, "stroke-opacity": value === 0 ? 0.6 : undefined })),
       // An image inside the image cuts what goes outside, with no id that another image on the same page could have too.
       tag(
         scene.isCut ? "svg" : "g",
@@ -362,7 +372,7 @@ export const ranking = ({ all }: Shares, options: Options): string => {
     return all.map((share, i) => {
       const y = top + i * 26 + 14
       return text(shortened(share.name, name + 1), { x: pad, y, fill: theme.ink }) +
-        (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 10, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 12, rx: 3, fill: plain(share.color, theme, share.tone === 0 ? theme.quiet : theme.tones[0] ?? theme.quiet) })) +
+        (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 10, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 12, rx: 3, fill: plain(share.color, theme, share.tone === 0 ? theme.quiet : theme.colors[0] ?? theme.quiet) })) +
         text(share.text, { x: width - pad, y, "text-anchor": "end", fill: share.value === null ? theme.quiet : theme.ink })
     }).join("")
   }, Math.max(options.height ?? 0, usual.height))
@@ -393,7 +403,7 @@ export const heatmap = (grid: Grid, options: Options): string =>
   highEnough(options, { width: 720, height: 118 + Math.min(400, Math.max(120, grid.rows.length * 22)) }, ({ height, theme, top, width }, need) => {
     const { chart } = grid
     if (grid.isEmpty) return text(chart.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
-    const toneOf = (step: number) => theme.tones[step < 0 ? 1 : 0] ?? theme.ink
+    const toneOf = (step: number) => theme.colors[step < 0 ? 1 : 0] ?? theme.ink
     const colored = (step: number) => ({ fill: toneOf(step), "fill-opacity": strengthOf(step) })
     const onStep = (step: number) => (step === 0 ? theme.ink : wordsOn(toneOf(step), Number(strengthOf(step)), theme))
     const [low, high] = [chart.valueText(grid.low), chart.valueText(grid.high)]

@@ -3,7 +3,7 @@ import { BrowserHost, HtmlHydrate } from "effect/ui/html"
 import * as data from "../../demo/data.ts"
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { Chart, Draw, Figure, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg } from "../../src/index.ts"
+import { Chart, Draw, Figure, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg, Theme } from "../../src/index.ts"
 import * as path from "../../src/internal/path.ts"
 import { imageOf, wrongImages } from "./images.ts"
 import { drawings, Kinds } from "./kinds.ts"
@@ -201,6 +201,36 @@ const page = {
     const chart = Chart.make([1, null, 3, 4], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value }), Chart.line({ name: "B", y: (value) => value && value * 2 })] })
     launch(still((h) => Plot(h, { props: { chart, label: "bare" }, view: ({ area, scene }) => area(h.div.class("ec-plot")).children(h.svg.attrs({ width: "100%", height: "200" }).children(Draw.grid(h, scene), Draw.marks(h, scene))) })))
   },
+  /** Two small charts beside each other, a chart in a panel, and one with many rows and a legend, for what only a page can show. */
+  narrow: () => {
+    style(".two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0 } .panel { height: 260px } body { margin: 0 }")
+    const chart = Chart.make(Array.from({ length: 300 }, (_, i) => i), {
+      x: Chart.number((at) => at),
+      y: { format: (value) => `${value < 0 ? "−" : ""}${Math.abs(value)} kr` },
+      marks: ["Checkout service", "Payments"].map((name, k) => Chart.line<number>({ name, y: (at) => at * (k + 1) - 400 })),
+      events: [{ name: "Release 42", at: 150 }]
+    })
+    launch(still((h) => h.div.children(
+      h.div.class("two").children(...["one", "two"].map((label) => Figure(h, { key: label, props: { chart, label, values: true } }))),
+      h.div.class("panel").children(Figure(h, { key: "panel", props: { chart, label: "panel", fills: true } }))
+    )))
+  },
+  /** The same chart twice: once with the look of the page, and once with a theme of its own. */
+  themed: (theme: Theme.Theme) => {
+    const x = Chart.number<number>((_, i) => i)
+    const y = (value: number) => value
+    const chart = Chart.make(Array.from({ length: 40 }, (_, i) => 1000 * i), {
+      x,
+      marks: [
+        Chart.area({ name: "Area", y, estimate: { name: "Guess", when: (_, i) => i > 30 } }), Chart.line({ name: "Own", y: (value) => value * 2, width: 3 }),
+        ...[1, 2].map((k) => Chart.area({ name: `Part ${k}`, y, stack: "s" }))
+      ],
+      rules: [{ name: "Most", y: 60_000, color: "critical" }]
+    })
+    const many = Chart.make(Array.from({ length: 50_000 }, (_, i) => Math.sin(i)), { x, marks: [Chart.line({ name: "Many", y })] })
+    const both = (h: Html.H<never>, key: string) => [Figure(h, { key: `${key} a`, props: { chart, label: `${key} a` } }), Figure(h, { key: `${key} b`, props: { chart: many, label: `${key} b` } })]
+    launch(still((h) => h.div.children(h.div.class("usual").children(...both(h as never, "usual")), h.div.class("own").style(Theme.variables(theme)).children(...both(h as never, "own")))))
+  },
   live: () => void Effect.runFork(Layer.launch(BrowserHost.mount(Live, {}, app()))),
   next: () => app().querySelector<HTMLButtonElement>(".next")!.click(),
   longNames: () => {
@@ -212,8 +242,8 @@ const page = {
   hydrateKinds: (only: string, state: unknown) => void Effect.runFork(Layer.launch(HtmlHydrate.hydrate(Kinds, { only }, app(), state as never))),
   /** Reads each image as a browser does, and gives back what is wrong with them. */
   images: () =>
-    Promise.all(drawings.flatMap((drawing) => (["light", "dark"] as const).map(async (theme) => {
-      const text = Svg.of(drawing, { theme })
+    Promise.all(drawings.flatMap((drawing) => (["light", "dark"] as const).map(async (scheme) => {
+      const text = Svg.of(drawing, { scheme })
       const { documentElement } = new DOMParser().parseFromString(text, "image/svg+xml")
       if (documentElement.localName !== "svg" || documentElement.querySelector("parsererror") !== null) return `${drawing.title}: ${documentElement.textContent}`
       // Nothing that is written goes outside.

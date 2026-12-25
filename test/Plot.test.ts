@@ -142,7 +142,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart", (it) => {
       const long = Chart.make(all, { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value })] })
       const play = yield* HtmlPlay.make(Figure, { chart: long, label: "Many" })
       yield* play.fire(Locator.tag("details"), "toggle", { open: true, wasOpen: false })
-      yield* play.expect(Locator.tag("table")).toHaveText("ManyAFirst1, 1Last599, 599Lowest-5, 7Highest599, 599")
+      yield* play.expect(Locator.tag("table")).toHaveText("ManyAFirst1, 1Last599, 599Lowest-5, 7Highest599, 599No data1")
     }))
 
   it.effect("keeps the row that a person reads when new rows come before it", () =>

@@ -42,7 +42,7 @@ describe("rows that are parts of x", () => {
   })
 
   it("cannot end before they start", () => {
-    assert.throws(() => Chart.make([1], { x: Chart.number((at) => at, { to: () => 0 }), marks: [] }), /ends at 0, before it starts at 1/)
+    assert.throws(() => Chart.make([1], { x: Chart.number((at) => at, { to: () => 0 }), marks: [] }), /a row that starts at 1 ends at 0/)
   })
 })
 

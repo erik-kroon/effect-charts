@@ -171,12 +171,16 @@ export interface AreaOptions<in A> extends LineOptions<A> {
 export interface BarOptions<in A> extends MarkOptions<A> {
   /** Bars with the same `stack` stand on each other. Other bars stand beside each other. */
   readonly stack?: string
+  /** How thick a bar is at most, in pixels. 24 unless you say. Bars that stand beside each other have the same. */
+  readonly width?: number
+  /** How round the end of a bar is, in pixels. 4 unless you say, and 0 is square. */
+  readonly radius?: number
 }
 
 export interface Mark<in A> {
   /** A `cell` is a row of a heatmap. `Grid` makes them, and a `Figure` does not draw them. */
   readonly kind: "line" | "area" | "band" | "bar" | "dot" | "cell"
-  readonly options: LineOptions<A> & { readonly stack?: string; readonly low?: Values<A> }
+  readonly options: LineOptions<A> & { readonly stack?: string; readonly radius?: number; readonly low?: Values<A> }
   readonly dots?: DotKind
   readonly code?: Code
 }
@@ -291,7 +295,9 @@ export interface Series {
   /** How many times all of the colours were used before it. The same colour then has another dash, or is lighter. */
   readonly round: number
   readonly dash: boolean
+  /** How thick its line is, or a bar at most. */
   readonly width: number | undefined
+  readonly radius: number | undefined
   readonly curve: Curve
   readonly stack: string | undefined
   /** What a person reads. */
@@ -474,6 +480,8 @@ interface Own {
   /** The last moment of a row that ends at a place, where it is written as a date. */
   readonly lastOf: (end: number) => number
   readonly name: ((position: number) => string) | undefined
+  readonly momentOf: (time: number) => number
+  readonly partOf: (from: number, to: number) => { readonly from: number; readonly to: number }
 }
 
 type Open = Pick<
@@ -559,6 +567,19 @@ export class Chart {
     return this.#own.writeRange(from, to)
   }
 
+  /**
+   * Where a time stands on x. All times in a chart are moments. When its rows are dates and it has a zone, a date is the moment when its
+   * day starts there, and `zone.toLocal` makes a date of it again.
+   */
+  placeOf(time: number): number {
+    return this.#own.momentOf(time)
+  }
+
+  /** The same for a part of x. */
+  partOf({ from, to }: { readonly from: number; readonly to: number }): { readonly from: number; readonly to: number } {
+    return this.#own.partOf(from, to)
+  }
+
   /** The words for the row at a place on x, or for the place when there is no row at it. */
   xWords(at: number): string {
     const position = lowerBound(this.xs, at)
@@ -630,29 +651,38 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     refuse("marks cannot stand on each other on a scale with no zero")
   }
   const known = inOrder(rows, x)
-  // Rows that are all at midnight in UTC are dates, such as "2026-12-01", and no moments. In New York that moment is the evening before,
-  // so a clock there would write another day. What happened in such a chart is at its day there.
-  const isOfDates = options.zone !== undefined && x.kind === "time" && known.xs.length > 0 && isOfDays(x.every) && isWhole(known.xs, day)
-  const zone = isOfDates ? undefined : options.zone
-  /** Some times that belong together, such as both ends of a period. When one of them is a date, all of them are as they were given. */
-  const momentsOf = (...times: ReadonlyArray<Time>): ReadonlyArray<number> => {
-    const all = times.map(toNumber)
-    return isOfDates && all.every((at) => at % day !== 0) ? all.map((at) => (Number.isFinite(at) ? options.zone!.toLocal(at) : at)) : all
+  const { zone } = options
+  // Rows that are all at midnight in UTC are dates, such as "2026-12-01", and no moments. In New York that moment is the evening before, so
+  // a clock there would write another day. In a chart, every time is a moment, so that all of its times and those of the charts beside it
+  // go together: a date is where its day starts in the zone.
+  const isOfDates = zone !== undefined && x.kind === "time" && known.xs.length > 0 && isOfDays(x.every) && isWhole(known.xs, day)
+  const momentOf = (time: Time): number => {
+    const at = toNumber(time)
+    return isOfDates && at % day === 0 ? zone.toUtc(at) : at
   }
-  const domain = x.domain && (momentsOf(...x.domain) as readonly [number, number])
-  for (const each of [domain, y.domain, scale && y.domain && ([scale.place(y.domain[0]), scale.place(y.domain[1])] as const)]) {
+  const partOf: Own["partOf"] = (from, to) =>
+    // An hour from 19:00 in New York starts at midnight in UTC, and is no date for that.
+    to - from < day && (from % day !== 0 || to % day !== 0) ? { from, to } : { from: momentOf(from), to: momentOf(to) }
+  const domain = x.domain && partOf(toNumber(x.domain[0]), toNumber(x.domain[1]))
+  for (const each of [domain && [domain.from, domain.to] as const, y.domain, scale && y.domain && ([scale.place(y.domain[0]), scale.place(y.domain[1])] as const)]) {
     if (each && !(each[0] < each[1])) refuse(`a domain has to go up, not from ${each[0]} to ${each[1]}. A scale of tens has no zero`)
   }
   if (x.kind === "time") {
-    const odd = [known.xs[0], known.xs[known.xs.length - 1], domain?.[0], domain?.[1]].find((at) => at !== undefined && Math.abs(at) > lastTime)
+    const odd = [known.xs[0], known.xs[known.xs.length - 1], domain?.from, domain?.to].find((at) => at !== undefined && Math.abs(at) > lastTime)
     if (odd !== undefined) refuse(`${odd} is no time in milliseconds. Is it in nanoseconds?`)
     // Seconds would be drawn as some weeks of 1970, and every date would be wrong. All of 2001 to 2286 is in this part of them.
     const [first = 0, last = 0] = [known.xs[0], known.xs[known.xs.length - 1]]
-    if (first >= 1e9 && last < 1e10 && !isWhole(known.xs, day)) refuse(`the times go from ${first} to ${last}, which is in January to April of 1970. Are they in seconds? Give milliseconds`)
-    if (x.until !== undefined && x.every === undefined) refuse("until says up to when rows should have come, so say with every how often that is")
+    if (first >= 1e9 && last < 1e10 && !isWhole(known.xs, day)) refuse(`the times go from ${first} to ${last}, early in 1970. Are they in seconds? Give milliseconds`)
+    if (x.until !== undefined && x.every === undefined) refuse("with until, say with every how often rows should come")
   }
-  const until = x.until === undefined ? -Infinity : momentsOf(x.until)[0]!
-  const { xs, order } = x.every === undefined ? known : withMissing(known, x.every, until, zone)
+  const until = x.until === undefined ? -Infinity : momentOf(x.until)
+  // Between dates, the ones that did not come are found in the calendar, where each day is as long.
+  const { xs: places, order } = x.every === undefined
+    ? known
+    : isOfDates
+    ? withMissing(known, x.every, until === -Infinity ? until : zone.toLocal(until), undefined)
+    : withMissing(known, x.every, until, zone)
+  const xs = isOfDates ? places.map(momentOf) : places
   const length = xs.length
   const rowOf = (position: number) => (order === undefined ? position : order[position]!)
 
@@ -726,6 +756,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
       ...tones[index]!,
       dash: options.dash === true,
       width: options.width,
+      radius: options.radius,
       curve: options.curve ?? "straight",
       stack: options.stack,
       values,
@@ -750,19 +781,20 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   })
 
   const toOf = x.to
+  // The end of a date is counted in the same calendar as its start, also when it is an hour of that day.
+  const endOf = (at: number) => (isOfDates && isUsable(at) ? zone.toUtc(at) : at)
   const ends = toOf === undefined ? undefined : Float64Array.from(xs, (at, position) => {
     const row = rowOf(position)
     // A row that did not come has the room up to the next one, so that it can be seen that it is missing.
-    const end = row < 0 ? xs[position + 1] ?? Math.max(at, until) : toNumber(toOf(rows[row]!, row))
-    if (!(end >= at)) refuse(`a row ends at ${end}, before it starts at ${at}`)
-    if (!(x.kind === "time" ? end <= lastTime : isUsable(end))) refuse(`a row ends at ${end}, which is no place on x`)
+    const end = row < 0 ? xs[position + 1] ?? Math.max(at, until) : endOf(toNumber(toOf(rows[row]!, row)))
+    if (!(end >= at && (x.kind === "time" ? end <= lastTime : isUsable(end)))) refuse(`a row that starts at ${at} ends at ${end}`)
     return end
   })
   ends?.forEach((end, i) => {
     // The night when summer time starts is an hour shorter, so a row of 24 hours goes on into the next day.
     if (x.kind === "time" && end - xs[i]! >= 23 * hour && end > xs[i + 1]! && end - xs[i + 1]! <= hour) end = ends[i] = xs[i + 1]!
     // The last digits of a number that was added up do not make two rows lie over each other.
-    if (end - xs[i + 1]! > (end - xs[i]!) * 1e-6) refuse(`a row ends at ${end}, after the next one starts at ${xs[i + 1]}`)
+    if (end - xs[i + 1]! > (end - xs[i]!) * 1e-6) refuse(`a row that starts at ${xs[i]} ends at ${end}, after the next one starts`)
   })
 
   const usual = usualStep(xs)
@@ -770,7 +802,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const nameOf = x.name
   const name = nameOf === undefined ? undefined : (position: number) => nameOf(rows[rowOf(position)]!, rowOf(position))
   const toLocal = zone?.toLocal ?? ((at: number) => at)
-  const unit = x.kind === "time" ? unitFor(zone === undefined ? xs : xs.map(toLocal), step, x.every) : undefined
+  const unit = x.kind === "time" ? unitFor(isOfDates || zone === undefined ? places : xs.map(toLocal), step, x.every) : undefined
   const writeTime = unit === undefined || x.format !== undefined ? undefined : timeText(locale, unit, zone === undefined)
   // A row from 1 January to 1 February is January. One from 10:00 to 11:00 is both.
   const lastOf = (end: number) => (unit === "day" || unit === "month" || unit === "year" ? end - 1 : end)
@@ -789,21 +821,18 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
       ? `${write(from)} – ${write(to)}`
       : writeTime(toLocal(from), toLocal(to))
 
-  const places = {
-    periods: periods.map((period) => {
-      const [from, to] = momentsOf(period.from, period.to)
-      return { period, from: from!, to: to! }
-    }).filter(({ from, to }) => from <= to),
-    events: events.map((event) => ({ event, at: momentsOf(event.at)[0]! })).filter(({ at }) => isShown(at)).sort((one, other) => one.at - other.at)
+  const told = {
+    periods: periods.map((period) => ({ period, ...partOf(toNumber(period.from), toNumber(period.to)) })).filter(({ from, to }) => from <= to),
+    events: events.map((event) => ({ event, at: momentOf(event.at) })).filter(({ at }) => isShown(at)).sort((one, other) => one.at - other.at)
   }
 
   return new Chart({
     hidden: [],
     xFormat: x.kind === "number" ? x.format : undefined,
     rules: rules.filter(({ to = 0, y }) => isUsable(y) && isUsable(to)),
-    ...places,
+    ...told,
     zone,
-    domain: domain && { from: domain[0], to: domain[1] },
+    domain,
     kind: x.kind,
     finest: unit !== undefined ? leastOf[unit] : x.kind === "number" && isWhole(xs, 1) ? 1 : 0,
     xs,
@@ -814,7 +843,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     locale,
     words,
     step: Number.isFinite(step) ? step : x.kind === "time" ? day : 1,
-    skipped: rows.length - known.xs.length + periods.length - places.periods.length + events.length - places.events.length
+    skipped: rows.length - known.xs.length + periods.length - told.periods.length + events.length - told.events.length
   }, {
     all: series,
     order,
@@ -824,6 +853,8 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     fine,
     xText: name ?? ((position) => (ends === undefined ? write(xs[position]!) : writeRange(xs[position]!, Math.max(xs[position]!, lastOf(ends[position]!))))),
     lastOf,
-    name
+    name,
+    momentOf,
+    partOf
   })
 }

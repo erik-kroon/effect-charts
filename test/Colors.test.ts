@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
-import { Chart, Svg } from "../src/index.ts"
+import { Chart, Theme } from "../src/index.ts"
 import { dotOf, hatchingOpacity } from "../src/internal/style.ts"
 
 const css = readFileSync(new URL("../src/charts.css", import.meta.url), "utf8")
@@ -22,13 +22,14 @@ const over = (top: Rgb, opacity: number, ground: Rgb): Rgb => top.map((each, i) 
 const colorOf = (name: string) => new RegExp(`--ec-${name}: var\\(--chart-[a-z0-9]+, light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\)\\)`).exec(css)!.slice(1).map(rgbOf)
 
 const tones = [1, 2, 3, 4, 5, 6, 7, 8].map((tone) => colorOf(String(tone)))
+const meanings = [colorOf("critical"), colorOf("warning"), colorOf("good")]
 const [surface, quiet, ink] = [colorOf("surface"), colorOf("quiet"), colorOf("ink")]
 
 describe("the colours", () => {
   for (const [theme, name] of [[0, "light"], [1, "dark"]] as const) {
     it(`can be seen in ${name}: 3 to 1 for what is drawn, and 4.5 to 1 for words`, () => {
       const ground = surface[theme]!
-      for (const [i, tone] of tones.entries()) {
+      for (const [i, tone] of [...tones, ...meanings].entries()) {
         assert.isAtLeast(contrast(tone[theme]!, ground), 3, `tone ${i + 1}`)
         assert.isAtLeast(contrast(over(tone[theme]!, dotOf(false, false).opacity, ground), ground), 3, `dots of tone ${i + 1}`)
       }
@@ -37,10 +38,10 @@ describe("the colours", () => {
     })
   }
 
-  it("are the same in an image", () => {
-    for (const [theme, colors] of [[0, Svg.light], [1, Svg.dark]] as const) {
-      assert.deepStrictEqual([colors.surface, colors.ink, colors.quiet, ...colors.tones].map(rgbOf), [surface, ink, quiet, ...tones].map((each) => each[theme]!))
-    }
+  it("are the same with types as in the style sheet", () => {
+    const { colors, critical, good, grid, ink: words, quiet: names, surface: ground, warning } = Theme.standard
+    const pairs = (all: ReadonlyArray<{ light: string; dark: string }>) => all.map(({ dark, light }) => [light, dark].map(rgbOf))
+    assert.deepStrictEqual(pairs([...colors, critical, warning, good, ground, words, names, grid]), [...tones, ...meanings, surface, ink, quiet, colorOf("grid")])
   })
 
   // How two colours differ for an eye, in OKLab times 100, for usual sight and for the two most common colour blindnesses (Machado, 2009).
@@ -58,11 +59,12 @@ describe("the colours", () => {
     return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
   }
   /** The least difference between two tones, in both themes and for all three. */
-  const apart = (one: number, other: number) =>
+  const between = (one: ReadonlyArray<Rgb>, other: ReadonlyArray<Rgb>) =>
     Math.min(...[0, 1].flatMap((theme) => sights.map((sight) => {
-      const [a, b] = [placeOf(tones[one - 1]![theme]!, sight), placeOf(tones[other - 1]![theme]!, sight)]
+      const [a, b] = [placeOf(one[theme]!, sight), placeOf(other[theme]!, sight)]
       return 100 * Math.hypot(...a.map((each, i) => each - b[i]!))
     })))
+  const apart = (one: number, other: number) => between(tones[one - 1]!, tones[other - 1]!)
   const tonesOf = (...colors: ReadonlyArray<string | undefined>) =>
     Chart.make([1], { x: Chart.number((at) => at), marks: colors.map((color, k) => Chart.line({ name: `m${k}`, y: () => 1, ...(color !== undefined && { color }) })) }).series.map(({ round, tone }) => [tone, round])
 
@@ -76,8 +78,10 @@ describe("the colours", () => {
     assert.deepStrictEqual(own, [[1, 0], [3, 0], [7, 0], [5, 0], [1, 1]])
     for (const [i, [tone]] of own.slice(0, 4).entries()) {
       if (i > 0) assert.isAtLeast(apart(own[i - 1]![0]!, tone!), 10)
-      for (const named of [4, 6, 8]) assert.isAtLeast(apart(tone!, named), 7, `${tone} beside ${named}`)
+      for (const [k, named] of meanings.entries()) assert.isAtLeast(between(tones[tone! - 1]!, named), 7, `${tone} beside ${["critical", "warning", "good"][k]}`)
     }
+    // Red, amber and green are told apart also by who sees no red or no green.
+    for (const [one, other] of [[0, 1], [0, 2], [1, 2]] as const) assert.isAtLeast(between(meanings[one]!, meanings[other]!), 9)
     // A colour of your own means nothing here.
     assert.deepStrictEqual(tonesOf("#123456", undefined).map(([tone]) => tone), [1, 2])
   })

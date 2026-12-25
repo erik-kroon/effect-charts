@@ -91,11 +91,11 @@ export const Heatmap = Html.component({
     }))
   },
   view: (h, { isTableOpen }) => {
-    const { fills = false, grid, reset: hasReset = true, table = true, ...props } = h.props
+    const { fills = false, grid, legend = true, reset: hasReset = true, table = true, tooltip, ...props } = h.props
     const { chart } = grid
     const { words } = chart
     return h.div.class(fills ? "ec-figure ec-fills" : "ec-figure").children(
-      !grid.isEmpty && h.lazy(ramp, grid),
+      legend && !grid.isEmpty && h.lazy(ramp, grid),
       Plot(h, {
         props: { ...props, chart },
         onEmit: (event) => HeatmapMessage.EmittedPlot({ event }),
@@ -129,12 +129,14 @@ export const Heatmap = Html.component({
                   Draw.beside(
                     h,
                     reading.place,
-                    h.div.class("ec-reading").children(
-                      h.p.class("ec-row").children(reading.text),
-                      h.p.class("ec-row ec-name").children(item.name),
-                      h.p.class("ec-total").attr("data-missing", item.isMissing ? "" : undefined).children(h.span(grid.name ?? ""), h.b(item.text)),
-                      ...[...reading.periods, ...reading.events].map(({ name }, i) => h.p.key(String(i)).class("ec-happened").children(name))
-                    )
+                    h.div.class("ec-reading").children(...[tooltip === undefined
+                      ? [
+                        h.p.class("ec-row").children(reading.text),
+                        h.p.class("ec-row ec-name").children(item.name),
+                        h.p.class("ec-total").attr("data-missing", item.isMissing ? "" : undefined).children(h.span(grid.name ?? ""), h.b(item.text)),
+                        ...[...reading.periods, ...reading.events].map(({ name }, i) => h.p.key(String(i)).class("ec-happened").children(name))
+                      ]
+                      : tooltip(h as never, reading, words, near)].flat())
                   )
             ),
             hasReset && isZoomed && reset(h.button.class("ec-reset")).attr("data-linked", isLinked ? "" : undefined).children(words.all),

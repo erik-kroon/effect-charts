@@ -123,3 +123,61 @@ describe("a day that did not come", () => {
     assert.deepStrictEqual([...chart.xs].slice(1, 3).map((at) => new Date(at).toISOString()), ["2026-03-28T23:00:00.000Z", "2026-03-29T22:00:00.000Z"])
   })
 })
+
+describe("days beside hours", () => {
+  // Each way to write the rows of ten days: as dates, as dates with their ends, and as the midnights there.
+  const daysOf = (name: string, first: number) => {
+    const zone = zones.get(name)!
+    const dates = Array.from({ length: 10 }, (_, i) => first + i * day)
+    const make = (places: ReadonlyArray<number>, options: Chart.TimeOptions<number>) =>
+      Chart.make(places, { x: Chart.time((at) => at, options), zone, marks: [Chart.bar({ name: "Cost", y: (_, i) => i })] })
+    return [make(dates, {}), make(dates, { every: "day" }), make(dates, { every: day }), make(dates, { to: (at) => at + day }), make(dates.map(zone.toUtc), { every: "day" })]
+  }
+
+  it.prop("are read at the day of the clock there, in every zone and however they are written", [Zones, Times, Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 10 }))], ([name, seconds, days]) => {
+    const zone = zones.get(name)!
+    const first = Math.floor((seconds * 1000) / day) * day
+    const local = first + days * day
+    const time = zone.toUtc(local)
+    const date = clockOf(name, time).slice(0, 10)
+    for (const [k, chart] of daysOf(name, first).entries()) {
+      const row = Scene.rowFor(Scene.make(chart), time)
+      if (local >= first + 10 * day) continue
+      assert.isDefined(row, `${k}`)
+      assert.strictEqual(written(zone.toLocal(chart.xs[row!]!)).slice(0, 10), date, `${k}`)
+    }
+    // A day before all of them and one after are nobody's.
+    for (const chart of daysOf(name, first)) {
+      for (const other of [first - hour, first + 10 * day + hour]) assert.isUndefined(Scene.rowFor(Scene.make(chart), zone.toUtc(other)))
+    }
+  })
+
+  it.prop("have a part of them in view by dates and by the midnights there", [Zones, Times], ([name, seconds]) => {
+    const zone = zones.get(name)!
+    const first = Math.floor((seconds * 1000) / day) * day
+    const [chart] = daysOf(name, first)
+    for (const at of [first + 2 * day, first + 5 * day]) assert.strictEqual(chart!.placeOf(at), zone.toUtc(at))
+    // What is no date stays, and so does everything in a chart of moments.
+    assert.strictEqual(chart!.placeOf(first + 1), first + 1)
+    const hours = Chart.make([0, 1, 2], { x: Chart.time((i) => first + i * hour, { every: "hour" }), zone, marks: [Chart.line({ name: "A", y: (i) => i })] })
+    assert.strictEqual(hours.placeOf(first), first)
+  })
+
+  it("end when the day there does, also when it has 23 hours or 25", () => {
+    const zone = zones.get("Europe/Stockholm")!
+    const rowAt = (month: number, last: number, time: string) => {
+      const chart = Chart.make([last - 1, last].map((date) => Date.UTC(2026, month, date)), { x: Chart.time((at) => at, { every: "day" }), zone, marks: [Chart.bar({ name: "A", y: () => 1 })] })
+      return Scene.rowFor(Scene.make(chart), zone.toUtc(at(time)))
+    }
+    assert.deepStrictEqual([rowAt(9, 25, "2026-10-25T23:30Z"), rowAt(9, 25, "2026-10-26T00:30Z")], [1, undefined])
+    assert.deepStrictEqual([rowAt(2, 29, "2026-03-29T23:30Z"), rowAt(2, 29, "2026-03-30T00:30Z")], [1, undefined])
+  })
+
+  it("belong to their month, and rows that are moments to the nearest", () => {
+    const months = Chart.make([0, 1, 2].map((i) => Date.UTC(2026, i)), { x: Chart.time((at) => at, { every: "month" }), marks: [Chart.bar({ name: "A", y: () => 1 })] })
+    const scene = Scene.make(months)
+    assert.deepStrictEqual([Date.UTC(2026, 0, 31, 23), Date.UTC(2026, 2, 30), Date.UTC(2026, 5)].map((at) => Scene.rowFor(scene, at)), [0, 2, undefined])
+    const moments = Scene.make(Chart.make([0, 1, 2, 3], { x: Chart.time((i) => Date.UTC(2026, 0, 1, i)), marks: [Chart.line({ name: "A", y: () => 1 })] }))
+    assert.deepStrictEqual([1.4, 1.6, 4.4, 5].map((at) => Scene.rowFor(moments, Date.UTC(2026, 0, 1) + at * hour)), [1, 2, 3, undefined])
+  })
+})

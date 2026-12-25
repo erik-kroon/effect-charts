@@ -5,23 +5,45 @@
  * with a width and a height of 100%. `yAxis` and `xAxis` are elements of their own beside it. They have no colours of their own:
  * `effect-charts/charts.css` gives them, or your own CSS does, by the classes below.
  *
- * | Class | What it is |
+ * Any of these classes can be changed in your CSS. Whatever is in a layer goes after it, so the class alone is enough, with nothing to
+ * outweigh: `.ec-grid { display: none }`. For one mark: `[data-mark="Cash"] .ec-line { stroke-width: 4 }`.
+ *
+ * | In the plot | What it is |
  * | --- | --- |
- * | `ec-mark` | One mark. Its CSS `color` is the colour of the mark. `data-tone` is its number in the theme, `data-round` how many times the colours were used before, and `data-faded` says that another one is lit |
- * | `ec-area`, `ec-range`, `ec-bars`, `ec-line`, `ec-points` | The parts of a mark. `data-estimate` is a part that is not settled, `data-stack` a part of a stack, `data-dash` a line to compare with, and `data-dense` a line with more points than there is room for |
- * | `ec-dots` | The dots of a mark that has only dots |
- * | `ec-missing`, `ec-hatching` | Where a value is missing: the field, and the lines in it |
+ * | `ec-mark` | One mark, by its name in `data-mark`. Its CSS `color` is the colour of the mark. `data-tone` is its number in the theme, or what it means, `data-round` how many times the colours were used before, and `data-faded` says that another one is lit |
+ * | `ec-line`, `ec-area`, `ec-bars`, `ec-range`, `ec-points`, `ec-dots` | The parts of a mark: a line, the colour under it, bars, the space of a band, values that stand alone, and the dots of a mark that has only those. `data-estimate` is a part that is not settled, `data-stack` a part of a stack, `data-dash` a line to compare with, `data-width` one with a width of its own, and `data-dense` one with more points than there is room for |
+ * | `ec-marks`, `ec-missing`, `ec-hatching` | All of the marks, the field where a value is missing, and the lines in it |
  * | `ec-grid`, `ec-zero` | The lines of the scale |
- * | `ec-tick`, `ec-under`, `ec-notch` | The words of a scale, what stands under them, and the small line at each |
- * | `ec-cursor`, `ec-band`, `ec-dot` | What is read: a line, the room of a bar, and a point on each mark |
- * | `ec-rule`, `ec-period`, `ec-event` | A limit, a period, and something that happened. Their CSS `color` is their colour |
- * | `ec-marked` | The part that a drag has marked so far |
+ * | `ec-cursor`, `ec-band`, `ec-dot`, `ec-cell` | What is read: a line, the room of a bar, a point on each mark, and a cell of a heatmap |
+ * | `ec-rule`, `ec-period`, `ec-event`, `ec-note` | A limit, a period and something that happened, by their names in `data-rule`, `data-period` and `data-event`, and the words beside them. Their CSS `color` is their colour |
+ * | `ec-marked`, `ec-part` | The part that a drag has marked so far, and its words |
+ * | `ec-over`, `ec-beside`, `ec-centred` | The drawing of what follows the pointer, and what stands beside a place or over it, to the side in `data-side` |
+ *
+ * | Around the plot | What it is |
+ * | --- | --- |
+ * | `ec-figure`, `ec-fills` | The whole chart, and one that is as high as the element around it |
+ * | `ec-frame`, `ec-plot` | The plot with its scales, and the plot. `data-zoom` is one that can be zoomed, `data-here` one that is read. `data-high` and `data-edge` say where its box has no room |
+ * | `ec-axis`, `ec-y`, `ec-x` | The words of a scale: any, the one at the side, and the one under the plot |
+ * | `ec-words`, `ec-tick`, `ec-under`, `ec-notch`, `ec-unit` | In it: all words, one of them, the day or the year under it, the small lines, and what the numbers are |
+ * | `ec-legend`, `ec-entry`, `ec-sample` | The names, one that can be pressed, and the sample beside it |
+ * | `ec-reading`, `ec-row`, `ec-items`, `ec-item`, `ec-total`, `ec-happened` | The box of what is read: its row, the marks and one of them, their sum, and what happened. `data-near` is the mark that the pointer is on, and `data-missing` a value that nobody knows |
+ * | `ec-chip`, `ec-value` | The small box on a chart that is read together with another one, and a value in it |
+ * | `ec-reset` | The button that shows all. `data-linked` is one in a group |
+ * | `ec-details`, `ec-scroll`, `ec-table`, `ec-notes` | The rows as a table, what it scrolls in, and the list of limits and events under it |
+ * | `ec-empty`, `ec-nothing` | The words where there is nothing to show |
+ *
+ * | Other charts | What it is |
+ * | --- | --- |
+ * | `ec-ramp`, `ec-unknown`, `ec-nought`, `ec-name` | The colours of a heatmap and what they are, a value that nobody knows, the one for zero, and the name of a row in its box. `data-step` is how strong a colour is, from 1, and under zero from -1 |
+ * | `ec-pie`, `ec-round`, `ec-slice`, `ec-amount`, `ec-names` | A pie, its drawing, one part by its name in `data-share`, the amount in the hole, and the table beside it |
+ * | `ec-ranking`, `ec-narrows`, `ec-open` | A ranking, what it is laid out in, and a name that can be pressed |
+ * | `ec-spark` | A small chart beside a number |
  */
 import type { Html } from "effect/ui/html"
 import type { Chart, Series } from "./Chart.ts"
 import { entriesOf } from "./internal/labels.ts"
 import { colored, dashOf, dotOf, hasEdge, hatchingOpacity, sampleDashOf, sampleStrengthOf, strengthOf, thicknessOf } from "./internal/style.ts"
-import { widthOf } from "./Scale.ts"
+import { numberText, widthOf } from "./Scale.ts"
 import type { Item, Layer, Marked, Reading, Scene } from "./Scene.ts"
 import { highest, latestIn, limitText } from "./Scene.ts"
 import type { Words } from "./Words.ts"
@@ -41,6 +63,9 @@ const flag = (is: boolean) => (is ? "" : undefined)
 // A path is drawn for the size of the scene and stretched to the size of the plot. Its lines keep their thickness.
 const pen = { fill: "none", stroke: "currentColor", "vector-effect": "non-scaling-stroke" }
 
+/** The style sheet has a thickness for all lines, and one with a width of its own keeps it. */
+const widthAttributes = (series: Series, isDense: boolean) => ({ "stroke-width": String(thicknessOf(series, isDense)), "data-width": flag(series.width !== undefined) })
+
 const layer = <M>(h: Html.H<M>, { area, estimate, isDense, line, points, series }: Layer, isFaded: boolean) => {
   const isBar = series.kind === "bar"
   const fill = isBar ? "ec-bars" : series.kind === "band" ? "ec-range" : "ec-area"
@@ -56,10 +81,11 @@ const layer = <M>(h: Html.H<M>, { area, estimate, isDense, line, points, series 
             "stroke-linecap": "round",
             "stroke-linejoin": "round",
             ...(name === "ec-line"
-              ? { "stroke-width": String(thicknessOf(series, isDense)), "stroke-dasharray": dashOf(series, isEstimate) }
+              ? { ...widthAttributes(series, isDense), "stroke-dasharray": dashOf(series, isEstimate), "data-dash": flag(series.dash), "data-dense": flag(isDense) }
               : { "stroke-width": String(dots === "ec-dots" ? dot.width : 6), "stroke-opacity": dots === "ec-dots" ? String(dot.opacity) : undefined })
           }),
         "data-estimate": flag(isEstimate),
+        "data-stack": flag(series.stack !== undefined),
         d
       })
   }
@@ -132,16 +158,18 @@ export const rules = <M>(h: Html.H<M>, scene: Scene) =>
     )
   )
 
-/** A line where each thing happened, with a mark at the top. A number says how many there are, when they stand together. */
+/** A line where each thing happened, with a mark at the top, and its name where there is room. A number says how many stand together. */
 export const events = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("events").children(
-    scene.events.map(({ events, place }) =>
+    scene.events.map(({ events, isLeft, place, words }) =>
       h.g.key(String(events[0]!.at)).class("ec-event").attrs({ ...colored(events[0]!.event.color), "data-event": events[0]!.event.name })
         .children(
           h.line.attrs({ ...upright(place), stroke: "currentColor", "stroke-opacity": "0.6", "stroke-dasharray": "2 2" }),
           h.circle.attrs({ cx: at(place), cy: "0%", r: events.length > 1 ? "7" : "3.5", fill: "currentColor" }),
           events.length > 1 &&
-            h.svgText.attrs({ x: at(place), y: "0%", dy: "0.33em", "text-anchor": "middle", fill: "Canvas", "font-size": "10" }).children(String(events.length))
+            h.svgText.attrs({ x: at(place), y: "0%", dy: "0.33em", "text-anchor": "middle", fill: "Canvas", "font-size": "10" }).children(String(events.length)),
+          words !== undefined &&
+            h.svgText.class("ec-note").attrs({ x: at(place), dx: isLeft ? "-8" : "8", y: "0%", dy: "0.35em", "text-anchor": isLeft ? "end" : "start", fill: "currentColor", "font-size": "12" }).children(words)
         )
     )
   )
@@ -157,8 +185,8 @@ export const place = <M>(h: Html.H<M>, across: number) =>
 /** A line at the row that is read, and a point on each line. Draw it over the marks. */
 export const cursor = <M>(h: Html.H<M>, reading: Reading) =>
   h.g.key("cursor").children(
-    // Dots do not stand over each other, so there is nothing to line up.
-    reading.band === undefined && !reading.items.every(({ series }) => series.kind === "dot") &&
+    // Dots do not stand over each other, so there is nothing to line up. The room of a very thin bar cannot be seen, so it has a line too.
+    (reading.band === undefined || reading.band.width < 1.2) && !reading.items.every(({ series }) => series.kind === "dot") &&
       h.line.class("ec-cursor").attrs({ ...upright(reading.place), stroke: "currentColor", "stroke-opacity": "0.6" }),
     // With very many marks, a point on each would hide them.
     ...highest(reading.items, reading.items.length > 40 ? 8 : 40).map(({ isEstimate, place, series }) =>
@@ -181,7 +209,7 @@ const words = <M>(h: Html.H<M>, anchor: "middle" | "end") => h.g.key("words").cl
 /** The words of the y scale, in an element of its own at the side of the plot, as wide as the longest of them. */
 export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
   const longest = yTicks.reduce((most, { text }) => Math.max(most, widthOf(text)), 1)
-  return h.svg.key("y").class("ec-axis").attrs({
+  return h.svg.key("y").class("ec-axis ec-y").attrs({
     width: `${Math.ceil((longest + 3) / 1.2) / 10}em`,
     height: "100%",
     overflow: "visible",
@@ -193,7 +221,7 @@ export const yAxis = <M>(h: Html.H<M>, { yTicks }: Pick<Scene, "yTicks">) => {
 
 /** The words of the x scale, in an element of its own under the plot. A chart over time has a second line, for days and years. */
 export const xAxis = <M>(h: Html.H<M>, { chart, xTicks }: { readonly chart?: Pick<Chart, "kind">; readonly xTicks: Scene["xTicks"] }) =>
-  h.svg.key("x").class("ec-axis").attrs({ width: "100%", height: chart?.kind === "time" ? "2.75em" : "1.6em", overflow: "visible", "aria-hidden": "true" })
+  h.svg.key("x").class("ec-axis ec-x").attrs({ width: "100%", height: chart?.kind === "time" ? "2.75em" : "1.6em", overflow: "visible", "aria-hidden": "true" })
     .children(
       // One path for all of them, stretched over the width of the plot, since a page can have thousands.
       h.svg.key("notches").attrs({ viewBox: "0 0 100 4", preserveAspectRatio: "none", width: "100%", height: "4", overflow: "visible" }).children(
@@ -234,7 +262,7 @@ export const sample = <M>(h: Html.H<M>, series: Series, isEstimate = false) =>
         d: "M1 5H13",
         fill: "none",
         stroke: "currentColor",
-        "stroke-width": String(Math.min(3, thicknessOf(series, false))),
+        ...widthAttributes(series, false),
         "stroke-linecap": "round",
         "stroke-dasharray": sampleDashOf(series, isEstimate)
       })
@@ -340,7 +368,7 @@ export const centred = <M, C>(h: Html.H<M>, place: number, child: C) =>
 /** The limits, the periods and the events of a chart as a list, for those who would rather read it, or cannot see the chart. */
 export const notes = <M>(h: Html.H<M>, chart: Chart) =>
   h.ul.class("ec-notes").children(
-    ...chart.rules.map((rule, i) => h.li.key(`rule ${i}`).children(`${rule.name}: ${limitText(chart, rule)}`)),
+    ...chart.rules.map((rule, i) => h.li.key(`rule ${i}`).children(rule.name.includes(limitText(chart, rule)) ? rule.name : `${rule.name}: ${limitText(chart, rule)}`)),
     ...chart.periods.map(({ from, period: { name }, to }, i) => h.li.key(`period ${i}`).children(`${name}: ${chart.rangeText(from, to)}`)),
     ...chart.events.map(({ at, event: { name } }, i) => h.li.key(`event ${i}`).children(`${name}: ${chart.xText(at)}`))
   )
@@ -371,21 +399,25 @@ const toldAt = ({ absent, estimated, estimateName, textAt }: Series, position: n
 export const table = <M>(h: Html.H<M>, chart: Chart, label: string) =>
   columns(h, chart, label, Array.from(chart.xs, (_, position) => chart.textAt(position)), toldAt)
 
-/** The first, last, lowest and highest value of each mark, and where they are. For a chart with too many rows for a table. */
+/** The first, last, lowest and highest value of each mark, where they are, and how many nobody knows. For a chart with too many rows for a table. */
 export const summary = <M>(h: Html.H<M>, chart: Chart, label: string) => {
   const { words } = chart
-  const found = chart.series.map(({ values }) => {
+  const found = chart.series.map(({ kind, low, values }) => {
+    // The lowest of a range is where its lower end is.
+    const lows = kind === "band" ? low : values
     let at: [first: number, last: number, lowest: number, highest: number] | undefined
     values.forEach((value, i) => {
       if (value !== value) return
       at ??= [i, i, i, i]
       at[1] = i
-      if (value < values[at[2]]!) at[2] = i
+      if (lows[i]! < lows[at[2]]!) at[2] = i
       if (value > values[at[3]]!) at[3] = i
     })
     return at
   })
-  return columns(h, chart, label, [words.first, words.last, words.lowest, words.highest], (series, i, k) => {
+  const isWhole = chart.series.every(({ unknown }) => unknown === 0)
+  return columns(h, chart, label, [words.first, words.last, words.lowest, words.highest, ...(isWhole ? [] : [words.missing])], (series, i, k) => {
+    if (i === 4) return numberText(chart.locale)(series.unknown)
     const at = found[k]?.[i]
     return at === undefined ? words.missing : `${toldAt(series, at)}, ${chart.textAt(at)}`
   })

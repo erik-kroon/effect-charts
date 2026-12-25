@@ -86,10 +86,25 @@ export const heat = () =>
 
 export const histogram = () => {
   // How long requests take is far apart, so the bins go 1, 2, 5, 10, 20, and each has the same room.
-  const { write } = Format.duration("en")
   return Chart.make(Bins.of(durations, { isInTens: true }), {
-    x: Chart.category((bin) => `< ${write(bin.to)}`),
+    x: Chart.category((bin) => Bins.text(bin, Format.duration("en"))),
     y: { step: 1 },
     marks: [Chart.bar({ name: "Requests", y: (bin) => bin.count })]
+  })
+}
+
+interface Month {
+  readonly at: Date
+  readonly cash: number | null
+  readonly isForecast: boolean
+}
+
+export const cashPerMonth = (rows: ReadonlyArray<Month>) => {
+  // In the place where the rows come, such as the result of a query. Not in a view.
+  return Chart.make(rows, {
+    x: Chart.time((row) => row.at, { every: "month" }),
+    y: { format: Format.money("sv-SE", "SEK") },
+    marks: [Chart.line({ name: "Cash", y: (row) => row.cash, estimate: { name: "Forecast", when: (row) => row.isForecast } })],
+    rules: [{ name: "Least", y: 100_000, color: "critical" }]
   })
 }

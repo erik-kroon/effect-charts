@@ -5,7 +5,7 @@
 @layer effect-charts {
   /* Time and numbers go from left to right in every language. The words in a chart still go their own way. */
   .ec-frame, .ec-round, .ec-spark, .ec-beside { direction: ltr; }
-  .ec-frame text, .ec-reading, .ec-chip { unicode-bidi: plaintext; }
+  .ec-frame text, .ec-reading, .ec-chip, .ec-legend :is(span, b), :is(.ec-table, .ec-ranking) :is(th, td) { unicode-bidi: plaintext; }
 
   .ec-frame {
     position: relative;
@@ -28,19 +28,23 @@
   /* What is read on this chart stands over the charts around it. */
   .ec-plot[data-here] { z-index: 2; }
 
-  .ec-frame > .ec-axis:first-child {
+  /* Each has its own place, so that one of them can be left out. */
+  .ec-frame > .ec-plot { grid-area: 1 / 2; }
+  .ec-frame > .ec-x { grid-area: 2 / 2; }
+  .ec-frame > .ec-y {
+    grid-area: 1 / 1;
     min-width: var(--chart-gutter, 0);
     /* As high as the plot, and never higher. By itself, an image of no known height is 150 pixels high. */
     height: 0;
     min-height: 100%;
   }
-  .ec-frame > .ec-axis:last-child { grid-column: 2; }
 
   /* As high as the element around it. The plot takes what the names, the words and the table leave. */
-  .ec-fills { display: flex; flex-direction: column; height: 100%; }
+  .ec-fills { position: relative; display: flex; flex-direction: column; height: 100%; }
   .ec-fills > .ec-frame { flex: 1; min-height: 6rem; }
   .ec-fills .ec-plot { height: 100%; }
-  .ec-fills > .ec-details { overflow-y: auto; }
+  /* Its table stands over the plot, and does not take the room of it. */
+  .ec-fills > .ec-details > .ec-scroll { position: absolute; inset: 0 0 1.75rem; z-index: 4; max-height: none; }
 
   /* An image as wide as the way to the place that is read, and then what is said. So nothing here needs a style of its own. */
   .ec-beside {

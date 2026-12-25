@@ -26,8 +26,8 @@ describe("each kind of chart", () => {
 
   it("is an image too, in light and in dark", () => {
     for (const { drawing, kind } of all) {
-      for (const theme of ["light", "dark"] as const) {
-        const image = Svg.of(drawing, { theme })
+      for (const scheme of ["light", "dark"] as const) {
+        const image = Svg.of(drawing, { scheme })
         assertXml(image)
         assert.notMatch(image, /NaN|undefined|Infinity|currentColor|var\(|style=| id=/, kind)
         assert.include(image, `<title>${drawing.title}</title>`)

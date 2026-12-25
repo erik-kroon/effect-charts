@@ -562,7 +562,7 @@ for (const height of ["1.5rem", "5rem", "8rem", "15rem"]) {
     const found = await page.evaluate(() => {
       const middle = (node) => { const { bottom, top } = node.getBoundingClientRect(); return (top + bottom) / 2 }
       return {
-        words: [...document.querySelectorAll(".ec-axis:first-child .ec-tick")].map(middle),
+        words: [...document.querySelectorAll(".ec-y .ec-tick")].map(middle),
         lines: [...document.querySelectorAll(".ec-grid, .ec-zero")].map(middle)
       }
     })
@@ -580,6 +580,137 @@ await check("a page that goes from right to left still has a chart that can be r
   await page.mouse.move(box.x + 5, box.y + 40)
   await soon(async () => assert.match(await plot.getAttribute("aria-valuetext"), /22:0\d/))
   assert.ok((await reading.boundingBox()).x > box.x)
+})
+
+await check("a theme on one element changes all that it says there, and nothing beside it", async (page) => {
+  await page.evaluate(() => window.page.themed({ colors: ["#5b21b6"], critical: "#010203", stroke: 5, area: 0.5, text: 18, radius: 0, shadow: "none", height: 200, gutter: 90 }))
+  await page.locator(".own .ec-plot").first().waitFor()
+  await page.waitForTimeout(150)
+  await page.locator(".own .ec-plot").first().hover()
+  await page.locator(".own .ec-reading").waitFor()
+  const of = (where) => page.evaluate((where) => {
+    const all = (selector, name) => [...document.querySelectorAll(`${where} ${selector}`)].map((node) => getComputedStyle(node)[name])
+    const one = (selector, name) => all(selector, name)[0]
+    return {
+      lines: all(".ec-marks .ec-line", "strokeWidth").map((each) => parseFloat(each.replace("calc(", ""))), areas: all(".ec-area", "fillOpacity").map((each) => Math.round(each * 1000) / 1000),
+      first: one("[data-mark=Area]", "color"), rule: one(".ec-rule", "color"), letters: one(".ec-tick", "fontSize"), height: one(".ec-plot", "height"),
+      gutter: parseFloat(one(".ec-y", "width"))
+    }
+  }, where)
+  // The settled and the estimated part of the first one, then the line with a width of its own, and the parts of the stack.
+  assert.deepEqual(await of(".usual"), {
+    lines: [2, 2, 3, 2, 2, 1.5], areas: [0.12, 0.054, 0.35, 0.35], first: "rgb(37, 125, 224)", rule: "rgb(207, 40, 69)", letters: "12px", height: "240px", gutter: (await of(".usual")).gutter
+  })
+  assert.deepEqual(await of(".own"), { lines: [5, 5, 3, 5, 5, 3.75], areas: [0.5, 0.225, 0.35, 0.35], first: "rgb(91, 33, 182)", rule: "rgb(1, 2, 3)", letters: "18px", height: "200px", gutter: 90 })
+  const box = await page.locator(".own .ec-reading").evaluate((node) => [getComputedStyle(node).borderRadius, getComputedStyle(node).boxShadow])
+  assert.deepEqual(box, ["0px", "none"])
+  // Larger words have their room: none stands on another.
+  const words = await page.locator(".own .ec-frame").first().locator(".ec-x .ec-tick").evaluateAll((all) => all.map((node) => node.getBoundingClientRect()).map(({ left, right }) => [left, right]))
+  assert.ok(words.length > 1 && words.every(([left], i) => i === 0 || left > words[i - 1][1]), JSON.stringify(words))
+})
+
+for (const width of [320, 700]) {
+  await check(`what the keys read has its box on the page, with two charts beside each other on ${width} pixels`, async (page) => {
+    await page.evaluate(() => window.page.narrow())
+    await page.locator(".two .ec-plot").nth(1).waitFor()
+    await page.waitForTimeout(100)
+    for (const label of ["one", "two"]) {
+      const plot = page.getByRole("slider", { name: label })
+      await plot.focus()
+      for (const key of ["Home", "End"]) {
+        await page.keyboard.press(key)
+        await soon(async () => {
+          const box = await page.locator(".ec-reading").boundingBox()
+          assert.ok(box.x >= -0.5 && box.x + box.width <= width + 0.5 && box.y >= -0.5, `${label} ${key}: ${JSON.stringify(box)}`)
+        })
+      }
+      await page.keyboard.press("Escape")
+    }
+  }, { width })
+}
+
+await check("Escape ends what a resting mouse reads, also when the focus is elsewhere", async (page, plot, reading) => {
+  await mount(page, "latency")
+  await plot.hover()
+  await reading.waitFor()
+  await page.keyboard.press("Escape")
+  await soon(async () => assert.equal(await reading.count(), 0))
+})
+
+await check("a long table scrolls in its place, by the keys too, and in a panel it leaves the plot as it is", async (page) => {
+  await page.evaluate(() => window.page.narrow())
+  const panel = page.locator(".panel")
+  await panel.locator(".ec-plot").waitFor()
+  await page.waitForTimeout(100)
+  const before = await panel.locator(".ec-plot").boundingBox()
+  const summary = await panel.locator("summary").boundingBox()
+  await panel.locator("summary").click()
+  await panel.locator(".ec-table").waitFor()
+  assert.deepEqual(await panel.locator(".ec-plot").boundingBox(), before)
+  // The mark beside it is another one now, and in Safari a little narrower.
+  const { x, y } = await panel.locator("summary").boundingBox()
+  assert.deepEqual([x, y], [summary.x, summary.y])
+  const [table, whole] = [await panel.locator(".ec-scroll").boundingBox(), await panel.boundingBox()]
+  assert.ok(table.y >= whole.y - 1 && table.y + table.height <= summary.y + 1 && table.height > 100, JSON.stringify([table, whole, summary]))
+  await page.locator(".two summary").first().click()
+  const scroll = page.locator(".two .ec-scroll")
+  await scroll.waitFor()
+  assert.ok((await scroll.boundingBox()).height <= 321)
+  await scroll.focus()
+  await page.keyboard.press("End")
+  await soon(async () => assert.ok(await scroll.evaluate((node) => node.scrollTop) > 1000))
+  // The names of the columns stay.
+  const [head, top] = [await scroll.locator("thead th").first().boundingBox(), await scroll.boundingBox()]
+  assert.ok(Math.abs(head.y - top.y) < 2, JSON.stringify([head, top]))
+})
+
+await check("amounts are not turned around on a page that goes from right to left", async (page) => {
+  await page.evaluate(() => (document.documentElement.dir = "rtl"))
+  await page.evaluate(() => window.page.narrow())
+  await page.locator(".two .ec-legend b").first().waitFor()
+  // The letter that is written first stands to the left.
+  const isInOrder = (selector) => page.locator(selector).evaluateAll((all) => all.every((node) => {
+    const text = [...node.childNodes].find((each) => each.nodeType === 3)
+    const at = (from) => { const range = document.createRange(); range.setStart(text, from); range.setEnd(text, from + 1); return range.getBoundingClientRect().left }
+    return at(0) < at(text.length - 1)
+  }))
+  assert.ok(await isInOrder(".two .ec-legend b"))
+  await page.locator(".two summary").first().click()
+  await page.locator(".two .ec-table td").nth(5).waitFor()
+  assert.ok(await isInOrder(".two tbody td"))
+})
+
+await check("the name of what happened stands beside its mark, and what is thin can still be seen when it is read", async (page) => {
+  await page.evaluate(() => window.page.narrow())
+  const panel = page.locator(".panel")
+  await panel.locator(".ec-event .ec-note").waitFor()
+  const [name, mark] = [await panel.locator(".ec-event .ec-note").boundingBox(), await panel.locator(".ec-event circle").boundingBox()]
+  assert.ok(name.x > mark.x + mark.width && Math.abs(name.y + name.height / 2 - mark.y - mark.height / 2) < 3, JSON.stringify([name, mark]))
+})
+
+await check("any rule of the page goes before the look, by a class alone", async (page, plot, reading) => {
+  await page.evaluate(() => window.page.style(`
+    .ec-grid, .ec-y { display: none }
+    .ec-figure { display: flex; flex-direction: column }
+    .ec-legend { order: 1 }
+    .ec-reading { color-scheme: dark }
+    [data-mark=Intäkter] .ec-bars { fill-opacity: 0.4 }
+    .ec-bars { fill-opacity: 0.8 }
+    [data-mark=Kostnader] { color: rgb(1, 2, 3) }`))
+  await mount(page, "result")
+  const [figure, box] = [await page.locator(".ec-figure").boundingBox(), await plot.boundingBox()]
+  const [words, legend] = [await page.locator(".ec-x").boundingBox(), await page.locator(".ec-legend").boundingBox()]
+  // With no scale at the side, the plot has its room, and the words under it are still under it.
+  assert.ok(box.x - figure.x < 12 && Math.abs(figure.x + figure.width - box.x - box.width) < 1, JSON.stringify([figure, box]))
+  assert.ok(Math.abs(words.x - box.x) < 1 && words.y >= box.y + box.height)
+  assert.ok(legend.y >= words.y + words.height - 1)
+  assert.equal(await page.locator(".ec-grid").first().isVisible(), false)
+  await plot.hover()
+  await reading.waitFor()
+  assert.deepEqual(await reading.evaluate((node) => [getComputedStyle(node).backgroundColor, getComputedStyle(node).color]), ["rgb(25, 25, 25)", "rgb(239, 239, 239)"])
+  assert.deepEqual(await page.locator(".ec-marks .ec-bars").evaluateAll((all) => [...new Set(all.map((node) => getComputedStyle(node).fillOpacity))].sort()), ["0.4", "0.8"])
+  // The look says the colour of a mark with two classes, and one of the page is still enough.
+  assert.equal(await page.locator(".ec-mark[data-mark=Kostnader]").evaluate((node) => getComputedStyle(node).color), "rgb(1, 2, 3)")
 })
 
 await check("a name with no spaces does not make the page wider", async (page, plot, reading) => {

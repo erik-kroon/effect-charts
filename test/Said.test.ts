@@ -32,7 +32,7 @@ describe("a row that did not come", () => {
 
   it("is missing on the day when summer time starts, for days in UTC and for days there", () => {
     const chart = march([27, 28, 29, 31], { to: (at) => at + day })
-    assert.deepStrictEqual(Array.from(chart.xs, (at) => new Date(at).getUTCDate()), [27, 28, 29, 30, 31])
+    assert.deepStrictEqual(Array.from(chart.xs, (at) => new Date(stockholm.toLocal(at)).getUTCDate()), [27, 28, 29, 30, 31])
     const local = Chart.make([27, 28, 29, 31].map((at) => stockholm.toUtc(Date.UTC(2026, 2, at))), {
       x: Chart.time((at) => at, { every: "day", to: (at) => at + day }), zone: stockholm, marks: [Chart.bar({ name: "A", y: () => 1 })]
     })
@@ -71,8 +71,22 @@ describe("dates", () => {
     // Eight in the evening of the 2nd in New York is the 3rd in Greenwich.
     const evening = new Date("2026-12-03T01:00:00Z")
     assert.deepStrictEqual(saidBy(of("America/New_York", { events: [{ name: "Release", at: evening }] })), ["", "Release", ""])
-    // A period from a date to a time is as it was given.
-    assert.deepStrictEqual(saidBy(of("America/New_York", { periods: [{ name: "Sale", from: new Date("2026-12-02"), to: new Date("2026-12-02T02:00:00Z") }] })), ["", "Sale", ""])
+    // From a date up to a time some days after it.
+    assert.deepStrictEqual(saidBy(of("America/New_York", { periods: [{ name: "Sale", from: new Date("2026-12-02"), to: new Date("2026-12-03T20:00:00Z") }] })), ["", "Sale", "Sale"])
+    // Two hours from seven in the evening there start at midnight in Greenwich, and that is no date.
+    assert.deepStrictEqual(saidBy(of("America/New_York", { periods: [{ name: "Incident", from: new Date("2026-12-02"), to: new Date("2026-12-02T02:00:00Z") }] })), ["Incident", "", ""])
+  })
+
+  it("are one day also when there is one row so far, and it is the first of a month", () => {
+    const one = (at: string, options: Chart.TimeOptions<string>) => Chart.make([at], { x: Chart.time((at) => new Date(at), options), marks: [Chart.bar({ name: "A", y: () => 1 })] }).textAt(0)
+    assert.deepStrictEqual((["year", "month", "day", "hour", 86_400_000] as const).map((every) => one("2026-01-01", { every })), ["2026", "January 2026", "Jan 1, 2026", "Jan 1, 2026, 12:00 AM UTC", "Jan 1, 2026"])
+    assert.strictEqual(one("2026-12-01", {}), "Dec 1, 2026")
+  })
+
+  it("can end now, in a scale that starts at a date", () => {
+    // The evening of 7 December in New York.
+    const chart = of("America/New_York", {}, { every: "day", domain: [new Date("2026-12-01"), new Date("2026-12-08T03:00Z")] })
+    assert.deepStrictEqual(Scene.make(chart, size).xTicks.map(({ text }) => text), ["Dec 1", "Dec 2", "Dec 3", "Dec 4", "Dec 5", "Dec 6", "Dec 7"])
   })
 
   it("are moments when they come more often than each day", () => {

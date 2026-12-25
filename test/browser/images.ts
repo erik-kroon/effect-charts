@@ -20,7 +20,7 @@ const imageOf = (seed: number): readonly [what: string, image: string] => {
   const { pick, random, upTo } = numbers(seed)
   const locale = pick(["en-US", "sv-SE", "ja-JP", "de-DE"])
   const size = { width: pick([300, 360, 480, 720, 1200]), height: pick([220, 340, 500]) }
-  const options = { title: pick(names), theme: pick(["light", "dark"] as const), ...(random() < 0.5 && size) }
+  const options = { title: pick(names), scheme: pick(["light", "dark"] as const), ...(random() < 0.5 && size) }
   const format = pick([Format.money(locale, "SEK"), Format.number(locale), Format.bytes(locale), Format.duration(locale), Format.percent(locale)])
   const amount = () => pick([0, 1, 12, 340, 99_000, 1_234_567.5, 0.02]) * (random() < 0.3 ? 1 : random())
   const step = pick(["hour", "day"] as const)

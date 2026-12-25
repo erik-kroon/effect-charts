@@ -1,0 +1,19 @@
+# effect-charts
+
+> Charts for effect/ui, Effect's UI framework: lines, areas, bars, ranges, dots, heatmaps, histograms, pies and rankings, as SVG with keys, spoken text and a table. Also images on a server, and charts from JSON.
+
+- [README.md](README.md): what it is, with a finished chart and a chart from JSON as whole files
+- [docs/guide.md](docs/guide.md): every option, with code that is compiled and run in the tests
+- [skills/effect-charts/SKILL.md](skills/effect-charts/SKILL.md): which piece to use, what to decide, and what others got wrong
+
+## Parts of the guide
+
+- Rows, Marks, Values and their words: `Chart.make`
+- Language, clock and words: `locale`, `zone`, `words`
+- What is not known, and what is not settled: `null`, `every`, `until`, `estimate`
+- Reading, pressing and zooming: the events of a `Figure`
+- Charts that belong together: `PlotGroup`, with a whole dashboard that loads finer rows
+- The look: `Theme`, the CSS variables, the classes, shadcn/ui, a tooltip of your own
+- A look of your own: `Plot`, `Draw`
+- Heatmaps, histograms and the rest: `Grid`, `Bins`, `Shares`
+- Images: `Svg`, and how to make a PNG

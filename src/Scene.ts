@@ -48,6 +48,9 @@ export interface Layer {
 export interface EventMark {
   readonly place: number
   readonly events: ReadonlyArray<{ readonly event: Event; readonly at: number }>
+  /** Its name, where there is room for all of it beside the line, and whether that is to the left. */
+  readonly words: string | undefined
+  readonly isLeft: boolean
 }
 
 export interface Scene extends Required<Size> {
@@ -186,7 +189,7 @@ const layerOf = (chart: Chart, series: Series, range: Range, view: View, slots: 
   if (kind === "bar") {
     const isEnd = (index: number) => ends === undefined || ends[index] === 1
     const draw = (isEstimate: boolean) =>
-      code!.bars!.draw(low, high, view, slots.get(series)!, isEnd, (index) => (estimated?.[index] === 1) === isEstimate)
+      code!.bars!.draw(low, high, view, slots.get(series)!, isEnd, (index) => (estimated?.[index] === 1) === isEstimate, series.radius)
     return { ...rest, area: draw(false), estimate: { ...none, area: estimated === undefined ? "" : draw(true) } }
   }
   if (dots !== undefined) {
@@ -368,7 +371,9 @@ const rulesOf = (chart: Chart, view: View, slots: ReadonlyMap<Series, Slot>, pla
     .map((each) => {
       const line = (each.place / 100) * height
       // A long name is shorter, and never the value.
-      const words = `${shortened(each.rule.name, width - widthOf(` ${each.text}`))} ${each.text}`.trim()
+      const { name } = each.rule
+      // One that is named "Limit 1%" says its value already.
+      const words = name.includes(each.text) ? shortened(name, width) : `${shortened(name, width - widthOf(` ${each.text}`))} ${each.text}`.trim()
       const wide = widthOf(words)
       const isFree = (middle: number, isLeft: boolean) =>
         middle >= 6 && middle <= height - 6 &&
@@ -394,7 +399,7 @@ const rulesOf = (chart: Chart, view: View, slots: ReadonlyMap<Series, Slot>, pla
 /** Events nearer than this many pixels are drawn as one. */
 const apart = 10
 
-const eventsOf = ({ events }: Chart, { from, to }: Window, width: number): ReadonlyArray<EventMark> => {
+const eventsOf = ({ events }: Chart, { from, to }: Window, width: number, wide: number, rules: Scene["rules"]): ReadonlyArray<EventMark> => {
   const all: Array<{ place: number; events: Array<EventMark["events"][number]> }> = []
   for (const each of events) {
     if (each.at < from || each.at > to) continue
@@ -403,7 +408,19 @@ const eventsOf = ({ events }: Chart, { from, to }: Window, width: number): Reado
     if (last !== undefined && ((place - last.place) / 100) * width < apart) last.events.push(each)
     else all.push({ place, events: [each] })
   }
-  return all
+  const at = all.map(({ place }) => (place / 100) * wide)
+  // What has its place already: the lines, and the names of limits that stand as high as these.
+  const taken = [
+    ...at.map((x) => [x - 6, x + 6] as const),
+    ...rules.flatMap(({ isLeft, middle = 99, words }) => (middle > 12 ? [] : [isLeft ? [0, widthOf(words)] as const : [wide - widthOf(words), wide] as const]))
+  ]
+  return all.map(({ events, place }, i) => {
+    const words = events.length === 1 ? events[0]!.event.name : undefined
+    const sides = [8, -8 - widthOf(words ?? "")].map((by) => [at[i]! + by, at[i]! + by + widthOf(words ?? "")] as const)
+    const side = sides.findIndex(([from, to]) => from >= 0 && to <= wide && taken.every(([left, right]) => to < left || from > right))
+    if (words !== undefined && side >= 0) taken.push(sides[side]!)
+    return { events, place, words: side < 0 ? undefined : words, isLeft: side === 1 }
+  })
 }
 
 const noSlots: ReadonlyMap<Series, Slot> = new Map()
@@ -450,6 +467,7 @@ const make_ = (chart: Chart, { height, letters, width }: Required<Size>, window:
   const slots = barsIn(chart)?.slotsOf(chart, view, drawn) ?? noSlots
   const xTicksOf = (finest: number) => chosen((most) => candidatesOf(chart, { from, to }, wide, most, finest), { from, to }, wide)
   const xTicks = chart.length === 0 && chart.domain === undefined ? [] : xTicksOf(chart.finest)
+  const rules = rulesOf(chart, { ...view, width: wide, height: tall }, slots, placeY)
   const placeX = (value: number) => percent((Math.min(to, Math.max(from, value)) - from) / (to - from))
   return {
     ...scale,
@@ -457,12 +475,12 @@ const make_ = (chart: Chart, { height, letters, width }: Required<Size>, window:
     xTicks: xTicks.length === 0 && chart.finest > 0 && chart.length > 0 ? xTicksOf(0) : xTicks,
     slots,
     layers: chart.series.map((series) => layerOf(chart, series, drawn, view, slots)),
-    rules: rulesOf(chart, { ...view, width: wide, height: tall }, slots, placeY),
+    rules,
     periods: chart.periods
       .map((each, index) => ({ ...each, index }))
       .filter((each) => each.to >= from && each.from <= to)
       .map(({ index, period, ...each }) => ({ period, index, from: placeX(each.from), width: percent((Math.min(to, each.to) - Math.max(from, each.from)) / (to - from)) })),
-    events: eventsOf(chart, { from, to }, width),
+    events: eventsOf(chart, { from, to }, width, wide, rules),
     missing: missingOf(chart, drawn, view, slots)
   }
 }
@@ -543,6 +561,32 @@ const rowNear = ({ ends, xs }: Chart, x: number): number => {
   return row + 1 < xs.length && xs[row + 1]! - x < x - ends[row]! ? row + 1 : row
 }
 
+/** Where a row ends. A row that is written as a day is all of that day, and so is a week or a month. */
+const endOf = ({ ends, finest, step, xs, zone }: Chart, row: number): number => {
+  if (ends !== undefined) return ends[row]!
+  const [at, length] = [xs[row]!, Math.max(step, finest)]
+  // A day can have 23 or 25 hours, and the step is of the shortest month.
+  return Math.min(xs[row + 1] ?? Infinity, length > 1.5 * day ? at + 1.11 * length : zone === undefined ? at + day : zone.toUtc(zone.toLocal(at) + day))
+}
+
+const isOfDays = ({ finest, kind }: Chart): boolean => kind === "time" && finest >= day
+
+/**
+ * The row that has something to say about a place on x that is read in another chart. Four in the afternoon belongs to its day, though the
+ * next midnight is nearer. Rows that are moments have none when the nearest one is far away: the chart then says nothing.
+ */
+export const rowFor = (scene: Scene, x: number): number | undefined => {
+  const { chart } = scene
+  const { ends, step, xs } = chart
+  if (isOfDays(chart)) {
+    // Of rows at the same place, the first one.
+    const row = path.lowerBound(xs, xs[path.upperBound(xs, x) - 1] ?? Infinity)
+    return row < xs.length && x < endOf(chart, row) ? row : undefined
+  }
+  const row = nearest(scene, x)
+  return row === undefined || Math.max(xs[row]! - x, x - (ends ?? xs)[row]!) > 1.5 * step ? undefined : row
+}
+
 /** From where to where a row has room, with nothing else there. A row that is only a place has none. */
 const roomOf = (chart: Chart, position: number): readonly [from: number, to: number] => {
   const { ends, step, xs } = chart
@@ -556,24 +600,28 @@ const roomOf = (chart: Chart, position: number): readonly [from: number, to: num
  * the next day, which can be nearer.
  */
 const isSaidAt = ({ chart, width, window }: Scene, position: number, from: number, to: number): boolean => {
-  const { ends, finest, kind, length, step, xs } = chart
+  const { ends, length, xs } = chart
   // What is not drawn is not said, and what is drawn is said at a row that is in view too.
   if (from > window.to || to < window.from) return false
   const [least, most] = rowsSeen(chart, window, width)
   const middle = (Math.max(from, window.from) + Math.min(to, window.to)) / 2
   const isIn = (first: number, last: number) =>
     Math.max(first, least) < Math.min(last, most) ? position >= first && position < last : position === Math.min(most - 1, Math.max(least, rowNear(chart, middle)))
-  const isOfDays = kind === "time" && finest >= day
-  if (ends === undefined && !isOfDays) {
+  if (ends === undefined && !isOfDays(chart)) {
     return isIn(path.lowerBound(xs, from), path.upperBound(xs, to))
   }
-  const endOf = (row: number) => ends?.[row] ?? Math.min(xs[row + 1] ?? Infinity, xs[row]! + Math.max(step, finest))
   let first = Math.max(0, path.upperBound(xs, from) - 1)
-  if (first < length - 1 && endOf(first) <= from) first++
+  if (first < length - 1 && endOf(chart, first) <= from) first++
   const last = from === to ? first : path.lowerBound(xs, to) - 1
   // An event where there is no row is at the nearest one.
-  const isThere = first <= last && (from !== to || (xs[first]! <= from && endOf(first) >= from))
+  const isThere = first <= last && (from !== to || (xs[first]! <= from && endOf(chart, first) >= from))
   return isThere ? isIn(first, last + 1) : isIn(0, 0)
+}
+
+/** Whether something that happened stands under the pointer at a row. Where rows are narrower than a hand can aim, that is more than one. */
+const isUnder = ({ chart, width, window }: Scene, position: number, at: number): boolean => {
+  const across = width / (window.to - window.from)
+  return chart.step * across < 6 && at >= window.from && at <= window.to && Math.abs(chart.middles[position]! - at) * across <= 6
 }
 
 const totalOf = (chart: Chart, items: ReadonlyArray<Item>): Reading["total"] => {
@@ -621,7 +669,7 @@ export const read = (scene: Scene, position: number): Reading | undefined => {
       : undefined,
     items,
     total: totalOf(chart, items),
-    events: chart.events.filter(({ at }) => isSaidAt(scene, position, at, at)).map(({ event }) => event),
+    events: chart.events.filter(({ at }) => isSaidAt(scene, position, at, at) || isUnder(scene, position, at)).map(({ event }) => event),
     periods: chart.periods.filter(({ from, to }) => isSaidAt(scene, position, from, to)).map(({ period }) => period)
   }
 }

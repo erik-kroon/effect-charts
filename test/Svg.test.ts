@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as data from "../demo/data.ts"
-import { Chart, Grid, Shares, Svg } from "../src/index.ts"
+import { Chart, Grid, Shares, Svg, Theme } from "../src/index.ts"
 import { assertXml } from "./xml.ts"
 
 const x = Chart.number<number>((_, i) => i)
@@ -16,9 +16,13 @@ describe("a chart as an image", () => {
 
   it("does not take a colour that means something only in a page, or that is no colour", () => {
     const of = (color: string) => Svg.chart(Chart.make([1, 2], { x, marks: [Chart.line({ name: "A", y: (y) => y, color })], rules: [{ name: "R", y: 1, color }] }), { title: "T" })
-    assert.include(of("var(--brand)"), `stroke="${Svg.light.tones[0]}"`)
+    assert.include(of("var(--brand)"), `stroke="${Theme.standard.colors[0]!.light}"`)
     assert.notInclude(of("url(https://example.com)"), "example")
-    assert.include(of("oklch(0.6 0.2 250)"), `stroke="oklch(0.6 0.2 250)"`)
+    // Not every reader of SVG knows this one, so it is a number that all of them do.
+    assert.include(of("oklch(0.6 0.15 250)"), `stroke="#2784d5"`)
+    assert.include(of("tomato"), `stroke="tomato"`)
+    // Half of black on white.
+    for (const clear of ["#00000080", "rgb(0 0 0 / 50%)", "rgba(0, 0, 0, 0.5)"]) assert.match(of(clear), /stroke="#(7f7f7f|808080)"/, clear)
   })
 
   it("cuts what goes outside a scale that was given, and needs no id for it", () => {
@@ -67,7 +71,7 @@ describe("a chart as an image", () => {
     assert.notInclude(Svg.chart(bars(60), { title: "T" }), ">1,003</text>")
     assert.notInclude(Svg.chart(bars(6), { title: "T", values: false }), ">1,003</text>")
     const grid = Grid.make([1, 12], { row: () => "r", column: (value) => `c${value}`, value: (value) => value })
-    for (const theme of ["light", "dark"] as const) assert.match(Svg.heatmap(grid, { title: "T", theme }), /fill="#000000">12<\/text>/)
+    for (const scheme of ["light", "dark"] as const) assert.match(Svg.heatmap(grid, { title: "T", scheme }), /fill="#000000">12<\/text>/)
   })
 })
 
@@ -95,14 +99,15 @@ describe("the words of an image", () => {
   it("can be read on every colour of a heatmap, on white and on black", () => {
     const values = [...Array.from({ length: 12 }, (_, i) => i + 1), ...Array.from({ length: 12 }, (_, i) => -i - 1)]
     const grid = Grid.make(values, { column: (value) => String(value), row: () => "A", value: (value) => value })
-    for (const theme of [Svg.light, Svg.dark]) {
-      const image = Svg.heatmap(grid, { title: "Steps", theme, width: 1400 })
+    for (const scheme of ["light", "dark"] as const) {
+      const surface = Theme.standard.surface[scheme]
+      const image = Svg.heatmap(grid, { title: "Steps", scheme, width: 1400 })
       for (const value of values) {
         const step = grid.stepOf(value)
         const words = new RegExp(`<text[^>]* fill="(#[0-9a-f]{6})">${value}</text>`).exec(image)![1]!
-        const [tone, strength, ground] = [partsOf(theme.tones[step < 0 ? 1 : 0]!), Number(Grid.strengthOf(step)), partsOf(theme.surface)]
+        const [tone, strength, ground] = [partsOf(Theme.standard.colors[step < 0 ? 1 : 0]![scheme]), Number(Grid.strengthOf(step)), partsOf(surface)]
         const under = tone.map((part, i) => part * strength + ground[i]! * (1 - strength))
-        assert.isAtLeast(contrastOf(partsOf(words), under), 4.5, `${value} on ${theme.surface}`)
+        assert.isAtLeast(contrastOf(partsOf(words), under), 4.5, `${value} on ${surface}`)
       }
     }
   })
@@ -114,11 +119,12 @@ describe("the words of an image", () => {
       periods: [{ name: "Incident", from: 1, to: 2, color: "critical" }],
       events: [{ name: "Release", at: 2, color: "warning" }]
     })
-    for (const theme of [Svg.light, Svg.dark]) {
-      const image = Svg.chart(chart, { title: "T", theme })
+    for (const scheme of ["light", "dark"] as const) {
+      const { quiet, surface } = Theme.standard
+      const image = Svg.chart(chart, { title: "T", scheme })
       assert.isTrue(image.includes(">Incident</text>") && image.includes(">Release</text>"))
-      const fills = [theme.quiet, ...[...image.matchAll(/<text[^>]* fill="(#[0-9a-f]{6})"/g)].map((each) => each[1]!)]
-      for (const fill of fills) assert.isAtLeast(contrastOf(partsOf(fill), partsOf(theme.surface)), 4.5, fill)
+      const fills = [quiet[scheme], ...[...image.matchAll(/<text[^>]* fill="(#[0-9a-f]{6})"/g)].map((each) => each[1]!)]
+      for (const fill of fills) assert.isAtLeast(contrastOf(partsOf(fill), partsOf(surface[scheme])), 4.5, fill)
     }
   })
 

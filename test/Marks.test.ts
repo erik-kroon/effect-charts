@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { Html, HtmlServer } from "effect/ui/html"
 import { Chart, Figure, Log, Scene, Svg } from "../src/index.ts"
+import { darkMeanings, lightMeanings } from "../src/internal/style.ts"
 import { spokenOf } from "../src/Plot.ts"
 
 const x = Chart.number<number>((_, i) => i)
@@ -210,8 +211,8 @@ describe("a range that is good or bad", () => {
   })
 
   it("has the colour of the theme that means it, on a page and in an image", () => {
-    assert.include(Svg.chart(chart, { title: "T" }), `fill="${Svg.light.tones[5]}" fill-opacity="0.12"`)
-    assert.include(Svg.chart(chart, { title: "T", theme: "dark" }), `fill="${Svg.dark.tones[5]}" fill-opacity="0.12"`)
+    assert.include(Svg.chart(chart, { title: "T" }), `fill="${lightMeanings.good}" fill-opacity="0.12"`)
+    assert.include(Svg.chart(chart, { title: "T", scheme: "dark" }), `fill="${darkMeanings.good}" fill-opacity="0.12"`)
   })
 })
 

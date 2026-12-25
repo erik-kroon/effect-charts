@@ -90,7 +90,8 @@ export const number = (locale: string, after = ""): Format => ({
 export const short = (locale: string, after = ""): Format => ({
   write: (value, exactness) =>
     numberFormat(locale, { maximumSignificantDigits: digits(value, 3, exactness?.fine), ...(Math.abs(value) >= 1000 && { notation: "compact" }) }).format(value) + after,
-  ticks: (values) => numberTexts(values, locale).map((text) => text + after)
+  // As short as the values beside it.
+  ticks: (values) => numberTexts(values, locale, false, 1000).map((text) => text + after)
 })
 
 /** A part of one as percent: 0.25 is 25%. What is nearly all of it does not become all of it: 0.9996 is 99.96%. */
@@ -112,7 +113,9 @@ export const money = (locale: string, currency: string): Format => {
   }
   const whole = (value: number) => numberFormat(locale, { ...style, maximumFractionDigits: 0 }).format(value)
   return {
-    write: (value, exactness) => (Number.isInteger(value) ? whole(value) : writeTo(value, exactness?.fine ?? 1)),
+    // What costs something is never written as if it cost nothing. What is left when a computer adds and takes away is nothing.
+    write: (value, exactness) =>
+      Number.isInteger(value) ? whole(value) : writeTo(value, Math.min(exactness?.fine ?? 1, Math.abs(value) < 10 ** -usual && Math.abs(value) > 1e-9 ? Math.abs(value) / 10 : 1)),
     ticks: (values) =>
       Math.max(...values.map(Math.abs)) >= 10_000
         ? values.map((value) => numberFormat(locale, { ...style, notation: "compact", maximumSignificantDigits: 15 }).format(value))

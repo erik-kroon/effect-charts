@@ -39,7 +39,7 @@ const furthest = (chart: Chart, group: ReadonlyArray<Series>, [first, last]: Ran
 }
 
 /**
- * The bars of a row stand beside each other, and together take most of its room. A bar is never thicker than 24 pixels. `across` is how many
+ * The bars of a row stand beside each other, and together take most of its room. A bar is not thicker than its mark says. `across` is how many
  * pixels one of x has.
  */
 const barsOf = ({ series, step }: Chart, across: number) => {
@@ -47,7 +47,7 @@ const barsOf = ({ series, step }: Chart, across: number) => {
   const groups = [...new Set(bars.map((series) => series.stack ?? series))].map((key) => bars.filter((series) => (series.stack ?? series) === key))
   const room = step * across
   const gap = room > 12 * groups.length ? 2 : 0
-  const width = Math.min(24, (room * 0.72 - gap * (groups.length - 1)) / Math.max(1, groups.length))
+  const width = Math.min(Math.max(...bars.map(({ width = 24 }) => width)), (room * 0.72 - gap * (groups.length - 1)) / Math.max(1, groups.length))
   return { groups, gap, width, all: groups.length * width + (groups.length - 1) * gap }
 }
 

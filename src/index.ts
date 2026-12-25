@@ -14,12 +14,14 @@
  * - `Format`, `Zone` and `Log`: ways to write values, time zones and scales of tens
  * - `Spec`: a chart as JSON
  * - `Svg`: charts as images, for a server
+ * - `Theme`: a look for all of them, with types
  */
 export * as Bins from "./Bins.ts"
 export * as Chart from "./Chart.ts"
 export * as Dots from "./Dots.ts"
 export * as Draw from "./Draw.ts"
 export { Figure, FigureProps } from "./Figure.ts"
+export type { Tooltip } from "./Figure.ts"
 export { Follow, Followed } from "./Follow.ts"
 export * as Format from "./Format.ts"
 export * as Grid from "./Grid.ts"
@@ -34,5 +36,6 @@ export * as Shares from "./Shares.ts"
 export { Spark } from "./Spark.ts"
 export * as Spec from "./Spec.ts"
 export * as Svg from "./Svg.ts"
+export * as Theme from "./Theme.ts"
 export type { Words } from "./Words.ts"
 export * as Zone from "./Zone.ts"

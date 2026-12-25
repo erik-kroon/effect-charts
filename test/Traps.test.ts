@@ -165,7 +165,7 @@ describe("the finest unit of a million times", () => {
   ], ([some]) => {
     const all = Float64Array.from(some, ([month, more]) => utc(1970, month) + more)
     const order = ["year", "month", "day", "minute", "second", "ms"]
-    const finest = Math.max(...Array.from(all, (at) => order.indexOf(Scale.unitOf(at))))
+    const finest = Math.max(...Array.from(all, (at) => order.indexOf(Scale.finestOf(Float64Array.of(at)))))
     assert.strictEqual(Scale.finestOf(all), order[finest])
   })
 })

@@ -9,10 +9,14 @@
 import * as Schema from "effect/Schema"
 import * as Struct from "effect/Struct"
 import * as UiSchema from "effect/ui/UiSchema"
+import type * as View from "effect/ui/View"
 import { Html } from "effect/ui/html"
 import * as Draw from "./Draw.ts"
+import type { Series } from "./Chart.ts"
 import { detailsOf } from "./internal/details.ts"
 import { hiddenAfter, Plot, PlotEvents, PlotProps } from "./Plot.ts"
+import type { Reading } from "./Scene.ts"
+import type { Words } from "./Words.ts"
 
 export const FigureMessage = UiSchema.TaggedEnum({
   EmittedPlot: { event: PlotEvents },
@@ -20,6 +24,10 @@ export const FigureMessage = UiSchema.TaggedEnum({
   PressedName: { name: Schema.String, isMore: Schema.Boolean },
   PointedAtName: { name: Schema.NullOr(Schema.String) }
 })
+
+/** Makes what the box beside a row says. `near` is the mark that the pointer is on. */
+export type Tooltip = (h: Html.H<never>, reading: Reading, words: Words, near?: Series) => View.Input<never> | ReadonlyArray<View.Input<never>>
+const TooltipSchema: Schema.declare<Tooltip> = Schema.declare((value): value is Tooltip => typeof value === "function")
 
 export const FigureProps = Schema.Struct({
   ...Struct.omit(PlotProps.fields, ["hidden"]),
@@ -32,6 +40,17 @@ export const FigureProps = Schema.Struct({
   table: Schema.optionalKey(Schema.Boolean),
   /** Whether a zoomed chart has a button that shows all of it. Say `false` where a group has one for all of its charts. */
   reset: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Whether the names of the marks stand over the plot. They do when there is more than one, unless this is `false`. With `true` the name
+   * of the only one does too, so that the plots of a row start at the same height.
+   */
+  legend: Schema.optionalKey(Schema.Boolean),
+  /**
+   * What the box beside the row says, in place of the names and the values: a function that makes elements from what is read. Write it
+   * once, outside of a view. `Draw.readout(h, reading, words)` is what the box has without this, to add something to it. The box is not
+   * heard: what a person has to know belongs in the `text` of a mark.
+   */
+  tooltip: Schema.optionalKey(TooltipSchema),
   /** Whether it is as high as the element around it, in place of the CSS variable `--chart-height`. */
   fills: Schema.optionalKey(Schema.Boolean)
 })
@@ -54,14 +73,15 @@ export const Figure = Html.component({
   },
   // Only what `Plot` draws is drawn again when the pointer moves. The names and the table stand outside it.
   view: (h, { isTableOpen, pointed, ...model }) => {
-    const { fills = false, reset: hasReset = true, table = true, values = false, ...props } = h.props
+    const { fills = false, legend, reset: hasReset = true, table = true, tooltip, values = false, ...props } = h.props
     const { chart, label } = props
+    const box: Tooltip = tooltip ?? Draw.readout
     const { words, y } = chart
     // New data can have other marks than the ones that a person has hidden.
     const { hidden } = chart.without(model.hidden)
     const lit = pointed !== null && !hidden.includes(pointed) ? pointed : undefined
     return h.div.class(fills ? "ec-figure ec-fills" : "ec-figure").children(
-      Draw.hasLegend(chart, values) && Draw.legend(h, chart, hidden, {
+      (legend ?? Draw.hasLegend(chart, values)) && Draw.legend(h, chart, hidden, {
         onPress: (name, isMore) => FigureMessage.PressedName({ name, isMore }),
         onPoint: (name) => FigureMessage.PointedAtName({ name })
       }, values),
@@ -97,7 +117,7 @@ export const Figure = Html.component({
                     reading.place,
                     isLinked && !isHere
                       ? h.p.class("ec-chip").children(...Draw.brief(h, reading, scene.width / scene.letters))
-                      : h.div.class("ec-reading").children(...Draw.readout(h, reading, words, near))
+                      : h.div.class("ec-reading").children(...[box(h as never, reading, words, near)].flat())
                   )
             ),
             hasReset && isZoomed && reset(h.button.class("ec-reset")).attr("data-linked", isLinked ? "" : undefined).children(words.all),

@@ -6,7 +6,7 @@ compiles. [demo/kinds.ts](../demo/kinds.ts) has many more.
 - [Rows](#rows) · [Marks](#marks) · [Values and their words](#values-and-their-words) · [Language, clock and words](#language-clock-and-words)
 - [What is not known, and what is not settled](#what-is-not-known-and-what-is-not-settled)
 - [Reading, pressing and zooming](#reading-pressing-and-zooming) · [Charts that belong together](#charts-that-belong-together) · [Live data](#live-data)
-- [A look of your own](#a-look-of-your-own) · [Size and place](#size-and-place) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest) · [Images](#images)
+- [The look](#the-look) · [A look of your own](#a-look-of-your-own) · [Size and place](#size-and-place) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest) · [Images](#images)
 - [Server, security and speed](#server-security-and-speed) · [For everyone](#for-everyone)
 
 ## Rows
@@ -16,7 +16,7 @@ result of a query, and keep it in the Model or give it as a prop. It is compared
 
 | Where a row stands | Write |
 | --- | --- |
-| At a time | `Chart.time((row) => row.at)`: milliseconds, a `Date` or a `DateTime`. Rows that are all at midnight in UTC, as `new Date("2026-12-01")` is, are dates: the same day in every zone. Not text: `"2026-1-1"` is another time on another computer |
+| At a time | `Chart.time((row) => row.at)`: milliseconds, a `Date` or a `DateTime`. Rows that are all at midnight in UTC, as `new Date("2026-12-01")` is, are dates: the same day in every zone. See [dates and moments](#dates-and-moments). Not text: `"2026-1-1"` is another time on another computer |
 | At a number | `Chart.number((row) => row.size)` |
 | At a name | `Chart.category((row) => row.country)` |
 
@@ -64,9 +64,11 @@ Chart.make(rows, {
 })
 ```
 
-A limit is always on the scale, and an event or a period is where its time is, also between two rows. Their times are what a row can have:
-milliseconds, a `Date` or a `DateTime`. The name of a limit stands beside its line, where it hides the least. The names of periods and events are in the box of what is read, in the
-words of a screen reader, in the table, and over an image.
+The value of a limit stands after its name, so the first one is "Limit 0.8". One with a name that has it already is left as it is. A limit is
+always on the scale, and an event or a period is where its time is, also between two rows. Their times are what a row can have:
+milliseconds, a `Date` or a `DateTime`. The name of a limit stands beside its line, where it hides the least. The name of an event stands beside its mark
+where there is room for it. All names of periods and events are in the box of what is read, in the words of a screen reader, in the table, and
+over an image.
 
 ## Values and their words
 
@@ -132,6 +134,14 @@ Chart.make(rows, { ...swedish, x, marks })
 These are all of them. The ones that you leave out are English. Without a `zone`, times are in UTC, and the box of what is read says so.
 `Zone.ofThisComputer()` is the zone of the reader. On a page from a server it is the zone of the server first, so ask people for theirs, or
 take it from their account.
+
+### Dates and moments
+
+In a chart, every time is a moment. When all rows are dates and the chart has a `zone`, each date is the moment when that day starts there.
+
+- `domain`, `window`, `until`, `reading`, periods and events can be dates or moments, also in one pair: `domain: [new Date("2026-12-01"), Date.now()]`.
+- What a chart tells, such as the window of `Zoomed`, is in moments, ready for a database of moments. `zone.toLocal(x)` makes a date of it again.
+- Give the charts of a group the same `zone`. A chart with a row for each day, week or month is then read at the one that the hours beside it are in.
 
 ## What is not known, and what is not settled
 
@@ -271,9 +281,106 @@ const chartOf = (at: Float64Array, value: Float64Array, count: number) =>
 While a pointer rests on the chart, the place on the screen stays, and what is read is what is under it now. Someone who reads with the keys
 stays on their row. A chart that is out of sight does not draw what passes.
 
+## The look
+
+Import the look once, in your CSS: `@import "effect-charts/charts.css";`. It is light or dark as the CSS `color-scheme` of the page is.
+There are three ways to change it, and each works with the others. None of them costs a chart anything when it draws.
+
+![The same two charts in five looks](looks.png)
+
+**1. A theme, from one colour.** `Theme.make` chooses what you leave out, so that it goes with what you say: eight colours that can be told
+apart, also with a colour blindness, and words that can be read on your ground.
+
+```ts
+import type { Tooltip } from "effect-charts"
+import { Draw, Theme } from "effect-charts"
+
+// One colour is enough. The others are chosen to go with it, in light and in dark, and can be told apart by everyone.
+export const brand = Theme.make({ colors: ["#5b21b6"], radius: "2px", stroke: 2.5 })
+
+// The text for a style sheet, to write to a file when you build.
+export const css = Theme.css(brand)
+
+// The box beside a row, with a line of your own under the usual ones. It is written once, outside of a view.
+export const withDifference: Tooltip = (h, reading, words, near) => {
+  const [one, other] = reading.items
+  return [
+    ...Draw.readout(h, reading, words, near),
+    h.p.key("difference").class("ec-happened").children(`Difference: ${(one?.value ?? 0) - (other?.value ?? 0)}`)
+  ]
+}
+```
+
+| You want | Do this |
+| --- | --- |
+| It on every page | Write `Theme.css(brand)` to a file when you build, and import it. The page then has no code for it |
+| It for one part of a page | `h.section.style(Theme.variables(brand))` |
+| Images with the same look | `Svg.chart(chart, { title, theme: brand, scheme: "dark" })` |
+| Exactly your colours | Write the object yourself, as `Theme.Theme`. A name with a mistake in it is a type error |
+| To know that it can be seen | `expect(Theme.check(brand)).toEqual([])` in a test. Each problem says what is wrong, and the nearest colour that is right |
+| A theme that a customer chose | `Theme.decode(json)`. It takes values, and never CSS that does more |
+
+**2. The CSS variables.** Set them on `:root`, or on any element around a chart. A theme has the same names, without `--chart-`.
+
+| Variable | What it is | Without it |
+| --- | --- | --- |
+| `--chart-1` to `--chart-8` | The colours of the marks, in order. In a theme, `colors` | Blue, orange, teal, amber, pink, green, violet, red |
+| `--chart-critical`, `--chart-warning`, `--chart-good` | The colours that mean this | Red, amber and green, which also differ in how light they are |
+| `--chart-ink`, `--chart-quiet` | Words that are read first, and the words of scales and names | |
+| `--chart-grid` | The lines of the scale | |
+| `--chart-surface` | What the chart stands on, and the box of what is read | White, or `#191919` in the dark |
+| `--chart-focus` | The ring around what the keys are at | The first colour |
+| `--chart-text` | How large the words are. They get their room by themselves | `0.75rem` |
+| `--chart-stroke` | How thick a line is | `2` |
+| `--chart-area` | How strong the colour under a line is, from 0 to 1 | `0.12` |
+| `--chart-radius`, `--chart-shadow` | How round the box is, and its edge and shadow | `0.5rem`, and a soft one |
+| `--chart-height` | How high the plot is | `15rem` |
+| `--chart-gutter` | The least room for the words of the y scale, so that charts under each other line up | `0` |
+
+**3. The classes.** All of the look is in the layer `effect-charts`, so any rule of yours goes before it, with nothing to outweigh.
+[Draw.ts](../src/Draw.ts) lists every class.
+
+```css
+/* No lines behind the marks, and no scale at the side. */
+.ec-grid, .ec-y { display: none; }
+/* The names under the plot. */
+.ec-figure { display: flex; flex-direction: column; }
+.ec-legend { order: 1; margin: 0.75rem 0 0; }
+/* A dark box on a light page. */
+.ec-reading { color-scheme: dark; }
+/* Only one mark. */
+[data-mark="Cash"] .ec-line { stroke-width: 4; }
+```
+
+With **shadcn/ui** or another set of Tailwind variables, `--chart-1` to `--chart-5` are taken as they are. Say the rest once:
+
+```css
+:root {
+  --chart-surface: var(--card);
+  --chart-ink: var(--card-foreground);
+  --chart-quiet: var(--muted-foreground);
+  --chart-grid: var(--border);
+  --chart-focus: var(--ring);
+  --chart-radius: var(--radius);
+}
+/* Where a class makes the page dark, the browser has to know it too. Its own scroll bars and fields then follow as well. */
+.dark { color-scheme: dark; }
+```
+
+These are options, since they are more than a look:
+
+| You want | Do this |
+| --- | --- |
+| No names over the plot, or a name also where there is one mark | `legend: false`, or `legend: true` |
+| Your own words in the box | `tooltip`, as above. It gets what is read: `text`, and `items` with `name`, `value` and `text` |
+| Thicker or square bars | `Chart.bar({ width: 40, radius: 0 })` |
+| A thicker line for one mark | `Chart.line({ width: 4 })` |
+| Something else altogether | [A look of your own](#a-look-of-your-own) |
+
 ## A look of your own
 
-`Plot` has the behaviour and no look. You get what to draw, and draw it with the parts in `Draw` or with your own elements.
+For other colours, sizes or words in the box, keep the `Figure`: see [the look](#the-look). `Plot` is for a chart that is put together in
+another way. It has the behaviour and no look. You get what to draw, and draw it with the parts in `Draw` or with your own elements.
 
 ```ts
 import { Schema } from "effect"
@@ -320,7 +427,7 @@ export const Sales = Html.component({
 
 | You get | What it is |
 | --- | --- |
-| `area` | The element that is as large as the plot. Give it a height |
+| `area` | Makes an element the plot: `area(h.div.class("my-plot"))`. It has to be there, or the chart has no size and nobody can read it. Give it a height |
 | `scene` | What to draw. The same object until something changes, so give it to `h.lazy` |
 | `reading` | The row that is read: `text`, `place` in percent, and `items` with `name`, `value`, `text`, `place`, `isMissing`, `isEstimate`. `total` is the sum of a stack |
 | `cursor` | Where the place that is read stands, also when this chart has no row there |
@@ -336,18 +443,18 @@ colours and lines are attributes that any rule of yours goes before.
   `@import "effect-charts/layout.css"`, which has no colour in it.
 - **A legend of your own:** `scene.chart.all` has every mark, with `name` and what `Draw.sample(h, series)` needs. Keep the names that are hidden, and
   give them to `Plot` as `hidden`. `hiddenAfter` says which they are after a press.
-- **Only other colours:** keep the `Figure`, and set the CSS variables at the top of [charts.css](../src/charts.css).
 
 ## Size and place
 
 | You want | Do this |
 | --- | --- |
 | Another height | The CSS variable `--chart-height`, on any element around the chart. 15rem without it |
-| As high as a panel | `fills: true`. The plot takes what the names and the words leave, so plots in one row end at the same line |
+| As high as a panel | `fills: true`. The plot takes what the names and the words leave, so plots in one row end at the same line. Its table opens over the plot |
+| Plots in one row that start at the same line too | `legend: true` for all of them, so that a chart with one mark has its name as well |
 | Charts under each other in line | The same `--chart-gutter` for all of them, such as `4rem`, and the same `domain` |
 | The last value beside each name | `values: true` |
 | No table under it | `table: false` |
-| Many charts that appear at once, a little sooner | `size: { width, height }` of the plot, when you know it. A chart is else drawn once for a usual size, and again when the browser has measured it. For 20 charts that takes a fifth of the time |
+| Many charts that appear at once, a little sooner | `size: { width, height }` of the plot, when you know it. It saves a tenth of the time at most, since a chart is measured before it is painted |
 
 ## Heatmaps, histograms and the rest
 
@@ -362,9 +469,8 @@ Grid.make(cells, {
 })
 
 // How long requests take is far apart, so the bins go 1, 2, 5, 10, 20, and each has the same room.
-const { write } = Format.duration("en")
 Chart.make(Bins.of(durations, { isInTens: true }), {
-  x: Chart.category((bin) => `< ${write(bin.to)}`),
+  x: Chart.category((bin) => Bins.text(bin, Format.duration("en"))),
   y: { step: 1 },
   marks: [Chart.bar({ name: "Requests", y: (bin) => bin.count })]
 })
@@ -393,7 +499,7 @@ Most chats and mail programs show no SVG. [resvg](https://github.com/thx/resvg-j
 ```js
 import { Resvg } from "@resvg/resvg-js"
 
-const png = new Resvg(Svg.chart(chart, { title: "Error rate", theme: "dark", width: 640 }), {
+const png = new Resvg(Svg.chart(chart, { title: "Error rate", scheme: "dark", width: 640 }), {
   fitTo: { mode: "zoom", value: 2 },
   font: { loadSystemFonts: true, defaultFontFamily: "Arial" }
 }).render().asPng()
@@ -412,6 +518,7 @@ A server with no fonts draws no letters, so give it one with `font: { fontFiles:
 ## For everyone
 
 - Each plot is one stop for the Tab key. The arrow keys go from row to row, + and - zoom, Enter presses, and a screen reader says each row.
+  Where a pixel has many rows, one press goes on by as many, so zoom in for each of them. Escape closes the box, wherever the focus is.
 - `label` is what a screen reader calls the chart. Say what it shows.
 - Under a `Figure` there is a table with every row, or with the first, last, lowest and highest value of a long one. `table: false` leaves it
   out. Do that only where the page has the numbers in another way.

@@ -11,6 +11,7 @@ import * as Mount from "effect/ui/Mount"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
 import { Follow, Followed } from "./Follow.ts"
+import { colored } from "./internal/style.ts"
 import { inHole, slicesOf, wide } from "./internal/slices.ts"
 import type { Share } from "./Shares.ts"
 import { SharesSchema } from "./Shares.ts"
@@ -104,7 +105,7 @@ export const Pie = Html.component({
     const middle = read === null || said === undefined ? all : said
     const inside = inHole(holeOf(true), middle.text, middle.name)
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]
-    const tone = ({ color, tone }: Share) => (color === undefined ? { "data-tone": String(tone) } : { color })
+    const tone = ({ color, tone }: Share) => colored(color, color === undefined ? tone : undefined)
     return h.div.class("ec-figure ec-pie").children(
       h.div.class("ec-round").attrs({
         role: "slider",

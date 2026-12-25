@@ -6,18 +6,21 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
 > tried it with a real phone or a screen reader: see [PLAN.md](PLAN.md). `effect/ui` is itself marked experimental, so an update
 > of Effect may break this.
 
-- **One path for each mark.** A million points become a path of about 5,000 corners, as SVG. So it has your CSS, it works on a
-  server, and a test can read it.
+- **One path for each mark.** A million points become an SVG path with about eight corners for each pixel of width, and look the same. So it
+  has your CSS, it works on a server, and a test can read it.
+- **Your look.** One brand colour makes a whole theme, in light and in dark, that everybody can read. Or set the CSS variables, or any class.
 - **Its state is in the Model.** Reading and zooming with a mouse, a finger or the keys go through `update`, like the rest of your
   app. One cursor on a page of 20 charts takes about a millisecond of work for each move.
 - **Made for dashboards.** Charts in a `PlotGroup` are read and zoomed together. Limits, incidents and releases can stand in them.
 - **No value is made up.** What nobody knows is a field with slanted lines, and is read out as missing. It is never zero, and no
   line goes across it. A zero has no ink. The scale has zero unless you say no.
 - **Your words.** Each value can have its own text, so an amount of money is shown as you wrote it.
-- **For everyone.** Every row can be reached with the keys and heard, and there is a table.
+- **For everyone.** The keys go from row to row, and each is heard. With more rows than pixels they go in larger steps until you zoom in. There
+  is a table too.
 - **No style in the HTML of a server,** and none in the page that a strict security policy refuses.
-- About 23 KiB with gzip for a finished chart of lines, beside Effect, and 25 with every kind of mark. No other package. What you do not import
-  is not there.
+- **For agents too.** The package has [a skill](skills/effect-charts/SKILL.md) that says which piece to use and what others got wrong.
+- 24 KiB with gzip for a finished chart of lines as Vite builds it, beside Effect, and 26 with every kind of mark. The style sheet is 3. No
+  other package. What you do not import is not there.
 
 ## A finished chart
 
@@ -57,8 +60,19 @@ export const CashPage = Html.component({
 })
 ```
 
-Import the look once, in your CSS: `@import "effect-charts/charts.css";`. Its colours, its height and more are CSS variables,
-listed at the top of [charts.css](src/charts.css).
+Import the look once, in your CSS: `@import "effect-charts/charts.css";`. It follows the light or dark of the page, and takes the
+`--chart-1` to `--chart-5` of shadcn/ui as they are. To make it yours:
+
+```ts
+// One colour is enough. The others are chosen to go with it, in light and in dark, and can be told apart by everyone.
+export const brand = Theme.make({ colors: ["#5b21b6"], radius: "2px", stroke: 2.5 })
+```
+
+![The same two charts in the usual look, from one violet colour, from two colours on a ground of their own, with the variables of shadcn/ui, and without lines and scale, in light and in dark](docs/looks.png)
+
+`Theme.css(brand)` is text for your style sheet, and `Svg` takes the same theme for images. `Theme.check` says which colours are hard to see,
+and what would be right. If you would rather write CSS, set the same variables by hand: [the look](docs/guide.md#the-look) lists all of them,
+with the classes. Colours, letters, line widths, the box and the height cost a chart nothing when it draws.
 
 Give it `zoom: true`, and a person can zoom with a drag, two fingers or the keys. Put charts in a `PlotGroup`, and they are read and zoomed
 together. **[The guide](docs/guide.md)** has the rest: live data, finer data after a zoom, your own tooltip, languages, and more.
@@ -108,7 +122,7 @@ export const view = <M>(h: Html.H<M>, drawing: Spec.Drawing) => {
 }
 
 /** On a server, for a chat or a letter. */
-export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { theme: "dark", width: 640 }))
+export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { scheme: "dark", width: 640 }))
 ```
 
 ## What there is
@@ -116,17 +130,18 @@ export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { theme: "
 | You want | Use | KiB more |
 | --- | --- | --- |
 | Lines, areas, ranges and bars, in stacks too | `Chart.line`, `Chart.area`, `Chart.band`, `Chart.bar` in a `Figure` | |
-| Charts that are read and zoomed together | `PlotGroup` | 0.3 |
-| Dots | `Dots.dot`, a mark like the others. The pointer reads the nearest one | 0.4 |
-| A histogram | `Bins.of(values)`, then bars with `Chart.number((bin) => bin.from, { to: (bin) => bin.to })` | 0.2 |
+| Charts that are read and zoomed together | `PlotGroup` | 0.5 |
+| Dots | `Dots.dot`, a mark like the others. The pointer reads the nearest one | 0.3 |
+| A histogram | `Bins.of(values)`, then bars with `Chart.number((bin) => bin.from, { to: (bin) => bin.to })` | 0.4 |
 | Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it, and its rows can be pressed | 1.0 |
-| Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.2 |
-| Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.8 |
+| Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.1 |
+| Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.7 |
 | A small chart beside a number | `Spark` | 0.1 |
-| Bytes, money, percent, how long something took | `y: { format: Format.bytes("en") }` | 0.5 |
-| A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.4, 0.5 |
-| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 8.0 |
-| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap` | 5.0 |
+| Bytes, money, percent, how long something took | `y: { format: Format.bytes("en") }` | 0.4 |
+| A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.3, 0.6 |
+| A look of your own from one colour, and a check of it | `Theme.make`, `Theme.check`. As CSS from your build it adds nothing | 3.3 |
+| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 10.2 |
+| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap` | 7.4 |
 
 [demo/kinds.ts](demo/kinds.ts) has 27 working examples, among them one for each kind of chart that a real dashboard draws. `npm run demo` shows
 them.

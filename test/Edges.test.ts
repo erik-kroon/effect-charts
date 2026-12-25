@@ -215,7 +215,7 @@ describe("the words of a chart", () => {
   })
 
   it("never say minus nothing", () => {
-    assert.deepStrictEqual([Format.number("en-US").write(-0), Format.percent("en-US").write(-0), Format.money("en-US", "USD").write(-0.001)], ["0", "0%", "$0.00"])
+    assert.deepStrictEqual([Format.number("en-US").write(-0), Format.percent("en-US").write(-0), Format.money("en-US", "USD").write(-1e-12)], ["0", "0%", "$0.00"])
   })
 
   it("say the difference between two values that are nearly the same", () => {

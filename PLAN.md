@@ -246,12 +246,12 @@ sums, the last value in the legend, your words in one place, and [a guide](docs/
 
 | What | Result |
 | --- | --- |
-| Tests | 354, and 84 checks in a browser |
-| Planted mistakes | 293, and each is found |
+| Tests | 403, and 92 checks in a browser |
+| Planted mistakes | 349, and each is found |
 | Effect 4.2.1 and a policy that refuses styles | Works now: nothing in the page has a style |
 | One cursor on a page of 20 charts | 1.0 ms of work for each move, and 95 of 100 moves under 1.4 ms by the clock. Charts out of sight draw nothing |
 | One cursor on 20 charts that can all be seen | 2.7 to 2.9 ms of work, with painting |
-| Size | **Over the limits** of 18 and 15 KiB: 26.3 for a finished chart with every mark and 19.8 for the behaviour alone, as esbuild counts it. The limits wait for a person |
+| Size | The limits were 18 and 15 KiB, and were set anew on 25 December: 23.5 for a chart of lines, and 25.5 with every kind of mark. **It is over both**, at 24.0 and 25.9: see the fifth person below |
 
 Two others then did the same with the result. One built with it again, and found 12 things that had to change. The other tried to break it
 again, and found 26 faults, smaller than the first ones. These are fixed too, each with a test:
@@ -310,6 +310,29 @@ in view needs, and no words are on each other or outside in 400 random images, i
 | An image of a heatmap with 57,600 cells took 15 seconds | It takes less than one hundredth of one |
 | One second tap on live data only read again | A tap at the same place is a press, whatever row is there by then |
 
+**A fifth person** found 11 faults, and three others wrote the same five charts with this library, with TanStack Charts and with Recharts (see the
+scoreboard). Their verdict was that single charts are fine, and that a dashboard with days beside hours is not. All of it is fixed, each with a test:
+
+| It did | It does |
+| --- | --- |
+| Beside a chart of hours, one of days showed the amount of the next day from noon on | A day is read for all of that day. Every time in a chart is a moment, and a date is turned into one at a single place: where it comes in. The law: days and hours in one group say the same day, in 14 zones |
+| `domain` took dates, and `window` and `reading` did not | All of them take both, also in one pair |
+| What is critical was black in a pie | It has its colour |
+| The first month of a new company was "2026" | It is the month, since `every` says so |
+| A step of 0.7 put a tick outside of the plot | Steps of any size are where they should be |
+| With the keys, the box of a narrow chart went off the screen | It stands where there is room, as with the pointer |
+| "Limit 1% 1%", "< 200ms" for what is from 100 to 200, and $0.00 for a small amount | A value is said once, `Bins.text` names bins, and something is never nothing |
+| What a dot on a chart was, only its row said, and that was 1.7 pixels wide | The name of an event stands beside it, and each row that a hand cannot tell from its own says it |
+| A table of 288 rows was 7,500 pixels high, and in a panel it squeezed the plot | It scrolls in its place |
+| "Good" and "warning" were the same colour to one who does not see green | They differ in how light they are, and a test holds that |
+| Three marks for a style sheet were in the documents and nowhere else | A test compares the whole table with what is drawn |
+
+New: [the look](docs/guide.md#the-look). A theme from one colour, a check of it, the same theme for images, variables for all that can be seen, a tooltip
+and a legend of your own, and bars as thick and as round as you say.
+
+Known, and not done: nobody has heard this with a screen reader. A zoom with the keys is not said aloud, and neither is what a press in the legend
+hides. Values under 1e-300 are drawn as nothing or not at all.
+
 ## The scoreboard
 
 This is to be better than every other library at everything that a person can measure or feel. Each row where it is not is work, unless what
@@ -332,35 +355,41 @@ ECharts and Recharts are slower than all of these, by two to twenty times. uPlot
 a canvas has nothing that CSS, a server, a test or a screen reader could use. Second is TanStack Charts for 20 charts on a page that has
 started nothing yet, by a little: that is open.
 
-**Size** of the same job with gzip, as Vite bundles it, without what the app has anyway: `node bench/rivals/sizes.mjs`. Our style sheet is 3.1
+**Size** of the same job with gzip, as Vite bundles it, without what the app has anyway: `node bench/rivals/sizes.mjs`. Our style sheet is 3.3
 KiB more, and that of uPlot 0.7.
 
 | | KiB of JavaScript |
 | --- | --- |
 | uPlot | **21.1** |
-| effect-charts, a chart of lines | 23.2 |
-| effect-charts, with every mark | 25.1 |
+| effect-charts, a chart of lines | 24.0 |
+| effect-charts, with every mark | 25.9 |
 | TanStack Charts | 33.5 |
 | Chart.js | 58.3 |
 | Recharts, without React | 109.4 |
 | ECharts | 170.1 |
 
-uPlot is a tenth smaller. It has no keys, no words for a screen reader, no table, no box and no server, and those are what is left in ours. Each mark
+uPlot is an eighth smaller. It has no keys, no words for a screen reader, no table, no box and no server, and those are what is left in ours. Each mark
 brings its own code, so bars and stacks are only in an app that has them. esbuild keeps all of `Chart` when it comes from the index, and Vite
 does not.
 
-**Agents** with only the README and the guide, on their first try. One fresh agent wrote five charts before it compiled anything: a dashboard of
-four linked charts, cash with a forecast in Swedish, a histogram beside a heatmap, an own look, and images on a server.
+**Agents** on their first try. Fresh agents, one for each library, wrote the same five charts before they compiled anything: a dashboard of four linked
+charts, cash with a forecast in Swedish, a histogram beside a heatmap, an own look, and images on a server. They had the documents that each package
+has, and not its code.
 
-| | |
-| --- | --- |
-| Compiled at the first run | 5 of 5 |
-| Right at the first look | 2 of 5, two with small faults, and one wrong |
-| Why | One fault of the library with own elements at the edge, one lost focus, two names or colours that misled, and gaps in the guide |
+| | effect-charts | TanStack 1.6 | Recharts 3.11 |
+| --- | --- | --- | --- |
+| Compiled at the first run | **5 of 5** | 3 of 5 | **5 of 5** |
+| Wholly right at the first look | **2 of 5** | 0 of 5 | 1 of 5 |
+| Rounds until all were right | 7 | 9 | **5** |
+| Lines of code and CSS, without sample data | **about 310** | about 1,340 | about 1,240 |
+| Letters of documents read | 29,000 | 470,000 | **23,000** |
+| What the agent had to write itself: zone, gaps, forecast, table, spoken text, checked JSON | **none** | all | all |
 
-All of it is changed. The same five have not been written with another library, so this is no comparison yet, and it is one agent.
+It is one agent for each, so a small difference says nothing. Recharts needed fewer rounds: four of our seven were in the dashboard, and the reasons
+are in the table of the fifth person. They are mended, and nobody has tried again since. The agent with Recharts got nothing from its documents, and
+wrote from what it had learned before. An agent has not learned this library, so its documents have to be enough.
 
-Still not done, or not known: a real phone, a screen reader, the examples inside Maple, and charts of more than a few hundred marks.
+Still not done, or not known: a real phone (left out for now), a screen reader, the examples inside Maple, and charts of more than a few hundred marks.
 
 ## Gates
 
@@ -372,7 +401,7 @@ Each one is an automatic check, and each has a planted mistake that must make it
 | One cursor on a page of 20 charts, 95th percentile | 2 ms |
 | One cursor on 20 charts that can all be seen, the work of the main thread | 3 ms |
 | 3 × 1,000,000 points: mount, and each zoom step | 16 ms |
-| A finished chart with hover and keys, gzip, without Effect | 18 KiB, and 15 KiB for the behaviour alone |
+| A finished chart of lines with hover and keys, gzip, without Effect, as Vite builds it | 23.5 KiB, and 25.5 with every kind of mark |
 | Line with reduced points against the full line | A pixel comparison, at 1x and 2x screens. Not tried yet |
 | Page from the server, then live | No layout shift |
 | Keyboard, screen reader words, contrast, forced colours, less motion, paper | All pass |

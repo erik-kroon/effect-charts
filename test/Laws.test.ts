@@ -196,8 +196,7 @@ describe("every chart", () => {
     const scene = sceneOf(drawn)
     const { chart, height, layers, width } = scene
     const [first, last] = Scene.inView(scene)
-    const isDense = last - first > width * 8
-    const paths = new Map(layers.map(({ estimate, line, points, series }) => [series, { settled: placesOf(line + points), guessed: placesOf(estimate.line + estimate.points) }]))
+    const paths = new Map(layers.map(({ estimate, isDense, line, points, series }) => [series, { isDense, settled: placesOf(line + points), guessed: placesOf(estimate.line + estimate.points) }]))
     for (let position = first; position < last; position++) {
       const { band, items, place } = Scene.read(scene, position)!
       assert.isTrue(place >= 0 && place <= 100, `row ${position} is read at ${place}`)
@@ -217,8 +216,9 @@ describe("every chart", () => {
         }
         // With ends of its own, a scale may leave a value out. Else each one that is in view is in the plot.
         if (drawn.scale !== "fixed" && (isIn || series.kind === "bar")) assert.isDefined(y, `${series.name} at ${position} is ${value}, and out of the plot`)
+        const { guessed, isDense, settled } = paths.get(series)!
+        // Of a line with very many points only the ones that can be seen are drawn. The layer says so itself, since it counts a row outside too.
         if (y === undefined || !isIn || isDense || series.kind === "bar") continue
-        const { guessed, settled } = paths.get(series)!
         const isThere = (places: ReadonlyArray<readonly [number, number]>) => places.some(([a, b]) => Math.abs(a - x) < 0.2 && Math.abs(b - (y / 100) * height) < 0.2)
         assert.isTrue(isThere(isEstimate ? guessed : settled), `${series.name} at ${position} is not drawn at ${x} ${(y / 100) * height}`)
         // Estimates are joined to the settled values beside them, and no other settled value is drawn as an estimate.
@@ -238,9 +238,15 @@ describe("every chart", () => {
     const namesOf = (all: ReadonlyArray<{ readonly name: string }>) => [...new Set(all.map(({ name }) => name))].sort()
     assert.deepStrictEqual(namesOf(readings.flatMap(({ events }) => events)), namesOf(scene.events.flatMap(({ events }) => events.map(({ event }) => event))))
     assert.deepStrictEqual(namesOf(readings.flatMap(({ periods }) => periods)), namesOf(scene.periods.map(({ period }) => period)))
-    // An event is one moment, so it is said at one place.
+    // An event is one moment, so it is said at one place. Where rows are thinner than a hand can aim, also at the ones just beside it.
     for (const { events } of scene.events) {
-      for (const { event } of events) assert.strictEqual(new Set(readings.filter((reading) => reading.events.includes(event)).map(({ x }) => x)).size, 1, event.name)
+      for (const { at, event } of events) {
+        const all = [...new Set(readings.filter((reading) => reading.events.includes(event)).map(({ position }) => position))]
+        const across = scene.width / (scene.window.to - scene.window.from)
+        const far = all.filter((position) => Math.abs(scene.chart.middles[position]! - at) * across > 6)
+        assert.isAtMost(new Set(far.map((position) => scene.chart.xs[position])).size, 1, event.name)
+        if (scene.chart.step * across >= 6) assert.strictEqual(new Set(all.map((position) => scene.chart.xs[position])).size, 1, event.name)
+      }
     }
   }, { arbitrary })
 

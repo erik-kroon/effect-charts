@@ -1,14 +1,22 @@
 /*
- * The look of a chart. Every value below can be set on any element around it:
+ * The look of a chart. Set any of these on `:root`, or on any element around a chart. The guide has the same list, with what to do for a
+ * brand, a dark page and Tailwind: https://github.com/erik-kroon/effect-charts/blob/main/docs/guide.md#the-look
+ * `Theme` has them with types, says what is hard to see, and gives images the same look.
  *
  *   --chart-1 to --chart-8   the colours of the marks, in order
  *   --chart-critical, --chart-warning, --chart-good
- *                            the colours that mean this. They are the eighth, the fourth and the sixth unless you say
+ *                            the colours that mean this
  *   --chart-ink              words that are read first
  *   --chart-quiet            words of the scales, and names
- *   --chart-line             the lines of the scale
- *   --chart-surface          what the chart stands on, and what is read
- *   --chart-height           how high the plot is
+ *   --chart-grid             the lines of the scale
+ *   --chart-surface          what the chart stands on, and the box of what is read
+ *   --chart-focus            the ring around what the keys are at. The first colour, unless you say
+ *   --chart-text             how large the words are: 0.75rem
+ *   --chart-stroke           how thick a line is: 2
+ *   --chart-area             how strong the colour under a line is, from 0 to 1: 0.12
+ *   --chart-radius           how round the box is: 0.5rem
+ *   --chart-shadow           the edge and the shadow of the box
+ *   --chart-height           how high the plot is: 15rem
  *   --chart-gutter           the least room for the words of the y scale. Charts under each other line up with the same one
  *
  * Light and dark follow the CSS `color-scheme` of the page. The eight colours are told apart by people with any common
@@ -26,17 +34,21 @@
     --ec-6: var(--chart-6, light-dark(#008a17, #0aac23));
     --ec-7: var(--chart-7, light-dark(#6a4ce2, #9887ef));
     --ec-8: var(--chart-8, light-dark(#e23d3e, #eb6263));
-    --ec-critical: var(--chart-critical, var(--ec-8));
-    --ec-warning: var(--chart-warning, var(--ec-4));
-    --ec-good: var(--chart-good, var(--ec-6));
+    /* Not three of the eight: in a page with colours of its own, those can be anything. These are told apart by how light they are too. */
+    --ec-critical: var(--chart-critical, light-dark(#cf2845, #f56b76));
+    --ec-warning: var(--chart-warning, light-dark(#c37900, #dfa700));
+    --ec-good: var(--chart-good, light-dark(#1e7100, #3e9727));
     --ec-ink: var(--chart-ink, light-dark(#191919, #efefef));
     --ec-quiet: var(--chart-quiet, light-dark(#666666, #9c9c9c));
-    --ec-hairline: var(--chart-line, light-dark(#e7e7e7, #303030));
+    --ec-grid: var(--chart-grid, light-dark(#e7e7e7, #303030));
     --ec-surface: var(--chart-surface, light-dark(#ffffff, #191919));
+    --ec-focus: var(--chart-focus, var(--ec-1));
+    --ec-stroke: var(--chart-stroke, 2);
+    --ec-area: var(--chart-area, 0.12);
 
     min-width: 0;
     color: var(--ec-ink);
-    font-size: 0.75rem;
+    font-size: var(--chart-text, 0.75rem);
     line-height: 1.4;
   }
 
@@ -67,19 +79,24 @@
   :where(.ec-figure) {
     .ec-plot { border-radius: 2px; outline: none; -webkit-tap-highlight-color: transparent; }
     .ec-plot:focus-visible {
-      outline: 2px solid var(--ec-1);
+      outline: 2px solid var(--ec-focus);
       outline-offset: 6px;
     }
 
-    /* The marks. How strong and how thick they are stands in their attributes, which any rule here goes before. */
+    /* The marks. How strong and how thick they are stands in their attributes, which any rule here goes before. A line with a width of its
+       own keeps it, and a part of a stack is stronger, since others are seen through it. */
 
+    .ec-line:not([data-width]) { stroke-width: var(--ec-stroke); }
+    .ec-line[data-dense]:not([data-width]) { stroke-width: calc(var(--ec-stroke) * 0.75); }
+    .ec-area:not([data-stack]) { fill-opacity: var(--ec-area); }
+    .ec-area[data-estimate]:not([data-stack]) { fill-opacity: calc(var(--ec-area) * 0.45); }
     .ec-missing, .ec-hatching { color: var(--ec-quiet); }
     .ec-mark { transition: opacity 120ms ease; }
     .ec-mark[data-faded] { opacity: 0.25; }
 
     /* The scales */
 
-    .ec-grid { stroke: var(--ec-hairline); stroke-opacity: 1; shape-rendering: crispEdges; }
+    .ec-grid { stroke: var(--ec-grid); stroke-opacity: 1; shape-rendering: crispEdges; }
     .ec-zero, .ec-notch { stroke: var(--ec-quiet); stroke-opacity: 0.6; shape-rendering: crispEdges; }
     .ec-words { font-size: 1em; }
     .ec-tick { fill: var(--ec-quiet); font-size: 1em; font-variant-numeric: tabular-nums; }
@@ -96,11 +113,10 @@
       box-sizing: border-box;
       /* Under the marks of what happened. */
       margin: 0.625rem 0.75rem 0;
-      border-radius: 0.5rem;
+      border-radius: var(--chart-radius, 0.5rem);
       background: var(--ec-surface);
-      box-shadow:
-        0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.14)),
-        0 4px 14px rgb(0 0 0 / 0.1);
+      color: var(--ec-ink);
+      box-shadow: var(--chart-shadow, 0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.14)), 0 4px 14px rgb(0 0 0 / 0.1));
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
     }
@@ -116,7 +132,7 @@
     .ec-item b, .ec-total b { font-size: 0.8125rem; font-weight: 600; text-align: end; white-space: nowrap; }
     .ec-item[data-missing] b { color: var(--ec-quiet); font-weight: 400; }
     .ec-item[data-near] span { color: var(--ec-ink); }
-    .ec-total { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0.25rem 0 0; padding-top: 0.25rem; border-top: 1px solid var(--ec-hairline); }
+    .ec-total { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0.25rem 0 0; padding-top: 0.25rem; border-top: 1px solid var(--ec-grid); }
     .ec-happened { margin: 0.25rem 0 0; }
     .ec-name { color: var(--ec-ink); }
 
@@ -151,7 +167,7 @@
       cursor: pointer;
     }
     .ec-reset:hover { background: color-mix(in srgb, var(--ec-quiet) 14%, var(--ec-surface)); }
-    .ec-reset:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 1px; }
+    .ec-reset:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 1px; }
     /* In a group, one button is enough: on the chart that a person is at. A finger is at none, so it gets all of them. */
     @media (hover: hover) {
       .ec-reset[data-linked] { opacity: 0; }
@@ -164,7 +180,7 @@
     .ec-note { fill: var(--ec-quiet); font-size: 1em; stroke: var(--ec-surface); stroke-width: 3px; paint-order: stroke; }
     .ec-event:not([color]) { color: var(--ec-7); }
     .ec-event circle { stroke: var(--ec-surface); stroke-width: 1.5px; }
-    .ec-event text { fill: var(--ec-surface); font-size: 0.625rem; font-weight: 600; }
+    .ec-event text:not(.ec-note) { fill: var(--ec-surface); font-size: 0.625rem; font-weight: 600; }
 
     /* Beside the plot */
 
@@ -173,7 +189,7 @@
     .ec-sample { flex: none; }
     .ec-entry { display: flex; align-items: center; gap: 0.375rem; margin: -0.25rem -0.375rem; padding: 0.25rem 0.375rem; border: 0; border-radius: 0.375rem; background: none; color: inherit; font: inherit; cursor: pointer; }
     .ec-entry:hover { color: var(--ec-ink); background: color-mix(in srgb, var(--ec-quiet) 10%, transparent); }
-    .ec-entry:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 1px; }
+    .ec-entry:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 1px; }
     .ec-entry[aria-pressed="false"] { text-decoration: line-through; }
     .ec-entry[aria-pressed="false"] .ec-sample { opacity: 0.3; }
     @media (pointer: coarse) { .ec-entry { min-height: 2.75rem; } }
@@ -182,11 +198,15 @@
     .ec-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ec-quiet); pointer-events: none; }
 
     .ec-details { margin-top: 0.5rem; color: var(--ec-quiet); }
-    .ec-scroll { overflow-x: auto; }
+    /* Hundreds of rows do not push the rest of the page away. */
+    .ec-scroll { overflow: auto; max-height: 20rem; }
+    .ec-scroll:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 1px; }
+    .ec-fills > .ec-details > .ec-scroll { background: var(--ec-surface); }
     .ec-details summary { width: fit-content; padding-block: 0.25rem; cursor: pointer; }
     .ec-table { margin-top: 0.25rem; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
     .ec-table caption { padding-bottom: 0.25rem; color: var(--ec-quiet); text-align: start; }
-    .ec-table th, .ec-table td { padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--ec-hairline); text-align: end; font-weight: 400; }
+    .ec-table th, .ec-table td { padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--ec-grid); text-align: end; font-weight: 400; }
+    .ec-table thead :is(td, th) { position: sticky; top: 0; background: var(--ec-surface); }
     .ec-table th[scope="row"] { color: var(--ec-quiet); text-align: start; }
 
     .ec-notes { margin: 0.5rem 0 0; padding: 0; list-style: none; }
@@ -197,7 +217,7 @@
     .ec-round { flex: none; width: var(--chart-height, 12rem); aspect-ratio: 1; border-radius: 50%; outline: none; }
     /* Without this there is room for letters under it, and the pointer reads beside the place where it is. */
     .ec-round svg { display: block; }
-    .ec-round:focus-visible { outline: 2px solid var(--ec-1); outline-offset: 4px; }
+    .ec-round:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 4px; }
     .ec-slice { fill: currentColor; stroke: var(--ec-surface); stroke-width: 1.5px; stroke-linejoin: round; transition: opacity 120ms ease; }
     .ec-slice[data-faded] { opacity: 0.35; }
     /* The words in a ring grow with it, and not with the letters of the page. They would else go out of the hole. */
@@ -220,7 +240,7 @@
     .ec-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
     .ec-open::after { content: ""; position: absolute; inset: 0; }
     .ec-open:focus-visible { outline: none; }
-    .ec-open:focus-visible::after { outline: 2px solid var(--ec-1); outline-offset: -1px; border-radius: 0.25rem; }
+    .ec-open:focus-visible::after { outline: 2px solid var(--ec-focus); outline-offset: -1px; border-radius: 0.25rem; }
     /* On a phone: the name and the amount on one line, and the bar under them. */
     @container ec-narrows (max-width: 26rem) {
       .ec-ranking tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-block: 0.25rem; }
@@ -240,6 +260,7 @@
 
     @media print {
       .ec-beside, .ec-cursor, .ec-reset, .ec-details:not([open]) { display: none; }
+      .ec-scroll { max-height: none; }
     }
 
     @media (forced-colors: active) {
