@@ -115,7 +115,7 @@ const breaks = [
   ["a field that no row has is an empty chart", "src/Spec.ts", "if (!has(field)) return fail", "if (false) return fail"],
   ["a number as text is a gap", "src/Spec.ts", "if (wrong >= 0) return fail", "if (false) return fail"],
   ["a colour can load something", "src/internal/color.ts", "/i.test(text.trim())", "/i.test(text.trim()) || true"],
-  ["a mistake in the name of a field is not seen", "src/Spec.ts", `onExcessProperty: "error"`, `onExcessProperty: "ignore"`],
+  ["a mistake in the name of a field is not seen", "src/Spec.ts", `errors: "all", onExcessProperty: "error"`, `errors: "all", onExcessProperty: "ignore"`],
   ["a period over names ends in the middle of one", "src/Spec.ts", `x.kind === "category" ? 0.5 : 0`, "0"]
 ]
 
