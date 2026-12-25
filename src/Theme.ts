@@ -109,7 +109,7 @@ export const variables = (theme: Theme): Readonly<Record<`--chart-${string}`, st
   colors.forEach((color, i) => (found[`--chart-${i + 1}`] = written(color)))
   for (const [name, value] of Object.entries(rest)) {
     if (value === undefined) continue
-    found[`--chart-${name}`] = typeof value === "object" ? written(value) : name === "stroke" || name === "area" ? String(value) : length(value)
+    found[`--chart-${name}`] = typeof value === "object" ? written(value) : name === "area" ? String(value) : length(value)
   }
   return found
 }

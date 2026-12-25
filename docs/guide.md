@@ -331,7 +331,7 @@ export const withDifference: Tooltip = (h, reading, words, near) => {
 | `--chart-surface` | What the chart stands on, and the box of what is read | White, or `#191919` in the dark |
 | `--chart-focus` | The ring around what the keys are at | The first colour |
 | `--chart-text` | How large the words are. They get their room by themselves | `0.75rem` |
-| `--chart-stroke` | How thick a line is | `2` |
+| `--chart-stroke` | How thick a line is, with its unit | `2px` |
 | `--chart-area` | How strong the colour under a line is, from 0 to 1 | `0.12` |
 | `--chart-radius`, `--chart-shadow` | How round the box is, and its edge and shadow | `0.5rem`, and a soft one |
 | `--chart-height` | How high the plot is | `15rem` |

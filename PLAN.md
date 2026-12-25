@@ -247,7 +247,7 @@ sums, the last value in the legend, your words in one place, and [a guide](docs/
 | What | Result |
 | --- | --- |
 | Tests | 403, and 93 checks in a browser |
-| Planted mistakes | 349, and each is found |
+| Planted mistakes | 350, and each is found |
 | Effect 4.2.1 and a policy that refuses styles | Works now: nothing in the page has a style |
 | One cursor on a page of 20 charts | 1.0 ms of work for each move, and 95 of 100 moves under 1.4 ms by the clock. Charts out of sight draw nothing |
 | One cursor on 20 charts that can all be seen | 2.7 to 2.9 ms of work, with painting |

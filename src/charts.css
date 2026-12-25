@@ -12,7 +12,7 @@
  *   --chart-surface          what the chart stands on, and the box of what is read
  *   --chart-focus            the ring around what the keys are at. The first colour, unless you say
  *   --chart-text             how large the words are: 0.75rem
- *   --chart-stroke           how thick a line is: 2
+ *   --chart-stroke           how thick a line is: 2px. With its unit, since Firefox cannot count with a width that has none
  *   --chart-area             how strong the colour under a line is, from 0 to 1: 0.12
  *   --chart-radius           how round the box is: 0.5rem
  *   --chart-shadow           the edge and the shadow of the box
@@ -43,7 +43,7 @@
     --ec-grid: var(--chart-grid, light-dark(#e7e7e7, #303030));
     --ec-surface: var(--chart-surface, light-dark(#ffffff, #191919));
     --ec-focus: var(--chart-focus, var(--ec-1));
-    --ec-stroke: var(--chart-stroke, 2);
+    --ec-stroke: var(--chart-stroke, 2px);
     --ec-area: var(--chart-area, 0.12);
 
     min-width: 0;

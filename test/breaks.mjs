@@ -321,6 +321,7 @@ const breaks = [
   ["an image has a colour that few can read", "src/Svg.ts", "return rgb === undefined ? color : hexOf(rgb)", "return color"],
   ["an image forgets the line of its theme", "src/Svg.ts", "thicknessOf(series, isDense, theme.stroke)", "thicknessOf(series, isDense)"],
   ["a class is in the documents and nowhere else", "src/Draw.ts", `"data-dense": flag(isDense)`, ""],
+  ["a line of very many points is too thin in Firefox", "src/Theme.ts", `name === "area" ? String(value)`, `name === "area" || name === "stroke" ? String(value)`],
   ["a theme changes a line with a width of its own", "src/charts.css", ".ec-line:not([data-width]) { stroke-width: var(--ec-stroke); }", ".ec-line { stroke-width: var(--ec-stroke); }", "a theme on one element"],
   ["the look outweighs a class of the page", "src/charts.css", "@layer effect-charts {", "@media all {", "any rule of the page"],
   ["a chart with no scale at its side is empty", "src/layout.css", "  .ec-frame > .ec-plot { grid-area: 1 / 2; }\n", "", "any rule of the page"],

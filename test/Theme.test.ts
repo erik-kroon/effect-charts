@@ -48,7 +48,7 @@ describe("a theme", () => {
     const theme: Theme.Theme = { colors: ["#111111", { light: "#222222", dark: "#dddddd" }], grid: { light: "red", dark: "red" }, stroke: 3, area: 0.3, radius: 0, height: "20rem", text: 14 }
     assert.strictEqual(
       Theme.css(theme, ".dashboard"),
-      ".dashboard {\n  --chart-1: #111111;\n  --chart-2: light-dark(#222222, #dddddd);\n  --chart-grid: red;\n  --chart-stroke: 3;\n  --chart-area: 0.3;\n  --chart-radius: 0px;\n  --chart-height: 20rem;\n  --chart-text: 14px;\n}\n"
+      ".dashboard {\n  --chart-1: #111111;\n  --chart-2: light-dark(#222222, #dddddd);\n  --chart-grid: red;\n  --chart-stroke: 3px;\n  --chart-area: 0.3;\n  --chart-radius: 0px;\n  --chart-height: 20rem;\n  --chart-text: 14px;\n}\n"
     )
     assert.deepStrictEqual(Theme.variables({}), {})
   })
