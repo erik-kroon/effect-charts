@@ -96,6 +96,17 @@ describe("the names of events", () => {
     // Between two others there is no room for it.
     assert.deepStrictEqual(of(50, 53, 56).map(([words]) => words), ["Release 42", undefined, "Release 42"].map((each, i) => (i === 0 ? each : i === 1 ? undefined : each)))
     assert.deepStrictEqual(of(50, 50.2), [[undefined, false, 2]])
+    // At the end, the only free side of the last one is where the name before it stands already.
+    assert.deepStrictEqual(of(80, 97).map(([words]) => words), ["Release 42", undefined])
+  })
+
+  it("go to the other side of the line when the name of a limit is there", () => {
+    const of = (rules: ReadonlyArray<Chart.Rule>) => {
+      const chart = Chart.make([0, 100], { x: Chart.number((at) => at), y: { domain: [0, 100] }, rules, marks: [Chart.line({ name: "A", y: () => 5 })], events: [{ name: "Release 42", at: 80 }] })
+      const { events: [event], rules: [rule] } = Scene.make(chart)
+      return [event!.isLeft, rule && rule.middle! < 5 && !rule.isLeft]
+    }
+    assert.deepStrictEqual([of([]), of([{ name: "Most that is allowed", y: 93 }])], [[false, undefined], [true, true]])
   })
 
   it("are said at each row that a hand cannot tell from the one where it was", () => {

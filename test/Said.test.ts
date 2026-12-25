@@ -151,8 +151,8 @@ describe("the words of a chart", () => {
     }).pipe(Effect.runPromise))
 
   it("are there for a sum with the digits that its parts have", () => {
-    const chart = Chart.make([0], { x: Chart.number((at) => at), y: { format: Format.money("en-US", "USD") }, marks: [["A", 0.0042], ["B", 0.0011]].map(([name, value]) => Chart.bar({ name: name as string, stack: "s", y: () => value as number })) })
-    assert.strictEqual(Scene.read(Scene.make(chart, size), 0)!.total!.text, "$0.0053")
+    const chart = Chart.make([0], { x: Chart.number((at) => at), y: { format: Format.money("en-US", "USD") }, marks: [["A", 1.0042], ["B", 1.0011]].map(([name, value]) => Chart.bar({ name: name as string, stack: "s", y: () => value as number })) })
+    assert.strictEqual(Scene.read(Scene.make(chart, size), 0)!.total!.text, "$2.0053")
   })
 
   it("say which of two hours it is under a scale too, on the night when summer time ends", () => {

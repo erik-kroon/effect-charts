@@ -163,6 +163,13 @@ describe("days beside hours", () => {
     assert.strictEqual(hours.placeOf(first), first)
   })
 
+  it("are days also when one of them has no midnight", () => {
+    // The clock in Cairo went from 23:59 on 24 April 2003 to 01:00.
+    const dates = [23, 24, 25, 26].map((date) => Date.UTC(2003, 3, date))
+    const chart = Chart.make(dates, { x: Chart.time((at) => at), zone: zones.get("Africa/Cairo")!, marks: [Chart.bar({ name: "A", y: () => 1 })] })
+    assert.deepStrictEqual(dates.map((_, i) => chart.textAt(i)), ["Apr 23, 2003", "Apr 24, 2003", "Apr 25, 2003", "Apr 26, 2003"])
+  })
+
   it("end when the day there does, also when it has 23 hours or 25", () => {
     const zone = zones.get("Europe/Stockholm")!
     const rowAt = (month: number, last: number, time: string) => {
