@@ -1,0 +1,6 @@
+/// The hot loop of the charts in Blood, to compare with src/Columns.ts. Not shipped.
+Package {
+    name: "plotkernel"
+    entry: "plotkernel.root"
+    ffi: Ffi { symbols: ["plot_*"] }
+}

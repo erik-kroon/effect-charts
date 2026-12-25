@@ -1,0 +1,514 @@
+/**
+ * What a chart shows: rows, where each one stands on x, and the marks that draw its values.
+ *
+ * `make` reads the rows once into columns of numbers. The chart it gives back never changes and is compared by reference, so
+ * it can be a prop or a part of the Model however many rows it has. Make it when the data comes, not in a view.
+ *
+ * A `Float64Array` is used as it is, so do not write in it afterwards. For live data, make a new chart from a new column.
+ *
+ * ```ts
+ * const cash = Chart.make(rows, {
+ *   x: Chart.time((row) => row.month),
+ *   marks: [
+ *     Chart.line({
+ *       name: "Cash",
+ *       y: (row) => row.cash,
+ *       estimate: { name: "Forecast", when: (row) => row.isForecast }
+ *     })
+ *   ]
+ * })
+ * ```
+ */
+import * as Equal from "effect/Equal"
+import * as Hash from "effect/Hash"
+import * as Schema from "effect/Schema"
+import type { Column, Curve } from "./internal/path.ts"
+import { extent } from "./internal/path.ts"
+import type { Every } from "./Scale.ts"
+import { finestOf, isWhole, missingBetween, numberText, timeText } from "./Scale.ts"
+
+export type { Every } from "./Scale.ts"
+
+/**
+ * The value of a row. `null` is a value that nobody knows: the chart shows a gap there, and says that it is missing.
+ * `undefined` is for a row that the mark has nothing to do with, and nothing is said about it.
+ */
+export type Value = number | null | undefined
+
+/** One value for each row: a function of the row, or a column that is used as it is, without a copy. */
+export type Values<A> = ((row: A, index: number) => Value) | Float64Array
+
+/** A time: milliseconds since 1970, a `Date`, or a `DateTime` of Effect. */
+export type Time = number | Date | { readonly epochMilliseconds: number }
+
+/** Where the rows stand on x. */
+export interface X<in A> {
+  readonly kind: "time" | "number" | "category"
+  readonly at: ((row: A, index: number) => Time) | Float64Array | undefined
+  readonly name: ((row: A, index: number) => string) | undefined
+  readonly text: ((at: number) => string) | undefined
+  readonly every: Every | undefined
+}
+
+export interface TimeOptions {
+  /**
+   * How often a row comes. A row that is not there is then a gap that can be seen. Without this, a line goes straight from
+   * February to April and says nothing about March, since only you know that there should have been one.
+   */
+  readonly every?: Every
+  /** Writes a time where a person reads its values. */
+  readonly text?: (at: number) => string
+}
+
+/** Rows at a time. Ticks and dates are in UTC. Give dates as "2026-01-01": a browser reads "2026-1-1" as a local time. */
+export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, options?: TimeOptions): X<A> => ({
+  kind: "time",
+  at,
+  name: undefined,
+  text: options?.text,
+  every: options?.every
+})
+
+/** Rows at a number. `text` writes a number where a person reads its values. */
+export const number = <A>(
+  at: ((row: A, index: number) => number) | Float64Array,
+  options?: { readonly text?: (at: number) => string }
+): X<A> => ({ kind: "number", at, name: undefined, text: options?.text, every: undefined })
+
+/** Rows beside each other in the order they come, each with a name. Two rows with the same name stay two. */
+export const category = <A>(name: (row: A, index: number) => string): X<A> => ({
+  kind: "category",
+  at: undefined,
+  name,
+  text: undefined,
+  every: undefined
+})
+
+/**
+ * The part of a mark that is not settled, such as a forecast or a month that has not ended. It is drawn with dashes or a
+ * lighter fill, has a name of its own in the legend, and is read out with that name.
+ */
+export interface Estimate<in A> {
+  readonly name: string
+  readonly when: (row: A, index: number) => boolean
+}
+
+interface Common<in A> {
+  /** What the values are. A person reads it in the legend and beside each value, so two marks need two names. */
+  readonly name: string
+  readonly y: Values<A>
+  /** The words for the value of a row. Give them when a value must be read exactly, such as an amount of money. */
+  readonly text?: (row: A, index: number) => string
+  /** A CSS colour. Without one, the mark gets the next colour of the theme. */
+  readonly color?: string
+  readonly estimate?: Estimate<A>
+}
+
+export interface LineOptions<in A> extends Common<A> {
+  /** `smooth` never goes above or below the values. `straight` is the default, since it adds nothing of its own. */
+  readonly curve?: Curve
+}
+
+export interface AreaOptions<in A> extends LineOptions<A> {
+  /** Marks of the same kind with the same `stack` stand on each other. */
+  readonly stack?: string
+}
+
+export interface BarOptions<in A> extends Common<A> {
+  /** Bars with the same `stack` stand on each other. Other bars stand beside each other. */
+  readonly stack?: string
+}
+
+export interface Mark<in A> {
+  readonly kind: "line" | "area" | "bar"
+  readonly options: LineOptions<A> & { readonly stack?: string }
+}
+
+/** A line through the values. */
+export const line = <A>(options: LineOptions<A>): Mark<A> => ({ kind: "line", options })
+
+/** The space between zero and the values, with a line on its edge. */
+export const area = <A>(options: AreaOptions<A>): Mark<A> => ({ kind: "area", options })
+
+/** A bar from zero to each value. */
+export const bar = <A>(options: BarOptions<A>): Mark<A> => ({ kind: "bar", options })
+
+export interface Y {
+  /**
+   * Whether the scale always has zero. It does unless this is `false`, since a scale from another number makes a small change
+   * look large. Bars and areas always have zero.
+   */
+  readonly zero?: boolean
+  /** Values that the scale always has, such as a limit. */
+  readonly include?: ReadonlyArray<number>
+  /** The exact ends of the scale, whatever the values are. A mark is cut where it goes outside. */
+  readonly domain?: readonly [from: number, to: number]
+  /** The least distance between two ticks. Use 1 for things that are counted, since nobody has half a request. */
+  readonly step?: number
+  /** Whether the scale ends on round numbers. It does unless this is `false`. */
+  readonly nice?: boolean
+  /** Writes the numbers of the scale, and the values that have no `text` of their own. */
+  readonly format?: (value: number) => string
+}
+
+export interface Options<in A> {
+  readonly x: X<A>
+  readonly y?: Y
+  readonly marks: ReadonlyArray<Mark<A>>
+  /** The language of numbers and dates, such as "sv-SE". It is "en" unless you say, the same on a server and in a browser. */
+  readonly locale?: string
+  /** What is read out in place of a value that nobody knows. "No data" unless you say. */
+  readonly missing?: string
+}
+
+/** A part of a mark that is all settled or all estimated. A line to an estimate belongs to the estimate. */
+export interface Part {
+  readonly first: number
+  readonly last: number
+  readonly isEstimate: boolean
+}
+
+/** A mark as columns of numbers. */
+export interface Series {
+  readonly kind: Mark<never>["kind"]
+  readonly name: string
+  readonly estimateName: string | undefined
+  readonly color: string | undefined
+  /** Which colour of the theme it has, from 1. After the eighth there is no colour that can be told apart, so it is 0. */
+  readonly tone: number
+  readonly curve: Curve
+  readonly stack: string | undefined
+  readonly values: Column
+  /** Where the mark starts and ends on y. For a line, both are its values. */
+  readonly low: Column
+  readonly high: Column
+  /** The lowest and the highest known value. */
+  readonly extent: readonly [low: number, high: number] | undefined
+  /** How many values nobody knows, and which rows have nothing to do with the mark. */
+  readonly unknown: number
+  readonly absent: Uint8Array | undefined
+  readonly estimated: Uint8Array | undefined
+  readonly parts: ReadonlyArray<Part>
+  /** In a stack of bars, the rows where this part is the outermost. */
+  readonly ends: Uint8Array | undefined
+  readonly textAt: (position: number) => string
+}
+
+const isTimeObject = (at: Time): at is { readonly epochMilliseconds: number } =>
+  typeof at === "object" && "epochMilliseconds" in at
+
+const toNumber = (at: Time): number =>
+  typeof at === "number" ? at : isTimeObject(at) ? at.epochMilliseconds : at.getTime()
+
+const checkLength = (column: Float64Array, length: number, what: string): Float64Array => {
+  if (column.length === length) return column
+  throw new RangeError(`Chart.make: ${what} has ${column.length} values for ${length} rows`)
+}
+
+/** A column that the caller made. Only a number without end makes a copy, where it is a value that nobody knows. */
+const cleaned = (
+  column: Float64Array
+): { readonly values: Column; readonly unknown: number; readonly extent: readonly [number, number] | undefined } => {
+  let known = 0
+  let low = Number.POSITIVE_INFINITY
+  let high = Number.NEGATIVE_INFINITY
+  for (let i = 0; i < column.length; i++) {
+    const value = column[i]!
+    if (value === value) known++
+    if (value < low) low = value
+    if (value > high) high = value
+  }
+  if (known > 0 && !(Number.isFinite(low) && Number.isFinite(high))) return cleaned(column.map((value) => (Number.isFinite(value) ? value : NaN)))
+  return { values: column, unknown: column.length - known, extent: known === 0 ? undefined : ([low, high] as const) }
+}
+
+interface Placed {
+  readonly xs: Column
+  /** The index of each row, when they do not come from left to right. It is -1 where a row should have been. */
+  readonly order: Int32Array | undefined
+}
+
+/** Where each row stands. */
+const inOrder = <A>(rows: ArrayLike<A>, x: X<A>): Placed => {
+  const { at } = x
+  const all = at === undefined
+    ? Float64Array.from({ length: rows.length }, (_, i) => i)
+    : at instanceof Float64Array
+    ? checkLength(at, rows.length, "x")
+    : Float64Array.from({ length: rows.length }, (_, i) => toNumber(at(rows[i]!, i)))
+  // In order, only the two ends can be without end. NaN is never at or after another number.
+  let isInOrder = all.length === 0 || (Number.isFinite(all[0]!) && Number.isFinite(all[all.length - 1]!))
+  for (let i = 1; isInOrder && i < all.length; i++) isInOrder = all[i]! >= all[i - 1]!
+  if (isInOrder) return { xs: all, order: undefined }
+  const order = Int32Array.from({ length: all.length }, (_, i) => i)
+    .filter((i) => Number.isFinite(all[i]!))
+    .sort((one, other) => all[one]! - all[other]! || one - other)
+  return { xs: Float64Array.from(order, (i) => all[i]!), order }
+}
+
+/** More than this is a mistake in `every`, and would fill the memory. */
+const mostAdded = 1_000_000
+
+/** Puts a place where each row that did not come should have been. */
+const withMissing = ({ order, xs }: Placed, every: Every): Placed => {
+  const places: Array<number> = []
+  const indexes: Array<number> = []
+  let added = 0
+  for (let i = 0; i < xs.length; i++) {
+    if (i > 0) {
+      const missing = missingBetween(xs[i - 1]!, xs[i]!, every, mostAdded - added)
+      added += missing.length
+      if (added > mostAdded) throw new RangeError(`Chart.time: with every ${every}, more than a million rows are missing`)
+      for (const at of missing) {
+        places.push(at)
+        indexes.push(-1)
+      }
+    }
+    places.push(xs[i]!)
+    indexes.push(order === undefined ? i : order[i]!)
+  }
+  return added === 0 ? { order, xs } : { xs: Float64Array.from(places), order: Int32Array.from(indexes) }
+}
+
+const partsOf = (estimated: Uint8Array | undefined, length: number): ReadonlyArray<Part> => {
+  if (estimated === undefined) return [{ first: 0, last: length, isEstimate: false }]
+  const parts: Array<Part> = []
+  let first = 0
+  for (let i = 1; i <= length; i++) {
+    if (i < length && estimated[i] === estimated[first]) continue
+    const isEstimate = estimated[first] === 1
+    parts.push(isEstimate ? { first: Math.max(0, first - 1), last: Math.min(length, i + 1), isEstimate } : { first, last: i, isEstimate })
+    first = i
+  }
+  return parts
+}
+
+const stackKey = ({ kind, options }: Mark<never>): string | undefined =>
+  options.stack === undefined ? undefined : `${kind} ${options.stack}`
+
+/** Puts the marks of each stack on each other. What is above zero and what is below grow away from it on their own. */
+const stacked = (marks: ReadonlyArray<Mark<never>>, values: ReadonlyArray<Column>, length: number) => {
+  const zero = marks.some(({ kind }) => kind !== "line") ? new Float64Array(length) : new Float64Array(0)
+  const tops = new Map<string, readonly [up: Column, down: Column]>()
+  const spans = marks.map((mark, index) => {
+    const own = values[index]!
+    if (mark.kind === "line") return { low: own, high: own }
+    const key = stackKey(mark)
+    if (key === undefined) return { low: zero, high: own }
+    const [up, down] = tops.get(key) ?? [new Float64Array(length), new Float64Array(length)]
+    tops.set(key, [up, down])
+    const low = new Float64Array(length)
+    const high = new Float64Array(length)
+    for (let i = 0; i < length; i++) {
+      const value = own[i]!
+      const top = value < 0 ? down : up
+      low[i] = top[i]!
+      high[i] = top[i]! + value
+      if (value === value) top[i] = high[i]!
+    }
+    return { low, high }
+  })
+  const seen = new Map<string, Uint8Array>()
+  const ends = marks.map((): Uint8Array | undefined => undefined)
+  for (let index = marks.length - 1; index >= 0; index--) {
+    const mark = marks[index]!
+    const key = stackKey(mark)
+    if (mark.kind !== "bar" || key === undefined) continue
+    const sides = seen.get(key) ?? new Uint8Array(length)
+    seen.set(key, sides)
+    const isFirst = marks.findIndex((each) => stackKey(each) === key) === index
+    ends[index] = Uint8Array.from({ length }, (_, i) => {
+      const value = values[index]![i]!
+      // A stack of nothing but zeros still gets its thin line, from its first part.
+      if (value === 0) return isFirst && sides[i] === 0 ? 1 : 0
+      const side = value > 0 ? 1 : value < 0 ? 2 : 0
+      const isEnd = side !== 0 && (sides[i]! & side) === 0
+      sides[i]! |= side
+      return isEnd ? 1 : 0
+    })
+  }
+  return spans.map((span, index) => ({ ...span, ends: ends[index] }))
+}
+
+/** The least distance between two rows. Two rows that nearly share a place do not count: every bar would lose its width. */
+const leastStep = (xs: Column): number => {
+  let widest = 0
+  for (let i = 1; i < xs.length; i++) widest = Math.max(widest, xs[i]! - xs[i - 1]!)
+  let least = Number.POSITIVE_INFINITY
+  for (let i = 1; i < xs.length; i++) {
+    const step = xs[i]! - xs[i - 1]!
+    if (step > widest / 10_000 && step < least) least = step
+  }
+  return least
+}
+
+const day = 86_400_000
+
+/** A chart that is ready to be drawn. Make one with `make`. */
+export class Chart {
+  readonly kind: X<never>["kind"]
+  /** Where the rows stand, from left to right. */
+  readonly xs: Column
+  readonly series: ReadonlyArray<Series>
+  readonly y: Y
+  readonly locale: string
+  readonly missing: string
+  /** The least distance between two rows. A bar has this much room. */
+  readonly step: number
+  /** How many rows have no place on x. They cannot be drawn, so check this when your data can hold a wrong date. */
+  readonly skipped: number
+  readonly #order: Int32Array | undefined
+  readonly #xText: (position: number) => string
+  readonly #name: ((position: number) => string) | undefined
+
+  constructor(fields: {
+    readonly kind: X<never>["kind"]
+    readonly xs: Column
+    readonly order: Int32Array | undefined
+    readonly series: ReadonlyArray<Series>
+    readonly y: Y
+    readonly locale: string
+    readonly missing: string
+    readonly step: number
+    readonly skipped: number
+    readonly xText: (position: number) => string
+    readonly name: ((position: number) => string) | undefined
+  }) {
+    this.kind = fields.kind
+    this.xs = fields.xs
+    this.series = fields.series
+    this.y = fields.y
+    this.locale = fields.locale
+    this.missing = fields.missing
+    this.step = fields.step
+    this.skipped = fields.skipped
+    this.isWhole = this.kind === "number" && isWhole(this.xs, 1)
+    this.#order = fields.order
+    this.#xText = fields.xText
+    this.#name = fields.name
+  }
+
+  /** Whether every row stands at a whole number. */
+  readonly isWhole: boolean
+
+  /** How many rows are drawn. */
+  get length(): number {
+    return this.xs.length
+  }
+
+  /** The index in the rows given to `make` of the row at a position from the left. `undefined` where a row did not come. */
+  rowAt(position: number): number | undefined {
+    const row = this.#order === undefined ? position : this.#order[position]!
+    return row < 0 ? undefined : row
+  }
+
+  /** The time, number or name of a row, in words. */
+  textAt(position: number): string {
+    return this.#xText(position)
+  }
+
+  /** The name of a category, or `undefined` for the other scales. */
+  nameAt(position: number): string | undefined {
+    return this.#name?.(position)
+  }
+
+  /** Whether no mark has a known value. */
+  get isEmpty(): boolean {
+    return this.series.every(({ values }) => values.every((value) => value !== value))
+  }
+
+  // A chart can hold a million numbers, so it is never compared by what is in it.
+  [Equal.symbol](that: Equal.Equal): boolean {
+    return this === that
+  }
+
+  [Hash.symbol](): number {
+    return Hash.string("effect-charts/Chart")
+  }
+}
+
+/** A chart as a prop, or as a part of a Model. */
+export const ChartSchema: Schema.declare<Chart> = Schema.declare((value): value is Chart => value instanceof Chart)
+
+/** Reads the rows into a chart. The rows may come in any order. */
+export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
+  const { x, y = {}, marks, locale = "en", missing = "No data" } = options
+  if (y.domain !== undefined && !(y.domain[0] < y.domain[1])) {
+    throw new RangeError(`Chart.make: the domain of y goes from ${y.domain[0]} to ${y.domain[1]}, and has to go up`)
+  }
+  const known = inOrder(rows, x)
+  const { xs, order } = x.every === undefined ? known : withMissing(known, x.every)
+  const length = xs.length
+  const rowOf = (position: number) => (order === undefined ? position : order[position]!)
+  const format = y.format ?? numberText(locale)
+
+  const read = marks.map(({ options: { estimate, name, y: from } }) => {
+    if (from instanceof Float64Array && order === undefined && estimate === undefined) {
+      return { ...cleaned(checkLength(from, rows.length, `"${name}"`)), absent: undefined, estimated: undefined }
+    }
+    const values = new Float64Array(length)
+    let absent: Uint8Array | undefined
+    let estimated: Uint8Array | undefined
+    let unknown = 0
+    for (let i = 0; i < length; i++) {
+      const row = rowOf(i)
+      // Where a row did not come, nobody knows the value. It is an estimate when the row before it is.
+      const value = row < 0 ? null : typeof from === "function" ? from(rows[row]!, row) : from[row]
+      const isKnown = typeof value === "number" && Number.isFinite(value)
+      values[i] = isKnown ? value : NaN
+      if (value === undefined) (absent ??= new Uint8Array(length))[i] = 1
+      else if (!isKnown) unknown++
+      if (row < 0 ? estimated?.[i - 1] === 1 : estimate?.when(rows[row]!, row) === true) (estimated ??= new Uint8Array(length))[i] = 1
+    }
+    return { values, unknown, absent, estimated, extent: extent(values, [0, length]) }
+  })
+
+  const spans = stacked(marks, read.map(({ values }) => values), length)
+
+  const series = marks.map(({ kind, options }, index): Series => {
+    const { absent, estimated, extent, unknown, values } = read[index]!
+    const { text } = options
+    return {
+      kind,
+      name: options.name,
+      estimateName: options.estimate?.name,
+      color: options.color,
+      tone: index < 8 ? index + 1 : 0,
+      curve: options.curve ?? "straight",
+      stack: options.stack,
+      values,
+      ...spans[index]!,
+      extent,
+      unknown,
+      absent,
+      estimated,
+      parts: partsOf(estimated, length),
+      textAt: (position) => {
+        const value = values[position]!
+        if (value !== value) return missing
+        const row = rowOf(position)
+        return text === undefined ? format(value) : text(rows[row]!, row)
+      }
+    }
+  })
+
+  const nameOf = x.name
+  const name = nameOf === undefined ? undefined : (position: number) => nameOf(rows[rowOf(position)]!, rowOf(position))
+  const unit = x.kind === "time" && x.text === undefined ? finestOf(xs) : "day"
+  const write = x.text ?? (x.kind === "time" ? (at: number) => timeText(at, locale, unit) : numberText(locale, xs))
+  const least = marks.some(({ kind }) => kind === "bar") ? leastStep(xs) : Number.POSITIVE_INFINITY
+
+  return new Chart({
+    kind: x.kind,
+    xs,
+    order,
+    series,
+    y,
+    locale,
+    missing,
+    step: Number.isFinite(least) ? least : x.kind === "time" ? day : 1,
+    skipped: rows.length - known.xs.length,
+    xText: name ?? ((position) => write(xs[position]!)),
+    name
+  })
+}

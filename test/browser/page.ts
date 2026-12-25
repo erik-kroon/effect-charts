@@ -1,0 +1,81 @@
+import { Effect, Layer } from "effect"
+import { BrowserHost, HtmlHydrate } from "effect/ui/html"
+import * as data from "../../demo/data.ts"
+import { Chart, Figure, Scene } from "../../src/index.ts"
+import * as path from "../../src/internal/path.ts"
+
+// What the browser checks call. `run.mjs` opens the page and asks.
+
+const charts = { cash: data.cash, result: data.result, flow: data.flow, latency: data.latency(145) }
+export type Name = keyof typeof charts
+
+const app = () => document.getElementById("app")!
+
+/** How much of a line looks different when only the points that matter are drawn, at a number of screen pixels for each pixel. */
+const difference = (kind: "walk" | "noise" | "spikes" | "gaps", ratio: number) => {
+  const n = 20_000
+  const [width, height] = [400, 200]
+  let walk = 0
+  const ys = Float64Array.from({ length: n }, (_, i) => {
+    const noise = Math.sin(i * 12.9898) * 43758.5453
+    const random = noise - Math.floor(noise)
+    if (kind === "walk") return (walk += random - 0.5)
+    if (kind === "noise") return random
+    if (kind === "spikes") return i % 997 === 0 ? 1 : 0.05 * random
+    return i % 1500 < 300 ? NaN : Math.sin(i / 900) + random * 0.1
+  })
+  const xs = Float64Array.from({ length: n }, (_, i) => i)
+  const [fromY, toY] = path.extent(ys, [0, n])!
+  const view = { width, height, fromX: 0, toX: n - 1, fromY, toY }
+  let full = ""
+  let isDown = false
+  ys.forEach((y, i) => {
+    if (y !== y) isDown = false
+    else {
+      full += `${isDown ? "L" : "M"}${(i / (n - 1)) * width} ${((toY - y) / (toY - fromY)) * height}`
+      isDown = true
+    }
+  })
+  const paint = (d: string) => {
+    const canvas = new OffscreenCanvas(width * ratio, height * ratio)
+    const context = canvas.getContext("2d")!
+    context.scale(ratio, ratio)
+    context.lineWidth = 2
+    context.lineJoin = context.lineCap = "round"
+    context.stroke(new Path2D(d))
+    return context.getImageData(0, 0, canvas.width, canvas.height).data
+  }
+  const [one, other] = [paint(full), paint(path.line(xs, ys, [0, n], view, "straight").line)]
+  let inked = 0
+  let different = 0
+  let furthest = 0
+  for (let i = 3; i < one.length; i += 4) {
+    const by = Math.abs(one[i]! - other[i]!)
+    if (one[i]! > 0 || other[i]! > 0) inked++
+    if (by > 64) different++
+    furthest = Math.max(furthest, by)
+  }
+  return { different: different / inked, furthest }
+}
+
+const boxes = () =>
+  [...app().querySelectorAll("*")].filter((node) => !node.closest("svg svg, g") && !(node instanceof SVGTextElement))
+    .map((node) => {
+      const { height, width, x, y } = node.getBoundingClientRect()
+      return `${node.tagName} ${[x, y, width, height].map((side) => side.toFixed(1)).join(" ")}`
+    })
+
+const page = {
+  difference,
+  boxes,
+  mount: (name: Name) => void Effect.runFork(Layer.launch(BrowserHost.mount(Figure, { chart: charts[name], label: name }, app()))),
+  hydrate: (name: Name, state: unknown) =>
+    void Effect.runFork(Layer.launch(HtmlHydrate.hydrate(Figure, { chart: charts[name], label: name }, app(), state as never))),
+  mountEmptyRows: () => {
+    const chart = Chart.make([] as ReadonlyArray<number>, { x: Chart.number((x) => x), marks: [Chart.line({ name: "A", y: (x) => x })] })
+    Effect.runFork(Layer.launch(BrowserHost.mount(Figure, { chart, label: "empty" }, app())))
+  },
+  scene: (name: Name, width: number, height: number) => Scene.make(charts[name], { width, height }).layers.map(({ line }) => line.length)
+}
+export type Page = typeof page
+Object.assign(window, { page })

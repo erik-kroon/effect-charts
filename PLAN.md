@@ -1,0 +1,199 @@
+# Plan: the chart library for Effect UI
+
+Status: a person said yes on 25 December 2026: our own library, MIT and public. Written by an agent. Phase 1 is built, see
+[Where phase 1 stands](#where-phase-1-stands). `research/` holds the experiments and what we read.
+
+## Goal
+
+One chart library that is the obvious choice for anyone on `effect/ui`. Two kinds of app prove it: accounting (money, exact
+words, few points) and observability, with [Maple](https://github.com/MapleTechLabs/maple) as the example (dashboards, many linked charts, live data). If a chart in either app needs a workaround, the
+library is not done.
+
+## What we found
+
+### Effect UI chart libraries exist already
+
+| Library | What it is | What it leaves open |
+| --- | --- | --- |
+| `@opsydyn/foldkit-viz` 3.0.0, MIT | About 23,000 lines. A wide chart grammar, M4 line reduction, canvas, WebGL, on `effect/ui` | By design it has no listeners: each app builds hover, keys, zoom and linking. 53.6 KiB for one line chart |
+| `@arclet/effect-charts` 0.3.0 | Ready-made charts with a tooltip | Built for the old `@effect/ui` snapshot and Effect 4.1.5. Draws in its own mount, so the app cannot draw inside |
+| `@danielterwiel/effect-ui-tanstack-charts` | A thin wrapper of TanStack Charts | No server rendering. Callbacks cannot send a message. Pinned to Effect 4.2.1 |
+
+So the gap is not "charts for Effect". It is a **fast chart whose behaviour is an Effect component**.
+
+### Speed, measured
+
+Headless Chromium on this Mac, in single-process mode, medians. "Experiment" is our small core, which does less than the
+others: no nice axis, no tooltip. Read it as proof that there is room, not as a finished rival.
+
+| JavaScript time to mount, ms | Experiment | uPlot | foldkit-viz | TanStack SVG | TanStack canvas |
+| --- | --- | --- | --- | --- | --- |
+| 20 charts, 3 × 145 points (a Maple page) | 1.9 | 4.4 | 6.5 | 11.5 | 21.9 |
+| 1 chart, 3 × 10,000 | 0.9 | 0.8 | 6.8 | 17.7 | 27.6 |
+| 1 chart, 3 × 100,000 | 1.6 | 2.1 | 68 | 225 | 394 |
+| 1 chart, 3 × 1,000,000 | 11 | 16 | 3,281 | not run | not run |
+
+foldkit-viz uses its M4 reduction from 10,000 points up. TanStack's docs say to reduce large data first, which we did not do for it.
+
+| One line chart, gzip, without Effect | KiB |
+| --- | --- |
+| Experiment, with no interaction | 2.4 |
+| uPlot | 22.6 |
+| TanStack, with tooltip | 35.2 |
+| foldkit-viz | 53.6 |
+
+### Effect UI is not the bottleneck
+
+| A pointer move that goes through the Model | Median | 95th percentile |
+| --- | --- | --- |
+| Hover on 1 of 20 charts | 0.2 ms | 0.4 ms |
+| One cursor on 20 linked charts | 0.4 ms | 0.6 ms |
+| One cursor on 50 linked charts | 0.9 ms | 1.2 ms |
+
+A frame has 16.7 ms. So the state of a chart can live in the Model, with no side channel.
+
+### Blood does not help here
+
+On the hot loop, native Blood took 1.8 ms for a million points and JavaScript 1.0 ms in the same process (Bun). In V8 it took
+0.7 ms. WebAssembly runs the same code no faster than native. We did not build the WebAssembly, since `wasm-ld` is not
+installed, and we did not try hand-written SIMD in Blood. Even a kernel that took no time would save under 1 ms.
+
+### What Maple does today
+
+Maple has about 12,500 lines of chart code on TanStack Charts 1.5.1, read at commit `7271afc4f`. Much of it carries things
+between the library and Effect:
+
+- A chart is written as JSON into an attribute of the page, then decoded and built again.
+- The tooltip is drawn by the app, then copied into the library's box.
+- Theme colours are worked out by hand, since a canvas cannot read CSS variables.
+- The linked cursor moves outside the Model, since the canvas rebuilds when a style above it changes.
+- The library loads late, so pages wait for it to be ready.
+
+An Effect-native library removes all five.
+
+### Where this plan was wrong
+
+A [study of other chart libraries](research/other-libraries.md) tried our code while it was built. Each point below was a
+real fault, has a test now, and is fixed unless it says otherwise.
+
+- "A million points become one short path" was not true with gaps: every tenth value missing gave a path of 3.8 MB.
+- "An unknown value is a gap that can be seen" was not true when the row itself did not come. Now you can say how often a row
+  comes, with `every`.
+- One bucket for each pixel changed how 16% of a line's pixels look. Two buckets, with each point at its own place, change 0.5 to
+  2% of an ordinary line, and 5% of a very noisy one on a sharp screen.
+- A line that runs far outside the plot is drawn wrong by the browser, and a dashed one becomes solid. Lines are now cut.
+- Canvas is not needed for heatmaps and dots at the sizes tried, up to 50,000 dots. Phase 3 starts with one path for each colour.
+
+## The design
+
+Four layers. Each one works without the ones below it in this list.
+
+1. **Core.** Typed columns in, a `Scene` of plain data out: paths, ticks, places. No page and no `effect/ui`, so it runs on
+   a server, in a worker and in a test.
+2. **`Plot`, a headless component.** It owns reading, zoom, keys, touch, size and ARIA. The app draws with its parts. This
+   is the main entry, since most apps have a look of their own.
+3. **`Figure`, a ready-made look** over `Plot`, themed with CSS variables, light and dark.
+4. **`PlotGroup`,** which shares one cursor and one zoom between charts.
+
+A sketch of the API. The names are proposals:
+
+```ts
+const cash = Chart.make(rows, {
+  x: Chart.time((row) => row.month),
+  y: { include: [0] },
+  marks: [
+    Chart.area({ name: "Utfall", y: (row) => row.actual, text: (row) => row.actualText }),
+    Chart.line({ name: "Prognos", y: (row) => row.forecast, dash: true }),
+    Chart.rule({ name: "Gräns", y: 50_000 })
+  ]
+})
+
+// The ready-made look
+Figure(h, { props: { chart: cash, label: "Kassa per månad" }, onEmit: { Zoomed: Message.ChangedPeriod } })
+
+// Your own look
+Plot(h, { props: { chart: cash, label: "Kassa per månad" }, view: (plot) => plot.root(h.div).children(/* ... */) })
+```
+
+### Choices, and why
+
+| Choice | Reason |
+| --- | --- |
+| Lines, areas and bars are SVG, with at most four values for each pixel column | A million points become one short path. SVG gives themes, server rendering and tests for free |
+| One path for each colour for dense dots and heatmaps. Canvas only if a real page needs it | It drew 10,000 cells in half the time of one element for each |
+| All state in the Model | Measured above. Back and forward, tests and devtools then work |
+| Rows with functions, or typed arrays as they are | Rows are easy to write. Typed arrays skip the copy |
+| A second form that is a Schema, with no functions | Maple's AI writes charts as JSON. Bad input then fails with a typed error |
+| Words can be given for each value | An accounting app must never show an amount worked out from a rounded number |
+| An unknown value is a gap that can be seen, and never zero | Both apps already fixed this mistake once |
+| No inline style in server HTML | So that a strict security policy can stay on |
+| `effect` is the only peer, 4.2.1 and up | Apps are on both 4.2.1 and 4.2.2. `effect/ui` is still marked experimental, so CI tests both |
+
+### What it must cover
+
+| Marks and parts | Accounting | Observability |
+| --- | --- | --- |
+| Line, area, dash for a forecast or unfinished period, gaps | yes | yes |
+| Bars: beside each other, stacked, below zero, sideways | yes | yes |
+| Small line beside a figure | yes | yes |
+| Threshold lines, shaded periods, event markers | later | yes |
+| Log scale, soft limits, time zones with summer time | time zones | yes |
+| Linked cursor, drag to zoom, legend that hides and highlights | later | yes |
+| Histogram, heatmap, pie | no | yes |
+| Image on a server, for chat and email | reports | yes |
+
+Left out: flame graphs, the service map, funnels and flows (Maple draws those itself), maps, 3D and a second y axis.
+
+## Phases
+
+Each phase ends with something that works in a real app. We stop and look after each one.
+
+1. **Core and the first chart.** Scales, line, area, bars, gaps, server rendering, `Plot` and `Figure`.
+   *Done when* the three charts of a real accounting app run on it with their present tests, in a trial copy.
+2. **Dashboards.** `PlotGroup`, zoom, legend, thresholds, bands, markers, log scale, time zones, unfinished periods.
+   *Done when* Maple's infra page, with its linked cursor, runs on it in a local copy with none of the five workarounds.
+3. **The rest of Maple.** Histogram, heatmap, pie, dense dots on canvas, the JSON form, images on a server.
+   *Done when* each kind in Maple's `ChartSpec` has a working example here.
+4. **Release.** Documentation with live examples, a guide for agents, npm, and a comparison that anyone can run again.
+
+### Where phase 1 stands
+
+| What | Result |
+| --- | --- |
+| The three charts of a real accounting app, with their tests unchanged | 91 of 91 pass: 81 in Node and 10 in Chrome |
+| What that app would ship to place its marks | 9.8 KiB with gzip in place of 18.7 |
+| Own tests | 69, and the checks in a browser |
+| Planted mistakes | 47, and each is found |
+| Chrome and Safari's engine | Every check passes. Safari itself was not tried |
+| Firefox, a phone, a screen reader | **Not tried.** Firefox did not start on this computer |
+| Size | 13.0 KiB, and 10.8 for the behaviour alone. The limits were 12 and 10, and were raised to 14 and 11 after phase 1: the code that cuts lines and shows gaps took the rest |
+| 20 charts mount | **Not settled**: 4.7 to 8.1 ms against 5, on a Mac that was very busy |
+
+## Gates
+
+Each one is an automatic check, and each has a planted mistake that must make it fail.
+
+| Gate | Limit |
+| --- | --- |
+| 20 charts of 3 × 145 points mount, with axes and hover | 5 ms |
+| One cursor on 20 charts, 95th percentile | 2 ms |
+| 3 × 1,000,000 points: mount, and each zoom step | 16 ms |
+| A finished chart with hover and keys, gzip, without Effect | 14 KiB, and 11 KiB for the behaviour alone |
+| Line with reduced points against the full line | A pixel comparison, at 1x and 2x screens. Not tried yet |
+| Page from the server, then live | No layout shift |
+| Keyboard, screen reader words, contrast, forced colours, less motion | All pass |
+| Chrome, Safari and Firefox, and a real phone | All pass |
+
+## Risks
+
+- **`effect/ui` changes.** Every module is marked experimental. We keep it to the outer layers, so the core survives.
+- **One more library in a small field.** foldkit-viz is wide and good. If its author wants the core or the `Plot` component,
+  sharing beats competing. This is the best argument against building our own.
+- **Upkeep.** TanStack Charts has a team. We hold the scope to the table above.
+- **SVG on slow phones.** We measured script time on a fast Mac, not painting on a phone. Phase 1 must measure it.
+- **Licence.** Maple's code is FSL. We take ideas from it and copy nothing, so that this can be MIT.
+
+## Sources
+
+Read on 25 December 2026: Maple `7271afc4f`, fold-kit-experiments `d69a6b4`, effect-ui-tanstack-charts `c207c23`,
+TanStack Charts 1.6.1, uPlot 1.6.32, Effect 4.2.2. The measurements are in `research/`.

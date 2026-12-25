@@ -1,0 +1,44 @@
+{
+  "name": "effect-charts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Charts for effect/ui: a typed array core, SVG that fits its room, and one headless component",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./charts.css": "./src/charts.css"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "browser": "node test/browser/run.mjs",
+    "breaks": "node test/breaks.mjs",
+    "speed": "node bench/speed.mjs",
+    "demo": "node demo/build.mjs"
+  },
+  "peerDependencies": {
+    "effect": "^4.2.1"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.2",
+    "@types/node": "24.19.4",
+    "effect": "4.2.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "license": "MIT",
+  "files": [
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/erik-kroon/effect-charts.git"
+  }
+}

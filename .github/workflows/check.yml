@@ -1,0 +1,48 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: types, tests and mistakes (effect ${{ matrix.effect }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        effect: ["4.2.1", "4.2.2"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts effect@${{ matrix.effect }} @effect/vitest@${{ matrix.effect }}
+      - run: npm run check
+      - run: npm test
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run breaks
+
+  browser:
+    name: ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright-core install --with-deps ${{ matrix.browser }}
+      - run: npm run browser
+        env:
+          BROWSER: ${{ matrix.browser }}

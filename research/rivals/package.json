@@ -1,0 +1,1 @@
+{"name":"chartbench","private":true,"type":"module","dependencies":{"@opsydyn/foldkit-viz":"^3.0.0","@tanstack/charts":"^1.6.1","effect":"^4.2.2","esbuild":"^0.28.2","playwright-core":"^1.66.1","uplot":"^1.6.32"}}

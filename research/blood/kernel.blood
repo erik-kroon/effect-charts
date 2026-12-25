@@ -1,0 +1,35 @@
+namespace plotkernel;
+
+/// For each of `out.len / 2` equal parts of `ys`: the lowest and the highest value. NaN is skipped.
+@export("plot_minmax")
+pub fn plot_minmax(ys: [f64], mut out: [f64]) -> u32 {
+    let parts: u64 = out.len() / 2
+    let n: u64 = ys.len()
+    let i: u64 = 0
+    for p in 0..parts {
+        let stop: u64 = (p + 1) * n / parts
+        let lo: f64 = 1.0e308
+        let hi: f64 = -1.0e308
+        while i < stop {
+            let y: f64 = ys[i]
+            if y < lo { lo = y }
+            if y > hi { hi = y }
+            i += 1
+        }
+        out[p * 2] = lo
+        out[p * 2 + 1] = hi
+    }
+    parts.to_u32()
+}
+
+pub fn root() -> u32 { 1 }
+
+test "finds the lowest and the highest of each part" {
+    let ys: Vec<f64> = [3.0, 1.0, 5.0, -2.0]
+    let out: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    assert plot_minmax(ys, mut out) == 2
+    assert out[0] == 1.0
+    assert out[1] == 3.0
+    assert out[2] == -2.0
+    assert out[3] == 5.0
+}
