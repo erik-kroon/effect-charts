@@ -127,7 +127,8 @@ export const Service = Html.component({
 ## A chart as JSON, and as an image
 
 `Spec` reads a chart that has no functions in it, so it can come from a server or a language model. `Svg` makes an image as text,
-with no page around it. Both work in a worker.
+with no page around it. Both work in a worker. For a language model, `Schema.toJsonSchemaDocument(Spec.Spec, { onExcessProperty: "error" })`
+says what to write.
 
 ```ts
 import { Effect } from "effect"
@@ -185,7 +186,7 @@ export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { theme: "
 | A small chart beside a number | `Spark` | 0.1 |
 | Bytes, money, percent, how long something took | `y: Format.y(Format.bytes("en"))` | 0.5 |
 | A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.4, 0.5 |
-| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema, so it can tell a language model what to write | 5.1 |
+| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 6.4 |
 | Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap` | 3.7 |
 
 [demo/kinds.ts](demo/kinds.ts) has 22 working examples, one for each kind of chart that a real dashboard draws. `npm run demo` shows

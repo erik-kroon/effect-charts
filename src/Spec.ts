@@ -6,7 +6,8 @@
  * const drawing = yield* Spec.decode(JSON.parse(text))
  * ```
  *
- * `Spec.Spec` is an ordinary Schema, so it can also tell a language model what to write.
+ * `Spec.Spec` is an ordinary Schema with a description of each field, so it can tell a language model what to write:
+ * `Schema.toJsonSchemaDocument(Spec.Spec, { onExcessProperty: "error" })`.
  */
 import * as Effect from "effect/Effect"
 import * as Result from "effect/Result"
@@ -20,92 +21,95 @@ import { log } from "./Log.ts"
 import * as Share from "./Shares.ts"
 import * as Zone from "./Zone.ts"
 
+/** What a field means stands in the schema, so that a language model which is given it reads the same as a person does here. */
+const field = <S extends Schema.Top>(schema: S, description: string) => schema.annotate({ description })
+const optional = <S extends Schema.Top>(schema: S, description: string) => Schema.optionalKey(schema.annotate({ description }))
+
 const Color = Schema.String.check(Schema.makeFilter(isPlainColor, { message: "Expected a plain CSS colour, such as #257de0" }))
+const color = optional(Color, "A plain CSS colour, such as #257de0. Leave it out unless the colour means something: each mark then gets one of its own")
 
-const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
-
-/** How a number is written. A currency by its three letters, such as "SEK", goes before a format. */
 const written = {
-  format: optional(Schema.Literals(["number", "percent", "bytes", "bytes per second", "milliseconds"])),
-  currency: optional(Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/))),
-  /** What stands after each number, such as " req/s". */
-  after: optional(Schema.String)
+  format: optional(
+    Schema.Literals(["number", "percent", "bytes", "bytes per second", "milliseconds"]),
+    "How values are written. For percent, 0.25 is 25%. Give bytes and milliseconds as they are, without rounding them to megabytes or seconds"
+  ),
+  currency: optional(Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/)), "For money: three letters, such as SEK. It goes before a format"),
+  after: optional(Schema.String, "What stands after each value, such as \" req/s\", with its space")
 }
 
 const about = {
-  /** What it shows, in a few words. */
-  title: Schema.String,
-  locale: optional(Schema.String),
-  /** What is read out in place of a value that nobody knows. */
-  missing: optional(Schema.String)
+  title: field(Schema.String, "What it shows, in a few words"),
+  locale: optional(Schema.String, "The language of numbers and dates, such as sv-SE. English without it"),
+  missing: optional(Schema.String, "What stands in place of a value that nobody knows. \"No data\" without it")
 }
 
-/** A place on x: a number, a name of a row, or a time as text or in milliseconds since 1970. A text with no zone in it is in UTC. */
 const Place = Schema.Union([Schema.Finite, Schema.String])
 
+const Rows = Schema.Array(Schema.Record(Schema.String, Schema.Union([Schema.Finite, Schema.String, Schema.Boolean, Schema.Null])))
+
 export const Mark = Schema.Struct({
-  kind: Schema.Literals(["line", "area", "bar", "dot"]),
-  /** The field of a row that has the value. */
-  field: Schema.String,
-  /** What the values are. Without it, the name of the field. */
-  name: optional(Schema.String),
-  /** Marks with the same stack stand on each other. For areas and bars. */
-  stack: optional(Schema.String),
-  curve: optional(Schema.Literals(["straight", "smooth", "step"])),
-  color: optional(Color),
-  /** The field that is true in the rows that are not settled, and what to call them. */
-  estimate: optional(Schema.Struct({ field: Schema.String, name: Schema.String }))
+  kind: field(Schema.Literals(["line", "area", "bar", "dot"]), "Lines and areas are for values that follow each other, bars for amounts, dots for rows that do not follow each other"),
+  field: field(Schema.String, "The field of a row that has the value: a number, or null when nobody knows it. Never write zero for a value that is not known"),
+  name: optional(Schema.String, "What the values are. Without it, the name of the field. No two marks have the same"),
+  stack: optional(Schema.String, "Areas or bars with the same word here stand on each other. Only for parts of one sum"),
+  curve: optional(Schema.Literals(["straight", "smooth", "step"]), "How a line goes from one value to the next"),
+  color,
+  estimate: optional(
+    Schema.Struct({ field: Schema.String, name: Schema.String }),
+    "For values that are not settled, such as a forecast: the field that is true in those rows, and what to call them"
+  )
 })
 
 /** Lines, areas, bars and dots over a scale. */
 export const ChartSpec = Schema.Struct({
   type: Schema.Literal("chart"),
   ...about,
-  rows: Schema.Array(Schema.Record(Schema.String, Schema.Union([Schema.Finite, Schema.String, Schema.Boolean, Schema.Null]))),
+  rows: field(Rows, "One object for each place on x, with all of its values"),
   x: Schema.Struct({
-    field: Schema.String,
-    kind: Schema.Literals(["time", "number", "category"]),
-    /** The field with the end of each row, for rows that are a part of x, such as the bins of a histogram. */
-    to: optional(Schema.String),
-    /** How often a row comes, for times. A number is in milliseconds. */
-    every: optional(Schema.Union([Schema.Literals(["year", "month", "week", "day", "hour", "minute", "second"]), Schema.Finite.check(Schema.isGreaterThan(0))]))
+    field: field(Schema.String, "The field that says where a row stands"),
+    kind: field(
+      Schema.Literals(["time", "number", "category"]),
+      "A time is text such as 2026-01-31 or 2026-01-31T12:00:00Z, or milliseconds since 1970. A text with no zone in it is in UTC. A category is a name"
+    ),
+    to: optional(Schema.String, "The field where a row ends, for rows that are parts of x, such as the bins of a histogram"),
+    every: optional(
+      Schema.Union([Schema.Literals(["year", "month", "week", "day", "hour", "minute", "second"]), Schema.Finite.check(Schema.isGreaterThan(0))]),
+      "How often a row should come, for times. A row that is not there is then shown as missing. A number is in milliseconds"
+    )
   }),
   marks: Schema.Array(Mark).check(Schema.isMinLength(1)),
-  y: optional(Schema.Struct({
-    ...written,
-    /** On a scale of tens, each step is ten times the one before. */
-    scale: optional(Schema.Literals(["even", "tens"])),
-    zero: optional(Schema.Boolean),
-    /** Values that the scale always has. */
-    include: optional(Schema.Array(Schema.Finite)),
-    /** The least distance between two ticks. 1 for things that are counted. */
-    step: optional(Schema.Finite.check(Schema.isGreaterThan(0)))
-  })),
-  rules: optional(Schema.Array(Schema.Struct({ name: Schema.String, y: Schema.Finite, color: optional(Color) }))),
-  periods: optional(Schema.Array(Schema.Struct({ name: Schema.String, from: Place, to: Place, color: optional(Color) }))),
-  events: optional(Schema.Array(Schema.Struct({ name: Schema.String, at: Place, color: optional(Color) }))),
-  /** The name of a time zone, such as "Europe/Stockholm". */
-  zone: optional(Schema.String)
-})
+  y: optional(
+    Schema.Struct({
+      ...written,
+      scale: optional(Schema.Literals(["even", "tens"]), "On a scale of tens, each step is ten times the one before. For values that are very far apart"),
+      zero: optional(Schema.Boolean, "Whether the scale always has zero. It does, unless this is false"),
+      include: optional(Schema.Array(Schema.Finite), "Values that the scale always has"),
+      step: optional(Schema.Finite.check(Schema.isGreaterThan(0)), "The least distance between two numbers on the scale. 1 for things that are counted")
+    }),
+    "The scale of the values"
+  ),
+  rules: optional(Schema.Array(Schema.Struct({ name: Schema.String, y: Schema.Finite, color })), "Limits and goals: a line across the chart at a value"),
+  periods: optional(Schema.Array(Schema.Struct({ name: Schema.String, from: Place, to: Place, color })), "Parts of x that something was true for, such as an incident"),
+  events: optional(Schema.Array(Schema.Struct({ name: Schema.String, at: Place, color })), "What happened at one place on x, such as a release"),
+  zone: optional(Schema.String, "The time zone to show times in, such as Europe/Stockholm. UTC without it")
+}).annotate({ description: "Lines, areas, bars and dots over a scale" })
 export type ChartSpec = typeof ChartSpec.Type
 
 /** Named amounts: bars from the left, or the parts of a whole. */
 export const SharesSpec = Schema.Struct({
-  type: Schema.Literals(["ranking", "pie"]),
+  type: field(Schema.Literals(["ranking", "pie"]), "A ranking has the largest first, and is easier to read. A pie is for a few parts of one whole"),
   ...about,
   ...written,
   rows: Schema.Array(Schema.Struct({
     name: Schema.String,
-    value: Schema.NullOr(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
-    color: optional(Color)
+    value: field(Schema.NullOr(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))), "Null when nobody knows it"),
+    color
   })),
-  /** Whether a pie is a ring. */
-  hole: optional(Schema.Boolean),
-  /** How many are shown on their own, and what the rest is called. */
-  most: optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
-  other: optional(Schema.String),
-  inOrder: optional(Schema.Boolean)
-})
+  hole: optional(Schema.Boolean, "Whether a pie is a ring"),
+  most: optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)), "How many are shown. The smallest of the rest are added up as one. 8 without it"),
+  other: optional(Schema.String, "What the ones that are added up are called. \"Other\" without it"),
+  inOrder: optional(Schema.Boolean, "Whether the rows keep their order, in place of the largest first")
+}).annotate({ description: "Named amounts, as bars from the left or as the parts of a whole" })
 export type SharesSpec = typeof SharesSpec.Type
 
 /** Values in rows and columns, as colours. */
@@ -113,9 +117,12 @@ export const HeatmapSpec = Schema.Struct({
   type: Schema.Literal("heatmap"),
   ...about,
   ...written,
-  rows: Schema.Array(Schema.Struct({ row: Schema.String, column: Schema.String, value: Schema.NullOr(Schema.Finite) })),
-  scale: optional(Schema.Literals(["even", "tens"]))
-})
+  rows: field(
+    Schema.Array(Schema.Struct({ row: Schema.String, column: Schema.String, value: field(Schema.NullOr(Schema.Finite), "Null when nobody knows it") })),
+    "One object for each cell, in the order that rows and columns should have"
+  ),
+  scale: optional(Schema.Literals(["even", "tens"]), "On a scale of tens, a colour goes as far from 1 to 10 as from 10 to 100")
+}).annotate({ description: "Values in rows and columns, as colours, to find where something is high" })
 export type HeatmapSpec = typeof HeatmapSpec.Type
 
 export const Spec = Schema.Union([ChartSpec, SharesSpec, HeatmapSpec])

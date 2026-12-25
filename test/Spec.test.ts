@@ -120,9 +120,13 @@ describe("a chart as JSON", () => {
     }))
 
   it("tells a language model what to write", () => {
-    const { schema } = Schema.toJsonSchemaDocument(Spec.Spec)
+    const { schema } = Schema.toJsonSchemaDocument(Spec.Spec, { onExcessProperty: "error" })
     const text = JSON.stringify(schema)
     for (const word of ["chart", "ranking", "heatmap", "rows", "marks", "bytes per second"]) assert.include(text, `"${word}"`)
+    // A field that it makes up is refused by the schema already.
+    assert.include(text, `"additionalProperties":false`)
+    // What the names alone do not say.
+    for (const words of ["Never write zero for a value that is not known", "A text with no zone in it is in UTC", "0.25 is 25%"]) assert.include(text, words)
   })
 
   it.effect("works as the README shows it", () =>
