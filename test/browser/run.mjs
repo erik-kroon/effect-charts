@@ -47,6 +47,17 @@ const perform = async ({ name, options, run }, count) => {
     await browser.close()
   }
 }
+/** Tries until it is true, since a slow computer needs longer for a frame. What must NOT happen still needs a fixed wait. */
+const soon = async (claim) => {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await claim()
+    } catch (error) {
+      if (tries > 60) throw error
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+}
 const mount = async (page, name) => {
   await page.evaluate((name) => window.page.mount(name), name)
   await page.locator(".ec-plot").waitFor()
@@ -82,14 +93,11 @@ await check("a mouse reads the row under it, and nothing stays when it leaves", 
   await mount(page, "result")
   const box = await plot.boundingBox()
   await page.mouse.move(box.x + 2, box.y + 50)
-  await page.waitForTimeout(60)
-  assert.equal(await plot.getAttribute("aria-valuetext"), "januari 2026, Intäkter: 310\u00a0000 kr, Kostnader: 260\u00a0000 kr")
+  await soon(async () => assert.equal(await plot.getAttribute("aria-valuetext"), "januari 2026, Intäkter: 310\u00a0000 kr, Kostnader: 260\u00a0000 kr"))
   await page.mouse.click(box.x + box.width - 2, box.y + 50)
-  await page.waitForTimeout(60)
-  assert.match(await plot.getAttribute("aria-valuetext"), /^december 2026/)
+  await soon(async () => assert.match(await plot.getAttribute("aria-valuetext"), /^december 2026/))
   await page.mouse.move(box.x, box.y + box.height + 200)
-  await page.waitForTimeout(60)
-  assert.equal(await reading.count(), 0)
+  await soon(async () => assert.equal(await reading.count(), 0))
 })
 
 await check("the keys read, with a ring that can be seen, and Tab goes on", async (page, plot, reading) => {
@@ -121,11 +129,9 @@ await check("a finger reads, what it read stays, and a tap beside it ends it", a
   const box = await plot.boundingBox()
   assert.equal(await plot.evaluate((node) => getComputedStyle(node).touchAction), "pan-y")
   await page.touchscreen.tap(box.x + box.width / 2, box.y + 80)
-  await page.waitForTimeout(80)
-  assert.equal(await reading.count(), 1)
+  await soon(async () => assert.equal(await reading.count(), 1))
   await page.touchscreen.tap(box.x + 20, box.y + box.height + 150)
-  await page.waitForTimeout(80)
-  assert.equal(await reading.count(), 0)
+  await soon(async () => assert.equal(await reading.count(), 0))
 }, { touch: true, width: 390 })
 
 // Only Chromium can be told to move a finger.
@@ -142,13 +148,11 @@ if ((process.env.BROWSER ?? "chromium") === "chromium") await check("a finger th
     said.add(await plot.getAttribute("aria-valuetext"))
   }
   await finger("touchEnd")
-  await page.waitForTimeout(60)
-  assert.ok(said.size > 5, `read ${said.size} rows`)
+  await soon(async () => assert.ok(said.size > 5, `read ${said.size} rows`))
   assert.equal(await reading.count(), 1)
   assert.notEqual(await page.evaluate(() => document.activeElement.className), "ec-plot")
   await page.touchscreen.tap(box.x + 20, box.y + box.height + 150)
-  await page.waitForTimeout(60)
-  assert.equal(await reading.count(), 0)
+  await soon(async () => assert.equal(await reading.count(), 0))
 }, { touch: true, width: 390 })
 
 for (const width of [320, 390, 700]) {
@@ -157,12 +161,13 @@ for (const width of [320, 390, 700]) {
     const box = await plot.boundingBox()
     for (const across of [0.01, 0.3, 0.49, 0.51, 0.7, 0.99]) {
       await page.mouse.move(box.x + box.width * across, box.y + 40)
-      await page.waitForTimeout(40)
-      const { width: wide, x } = await reading.boundingBox()
-      assert.ok(x >= 0 && x + wide <= width, `from ${x} to ${x + wide} at ${across}`)
-      // Clear of the row that it is about.
-      const row = box.x + box.width * across
-      assert.ok(x > row - box.width / 20 || x + wide < row + box.width / 20)
+      await soon(async () => {
+        const { width: wide, x } = await reading.boundingBox()
+        assert.ok(x >= 0 && x + wide <= width, `from ${x} to ${x + wide} at ${across}`)
+        // Clear of the row that it is about.
+        const row = box.x + box.width * across
+        assert.ok(x > row - box.width / 20 || x + wide < row + box.width / 20)
+      })
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }, { width })
@@ -183,15 +188,13 @@ await check("a drag zooms every chart of a group, and is no click", async (page)
   await page.mouse.move(box.x + box.width * 0.25, box.y + 60)
   await page.mouse.down()
   for (let part = 0.27; part <= 0.5; part += 0.02) await page.mouse.move(box.x + box.width * part, box.y + 60)
-  await page.waitForTimeout(40)
-  assert.equal(await page.locator(".ec-marked").count(), 2)
+  await soon(async () => assert.equal(await page.locator(".ec-marked").count(), 2))
   assert.match(await page.locator(".ec-part").first().innerText(), /–/)
   assert.equal(await page.locator(".ec-reading").count(), 0)
   // Out of the plot and past the window's edge, as a hand does.
   await page.mouse.move(box.x + box.width * 0.5, box.y + 500)
   await page.mouse.up()
-  await page.waitForTimeout(60)
-  assert.equal(await page.locator(".ec-marked").count(), 0)
+  await soon(async () => assert.equal(await page.locator(".ec-marked").count(), 0))
   assert.notDeepEqual(await ticks(1), before)
   assert.deepEqual(await ticks(0), await ticks(1))
   const { _tag, window: chosen } = (await told()).filter(({ _tag }) => _tag === "Zoomed").at(-1)
@@ -201,8 +204,7 @@ await check("a drag zooms every chart of a group, and is no click", async (page)
   assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 1)
   await page.waitForTimeout(550)
   await page.mouse.dblclick(box.x + 100, box.y + 60)
-  await page.waitForTimeout(60)
-  assert.deepEqual(await ticks(1), before)
+  await soon(async () => assert.deepEqual(await ticks(1), before))
   assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").at(-1).window, null)
 })
 
@@ -214,8 +216,7 @@ await check("Escape forgets a drag, and a small one is a click", async (page) =>
   await page.mouse.move(box.x + 200, box.y + 60)
   await page.waitForTimeout(40)
   await page.keyboard.press("Escape")
-  await page.waitForTimeout(40)
-  assert.equal(await page.locator(".ec-marked").count(), 0)
+  await soon(async () => assert.equal(await page.locator(".ec-marked").count(), 0))
   await page.mouse.move(box.x + 260, box.y + 60)
   await page.mouse.up()
   await page.waitForTimeout(40)
@@ -223,8 +224,7 @@ await check("Escape forgets a drag, and a small one is a click", async (page) =>
   await page.mouse.down()
   await page.mouse.move(box.x + 103, box.y + 60)
   await page.mouse.up()
-  await page.waitForTimeout(40)
-  assert.deepEqual(await ticks(0), before)
+  await soon(async () => assert.deepEqual(await ticks(0), before))
   assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 0)
   assert.notEqual(await page.locator("[data-clicks]").getAttribute("data-clicks"), "0")
 })
@@ -244,32 +244,28 @@ await check("the wheel scrolls the page, and zooms only with Control", async (pa
   await page.keyboard.down("Control")
   await page.mouse.wheel(0, -120)
   await page.keyboard.up("Control")
-  await page.waitForTimeout(400)
-  assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 1)
+  await soon(async () => assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 1))
   // Then many in a row, sent from the page itself, since a slow computer can take longer between two real ones than the rest
   // that ends a turn.
-  const during = await page.evaluate(async () => {
+  const during = await page.evaluate(() => {
     const plot = document.querySelector(".ec-plot")
     const { left, top } = plot.getBoundingClientRect()
     for (let i = 0; i < 4; i++) {
       plot.dispatchEvent(new WheelEvent("wheel", { deltaY: -60, ctrlKey: true, clientX: left + 200, clientY: top + 50, bubbles: true, cancelable: true }))
-      await new Promise(requestAnimationFrame)
     }
     return window.page.told().filter(({ _tag }) => _tag === "Zoomed").length
   })
   assert.equal(during, 1)
-  await page.waitForTimeout(250)
+  await soon(async () => assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 2))
   assert.equal(await page.evaluate(() => scrollY), 0)
   assert.notDeepEqual(await ticks(1), before)
-  assert.equal((await told()).filter(({ _tag }) => _tag === "Zoomed").length, 2)
 })
 
 await check("a name in the legend shows only its mark, and all again", async (page) => {
   await mount(page, "latency")
   const marks = page.locator(".ec-mark")
   await page.getByRole("button", { name: "p50" }).hover()
-  await page.waitForTimeout(40)
-  assert.equal(await page.locator(".ec-mark[data-faded]").count(), 2)
+  await soon(async () => assert.equal(await page.locator(".ec-mark[data-faded]").count(), 2))
   await page.getByRole("button", { name: "p50" }).click()
   assert.equal(await marks.count(), 1)
   await page.getByRole("button", { name: "p99" }).click({ modifiers: ["Shift"] })
