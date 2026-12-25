@@ -23,6 +23,7 @@ import { entriesOf } from "./internal/labels.ts"
 import { colored, dashOf, dotOf, hatchingOpacity, sampleDashOf, strengthOf, thicknessOf } from "./internal/style.ts"
 import { widthOf } from "./Scale.ts"
 import type { Item, Layer, Marked, Reading, Scene } from "./Scene.ts"
+import { highest } from "./Scene.ts"
 import type { Words } from "./Words.ts"
 
 const at = (place: number): string => `${place}%`
@@ -125,7 +126,7 @@ export const rules = <M>(h: Html.H<M>, scene: Scene) =>
         until === undefined
           ? h.line.attrs({ ...level(place), stroke: "currentColor", "stroke-width": "1.5", "stroke-dasharray": "6 4" })
           : h.rect.attrs({ x: "0%", width: "100%", y: at(Math.min(place, until)), height: at(Math.abs(until - place)), fill: "currentColor", "fill-opacity": "0.12" }),
-        h.svgText.class("ec-note")
+        middle !== undefined && h.svgText.class("ec-note")
           .attrs({ x: isLeft ? "0%" : "100%", y: at(middle), dy: "0.35em", "text-anchor": isLeft ? "start" : "end", fill: "currentColor", "font-size": "12" })
           .children(`${name} ${text}`.trim())
       )
@@ -160,7 +161,8 @@ export const cursor = <M>(h: Html.H<M>, reading: Reading) =>
     // Dots do not stand over each other, so there is nothing to line up.
     reading.band === undefined && !reading.items.every(({ series }) => series.kind === "dot") &&
       h.line.class("ec-cursor").attrs({ ...upright(reading.place), stroke: "currentColor", "stroke-opacity": "0.6" }),
-    ...reading.items.map(({ isEstimate, place, series }) =>
+    // With very many marks, a point on each would hide them.
+    ...highest(reading.items, reading.items.length > 40 ? 8 : 40).map(({ isEstimate, place, series }) =>
       place !== undefined && series.kind !== "bar" && series.kind !== "band" &&
       h.circle.key(series.name).class("ec-dot").attrs({
         ...colorOf(series),
@@ -280,12 +282,8 @@ export const legend = <M>(h: Html.H<M>, chart: Chart, hidden: ReadonlyArray<stri
   )
 
 /** The items to list: as they stand on each other in a stack, and the highest first when there are more than fit. */
-const listed = (items: ReadonlyArray<Item>, near: Series | undefined, most: number): ReadonlyArray<Item> => {
-  if (items.length <= most) return items.every(({ series }) => series.stack !== undefined) ? [...items].reverse() : items
-  const first = [...items].sort((one, other) => (other.value ?? -Infinity) - (one.value ?? -Infinity))
-  const found = first.findIndex(({ series }) => series.name === near?.name)
-  return found < most ? first.slice(0, most) : [...first.slice(0, most - 1), first[found]!]
-}
+const listed = (items: ReadonlyArray<Item>, near: Series | undefined, most: number): ReadonlyArray<Item> =>
+  items.length <= most && items.every(({ series }) => series.stack !== undefined) ? [...items].reverse() : highest(items, most, near)
 
 /**
  * What the chart says about a row: its time or name, then the name and the value of each mark, then what happened. Of very many
@@ -319,7 +317,7 @@ export const brief = <M>(h: Html.H<M>, { items, place }: Reading, width: number)
 }
 
 /** An image with nothing in it, as wide as a part of the plot. So what stands after it needs no style to be at its place. */
-const spacer = <M>(h: Html.H<M>, width: number) => h.svg.attrs({ width: at(width), height: "1" })
+const spacer = <M>(h: Html.H<M>, width: number) => h.svg.attrs({ width: at(Math.min(100, Math.max(0, width))), height: "1" })
 
 /**
  * Puts something beside a place in the plot, given in percent from the left, on the side with more room. It needs
@@ -360,12 +358,13 @@ const columns = <M>(
     )
   )
 
+/** The value of a row. Nobody hears a dash, so the words say what is an estimate. */
+const toldAt = ({ absent, estimated, estimateName, textAt }: Series, position: number): string =>
+  (absent?.[position] === 1 ? "" : textAt(position)) + (estimated?.[position] === 1 && estimateName !== undefined ? ` (${estimateName})` : "")
+
 /** Every row as a table, for those who would rather read it, or cannot see the chart. */
 export const table = <M>(h: Html.H<M>, chart: Chart, label: string) =>
-  columns(h, chart, label, Array.from(chart.xs, (_, position) => chart.textAt(position)), ({ absent, estimated, estimateName, textAt }, position) =>
-    (absent?.[position] === 1 ? "" : textAt(position)) +
-    // Nobody hears a dash, so the words say what is an estimate.
-    (estimated?.[position] === 1 && estimateName !== undefined ? ` (${estimateName})` : ""))
+  columns(h, chart, label, Array.from(chart.xs, (_, position) => chart.textAt(position)), toldAt)
 
 /** The first, last, lowest and highest value of each mark, and where they are. For a chart with too many rows for a table. */
 export const summary = <M>(h: Html.H<M>, chart: Chart, label: string) => {
@@ -383,6 +382,6 @@ export const summary = <M>(h: Html.H<M>, chart: Chart, label: string) => {
   })
   return columns(h, chart, label, [words.first, words.last, words.lowest, words.highest], (series, i, k) => {
     const at = found[k]?.[i]
-    return at === undefined ? words.missing : `${series.textAt(at)}, ${chart.textAt(at)}`
+    return at === undefined ? words.missing : `${toldAt(series, at)}, ${chart.textAt(at)}`
   })
 }

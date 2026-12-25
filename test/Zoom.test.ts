@@ -94,7 +94,7 @@ layer(TestHost.layer(), { buildPerTest: true })("zooming", (it) => {
       const before = play.root.emitted.length
       yield* play.expect(tickOf("100")).toExist()
       assert.strictEqual(play.root.emitted.length, before)
-      yield* play.expectMount(Follow({ zoom: false, from: 0, to: 100 }))
+      yield* play.expectMount(Follow({ zoom: false, isZoomed: false, from: 0, to: 100 }))
     }))
 
   it.effect("only tells it when the owner decides what is in view", () =>

@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Figure, Follow, Followed, GroupEvents, Pie, PlotEvents, PlotGroup, Shares } from "../src/index.ts"
+import { Chart, Figure, Follow, Followed, GroupEvents, Pie, Plot, PlotEvents, PlotGroup, Shares } from "../src/index.ts"
 
 // What happens when data, props and charts change while a person is using them.
 
@@ -247,5 +247,203 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       yield* play.mounted(plotOf("two"), Follow, Followed.Dragged({ from: 0.3, to: 0.7 }))
       yield* play.mounted(plotOf("two"), Follow, Followed.Dropped())
       assert.strictEqual(play.root.emitted.length, 1)
+    }))
+
+  const barsOf = (stack: boolean, ...marks: ReadonlyArray<readonly [name: string, value: number]>) =>
+    Chart.make([0, 1, 2], { x: Chart.category((i: number) => `c${i}`), marks: marks.map(([name, value]) => Chart.bar<number>({ name, y: () => value, ...(stack && { stack: "s" }) })) })
+  const pressedOn = (chart: Chart.Chart, ...places: ReadonlyArray<readonly [across: number, down: number]>) =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Figure, { chart, label: "one" })
+      for (const [across, down] of places) yield* play.mounted(Follow, Followed.Pressed({ across, down }))
+      return play.root.emitted.map((event) => (event._tag === "Pressed" ? event.name : event._tag))
+    })
+
+  it.effect("the part of a stack that is pressed is the one that the pointer is in", () =>
+    Effect.gen(function*() {
+      // What is nothing has no part. It would else win from the part that its line lies on.
+      const calm = Chart.make([0, 1, 2], { x: Chart.category((i: number) => `c${i}`), y: { domain: [0, 20] }, marks: [["ok", 10], ["error", 0]].map(([name, value]) => Chart.bar<number>({ name: name as string, stack: "s", y: () => value as number })) })
+      assert.deepStrictEqual(yield* pressedOn(calm, [0.5, 0.6], [0.5, 0.48]), ["ok", "ok"])
+      assert.deepStrictEqual(yield* pressedOn(barsOf(true, ["in", 50], ["out", -50]), [0.5, 0.3], [0.5, 0.7]), ["in", "out"])
+      assert.deepStrictEqual(yield* pressedOn(barsOf(true, ["low", 5], ["high", 5]), [0.5, 0.9], [0.5, 0.1]), ["low", "high"])
+    }))
+
+  it.effect("of two bars beside each other, the one that is pressed is the one under the pointer, from its foot to its top", () =>
+    Effect.gen(function*() {
+      const chart = barsOf(false, ["left", 100], ["right", 98])
+      assert.deepStrictEqual(yield* pressedOn(chart, [0.52, 0.03], [0.48, 0.03], [0.48, 0.6], [0.52, 0.9]), ["right", "left", "left", "right"])
+    }))
+
+  it.effect("a line over bars is pressed when the pointer is near it, and else the bar", () =>
+    Effect.gen(function*() {
+      const chart = Chart.make([0, 1, 2], { x: Chart.category((i: number) => `c${i}`), y: { domain: [0, 100] }, marks: [Chart.bar({ name: "bar", y: () => 100 }), Chart.line({ name: "line", y: () => 50 })] })
+      assert.deepStrictEqual(yield* pressedOn(chart, [0.5, 0.51], [0.5, 0.8]), ["line", "bar"])
+    }))
+
+  it.effect("nobody can press what is not known, or what is far away", () =>
+    Effect.gen(function*() {
+      const chart = Chart.make([0, 1, 2], { x: Chart.number((i) => i), y: { domain: [0, 100] }, marks: [Chart.line({ name: "known", y: () => 90 }), Chart.line({ name: "unknown", y: () => null })] })
+      assert.deepStrictEqual(yield* pressedOn(chart, [0.5, 0.11], [0.5, 0.6], [0.5, 0.99]), ["known", null, null])
+    }))
+
+  it.effect("a thin bar is pressed without being hit by the pixel", () =>
+    Effect.gen(function*() {
+      const chart = Chart.make(Array.from({ length: 3000 }, (_, i) => i), { x: Chart.number((i) => i), marks: [Chart.bar({ name: "A", stack: "s", y: () => 5 }), Chart.bar({ name: "B", stack: "s", y: () => 5 })] })
+      assert.deepStrictEqual(yield* pressedOn(chart, [0.4567, 0.1], [0.4567, 0.9], [0.4571, 0.9]), ["B", "A", "A"])
+    }))
+
+  it.effect("what the owner reads out of view has no box and no line, and the keys go on from it", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom: true, reading: 90, window: { from: 0, to: 10 } })
+      yield* play.expect(reading).toBeAbsent()
+      yield* play.expect(Locator.className("ec-cursor")).toBeAbsent()
+      yield* play.expect(tick("10")).toExist()
+    }))
+
+  it.effect("what the keys read goes out of view with the wheel, and the next key brings it back", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom: true })
+      yield* play.focus(plotOf("one"))
+      yield* play.keydown(plotOf("one"), "Home")
+      yield* play.expect(reading).toHaveText("0A0")
+      yield* play.mounted(Follow, Followed.Wheeled({ across: 1, by: 0.2, sideways: 0 }))
+      yield* play.mounted(Follow, Followed.Rested())
+      yield* play.expect(reading).toBeAbsent()
+      yield* play.expect(Locator.className("ec-cursor")).toBeAbsent()
+      yield* play.expect(tick("82")).toExist()
+      yield* play.keydown(plotOf("one"), "ArrowRight")
+      yield* play.expect(reading).toHaveText("1A1")
+    }))
+
+  it.effect("the focus never moves what is in view, and no key does while its row is there", () =>
+    Effect.gen(function*() {
+      // The owner shows more than there is, and then only a part of it.
+      for (const [window, key] of [[{ from: 0, to: 100 }, "ArrowLeft"], [{ from: 60, to: 100 }, "ArrowLeft"], [{ from: 0, to: 30 }, "Home"]] as const) {
+        const play = yield* HtmlPlay.make(Figure, { chart: at(91, 5), label: "one", zoom: true, window })
+        yield* play.focus(plotOf("one"))
+        yield* play.keydown(plotOf("one"), key)
+        assert.deepStrictEqual(play.root.emitted.map(({ _tag }) => _tag), ["Read", "Read"])
+      }
+    }))
+
+  it.effect("a key that goes to a row out of view takes the view with it", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom: true, window: { from: 0, to: 20 } })
+      yield* play.focus(plotOf("one"))
+      yield* play.keydown(plotOf("one"), "ArrowRight")
+      assert.deepStrictEqual(play.root.emitted.map((event) => (event._tag === "Zoomed" ? event.window : event._tag)), ["Read", { from: 3, to: 23 }, "Read"])
+    }))
+
+  it.effect("the keys stay in what is shown when nobody can zoom", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", window: { from: 20, to: 40 } })
+      yield* play.focus(plotOf("one"))
+      for (const key of ["End", "ArrowRight", "Home", "ArrowLeft"]) yield* play.keydown(plotOf("one"), key)
+      assert.deepStrictEqual(play.root.emitted, [40, 20].map((x) => PlotEvents.Read({ row: x, x })))
+      yield* play.expect(reading).toHaveText("20A20")
+    }))
+
+  it.effect("a part that was chosen in old data is forgotten by the first key in the new, without a jump", () =>
+    Effect.gen(function*() {
+      const all: Array<string> = []
+      const Told = UiSchema.TaggedEnum({ Next: {}, Heard: { tag: Schema.String } })
+      const [one, two] = [at(101), at(101, 1000)]
+      const Later = Html.component({ name: "Later", model: Schema.Boolean, message: Told }).make({
+        init: () => false,
+        update: ($, message) => (message._tag === "Next" ? true : (all.push(message.tag), $.model)),
+        view: (h, isLater) => h.div.children(h.button.class("next").on("click", Told.Next()).children("Next"), Figure(h, { props: { chart: isLater ? two : one, label: "one", zoom: true }, onEmit: ({ _tag }) => Told.Heard({ tag: _tag }) }))
+      })
+      const play = yield* HtmlPlay.make(Later, {})
+      yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.25 }))
+      yield* play.mounted(Follow, Followed.Dropped())
+      yield* play.click(Locator.className("next"))
+      yield* play.expect(tick("1,100")).toExist()
+      yield* play.focus(plotOf("one"))
+      yield* play.expect(tick("1,100")).toExist()
+      assert.deepStrictEqual(all, ["Zoomed", "Read"])
+    }))
+
+  it.effect("a drag ends with nothing when the owner ends the zoom on its way", () =>
+    Effect.gen(function*() {
+      const all: Array<string> = []
+      const chart = at(101)
+      const Ends = UiSchema.TaggedEnum({ Next: {}, Heard: { tag: Schema.String } })
+      const One = Html.component({ name: "Ends", model: Schema.Boolean, message: Ends }).make({
+        init: () => true,
+        update: ($, message) => (message._tag === "Next" ? false : (all.push(message.tag), $.model)),
+        view: (h, zoom) => h.div.children(h.button.class("next").on("click", Ends.Next()).children("Next"), Figure(h, { props: { chart, label: "one", zoom }, onEmit: ({ _tag }) => Ends.Heard({ tag: _tag }) }))
+      })
+      const play = yield* HtmlPlay.make(One, {})
+      yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.4 }))
+      yield* play.click(Locator.className("next"))
+      yield* play.mounted(Follow, Followed.Dropped())
+      yield* play.expect(Locator.className("ec-marked")).toBeAbsent()
+      assert.deepStrictEqual(all, [])
+    }))
+
+  it.effect("a pointer that moves on one row does not wake the other charts of the group", () =>
+    Effect.gen(function*() {
+      const drawn = { one: 0, two: 0 }
+      const chart = at(5)
+      const Both = Html.component({ name: "Both", model: Schema.Null, message: Schema.Never }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) =>
+          PlotGroup(h, { props: {}, view: () =>
+            h.div.children((["one", "two"] as const).map((label) =>
+              Plot(h, { key: label, props: { chart, label }, view: ({ area, near, reading }) => {
+                drawn[label]++
+                return area(h.div).children(`${reading?.text} ${near?.name}`)
+              } }))) })
+      })
+      const play = yield* HtmlPlay.make(Both, {})
+      yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.5, down: 0.1 }))
+      yield* play.expect(plotOf("two")).toHaveText("2 undefined")
+      const before = { ...drawn }
+      for (const across of [0.51, 0.52, 0.53]) yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across, down: 0.2 }))
+      assert.strictEqual(drawn.two, before.two)
+    }))
+
+  it.effect("who did something last is the one who reads, also when a mouse lies on another chart", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Pair, { one: at(101), two: at(101) })
+      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
+      yield* play.focus(plotOf("one"))
+      yield* play.keydown(plotOf("one"), "Home")
+      yield* play.keydown(plotOf("one"), "ArrowRight")
+      yield* play.expect(inside("one", reading)).toHaveText("1A1")
+      yield* play.expect(inside("two", Locator.className("ec-chip"))).toHaveText("1")
+      // Then the mouse moves again. A screen reader still says the row of the keys.
+      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.5, down: 0 }))
+      yield* play.expect(inside("two", reading)).toHaveText("50A50")
+      yield* play.expect(inside("one", Locator.className("ec-chip"))).toHaveText("50")
+      yield* play.expect(plotOf("one")).toHaveAttribute("aria-valuetext", "1, A: 1")
+      // New data under a mouse that rests is not the mouse.
+      yield* play.keydown(plotOf("one"), "ArrowRight")
+      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.6, down: 0, isAgain: true }))
+      yield* play.expect(inside("one", reading)).toHaveText("2A2")
+      yield* play.blur(plotOf("one"))
+      yield* play.expect(inside("two", reading)).toHaveText("60A60")
+    }))
+
+  it.effect("what was chosen among numbers is no time", () =>
+    Effect.gen(function*() {
+      const times = Chart.make([0, 1, 2, 3].map((i) => Date.UTC(2026, i)), { x: Chart.time((each) => each), marks: [Chart.line({ name: "A", y: () => 1 })] })
+      const names = Chart.make(Array.from({ length: 101 }, (_, i) => `n${i}`), { x: Chart.category((name) => name), marks: [Chart.line({ name: "A", y: () => 1 })] })
+      const later = (chart: Chart.Chart) => swap((h, isLater) => PlotGroup(h, { props: { zoom: true }, ...quiet, view: () => Figure(h, { key: "one", props: { chart: isLater ? chart : at(101), label: "one" }, ...quiet }) }))
+      const One = later(times)
+      const play = yield* HtmlPlay.make(One, {})
+      yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.4 }))
+      yield* play.mounted(Follow, Followed.Dropped())
+      yield* play.expect(tick("40")).toExist()
+      yield* play.expect(HtmlLocator.role("button", { name: "Show all" })).toExist()
+      yield* play.click(Locator.className("next"))
+      yield* play.expect(HtmlLocator.role("button", { name: "Show all" })).toBeAbsent()
+      yield* play.expect(tick("Feb")).toExist()
+      // Names have places from 0 on, so there the old part would have shown some of them.
+      const other = yield* HtmlPlay.make(later(names), {})
+      yield* other.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.4 }))
+      yield* other.mounted(Follow, Followed.Dropped())
+      yield* other.click(Locator.className("next"))
+      yield* other.expect(HtmlLocator.role("button", { name: "Show all" })).toBeAbsent()
     }))
 })

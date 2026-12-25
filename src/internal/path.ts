@@ -63,6 +63,9 @@ export const nearest = (xs: Column, at: number): number => {
   return at - xs[after - 1]! <= xs[after]! - at ? after - 1 : after
 }
 
+/** A place under every plot, for what has no foot on a scale. */
+export const below = -1e300
+
 /** The lowest and the highest known value of a range, or `undefined` when none is known. */
 export const extent = (ys: Column, [first, last]: Range): readonly [number, number] | undefined => {
   let low = Infinity

@@ -18,9 +18,15 @@ export interface Zone {
    * went past. When they do twice, it is the first.
    */
   readonly toUtc: (local: number) => number
+  /**
+   * What tells a time from another one when the clock shows the same, as on the night when summer time ends: "UTC-4", and an hour later
+   * "UTC-5". It is empty at every other time.
+   */
+  readonly note?: (at: number) => string
 }
 
-const day = 86_400_000
+const hour = 3_600_000
+const day = 24 * hour
 
 /** How long the clock is looked at in one go. No zone has changed its clock twice in so few days. */
 const block = 12 * day
@@ -82,6 +88,14 @@ export const make = (name: string): Zone => {
   return {
     name,
     toLocal,
+    note: (at) => {
+      const by = Math.abs(offsetAt(at - 3 * hour) - offsetAt(at + 3 * hour))
+      const local = toLocal(at)
+      if (by === 0 || (toLocal(at - by) !== local && toLocal(at + by) !== local)) return ""
+      const minutes = Math.round((local - at) / 60_000)
+      const rest = Math.abs(minutes) % 60
+      return `UTC${minutes < 0 ? "-" : "+"}${Math.floor(Math.abs(minutes) / 60)}${rest === 0 ? "" : `:${String(rest).padStart(2, "0")}`}`
+    },
     toUtc: (local) => {
       const before = local - offsetAt(local - day)
       const after = local - offsetAt(local + day)

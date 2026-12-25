@@ -322,12 +322,12 @@ await check("small charts are read and zoomed like large ones, on a wall of 24",
     const { height, width, x, y } = await page.locator(".ec-reading").boundingBox()
     assert.ok(x >= 0 && x + width <= 1200, `${index}: from ${x} to ${x + width}`)
     assert.ok(width >= 150 && height < 110, `${index}: ${width} by ${height}`)
-    // Every chip has room for its words, on one line.
+    // Every chip has room for its words on one line, inside its plot, also with letters as wide as these.
     await soon(async () => assert.ok(await page.locator(".ec-chip").count() >= 20))
     const cut = await page.locator(".ec-chip").evaluateAll((all) =>
       all.filter((node) => {
         const [chip, plot] = [node.getBoundingClientRect(), node.closest(".ec-plot").getBoundingClientRect()]
-        return node.scrollWidth > node.clientWidth + 1 || chip.height > 24 || chip.left < plot.left - 16 || chip.right > plot.right + 16
+        return node.scrollWidth > node.clientWidth + 1 || chip.height > 24 || chip.left < plot.left - 1 || chip.right > plot.right + 1
       }).length)
     assert.equal(cut, 0)
   }
@@ -459,6 +459,44 @@ for (const width of [320, 700]) {
   }, { width })
 }
 
+// A server, or a computer without the font of the page, has other letters than ours, and a person can make them twice as large.
+const letters = {
+  "as they are": "",
+  "that are wide": "body { font-family: Verdana, 'DejaVu Sans' }",
+  "that are narrow": "body { font-family: 'Arial Narrow', 'Liberation Sans Narrow' }",
+  "twice as large": ":root { font-size: 200% }"
+}
+for (const [which, sheet] of Object.entries(letters)) {
+  for (const width of [390, 900]) {
+    await check(`no words are on each other or outside, with letters ${which}, in ${width} pixels`, async (page) => {
+      await page.evaluate((sheet) => (window.page.style(sheet), window.page.kinds(null)), sheet)
+      await page.locator("section").last().waitFor()
+      await page.waitForTimeout(250)
+      const wrong = await page.evaluate(() =>
+        [...document.querySelectorAll("section")].flatMap((section) => {
+          const words = []
+          const walk = document.createTreeWalker(section, NodeFilter.SHOW_TEXT)
+          while (walk.nextNode()) {
+            const node = walk.currentNode
+            // What only a screen reader reads has no place, and a table that is closed is not there.
+            if (node.textContent.trim() === "" || node.parentElement.closest("caption, .ec-notes, details:not([open]) > :not(summary)")) continue
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            const { bottom, left, right, top } = range.getBoundingClientRect()
+            if (right > left) words.push({ bottom, left, right, top, text: node.textContent })
+          }
+          const isOn = (one, other) => one.left < other.right - 1 && other.left < one.right - 1 && one.top < other.bottom - 4 && other.top < one.bottom - 4
+          const title = section.textContent.slice(0, 30)
+          return [
+            ...words.filter(({ left, right }) => left < -1 || right > innerWidth + 1).map(({ text }) => `${title}: "${text}" is outside`),
+            ...words.flatMap((one, i) => words.slice(i + 1).filter((other) => isOn(one, other)).map((other) => `${title}: "${one.text}" is on "${other.text}"`))
+          ]
+        }))
+      assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} in all`)
+    }, { width })
+  }
+}
+
 await check("every image can be read by a browser, and has its words inside", async (page) => {
   assert.deepEqual(await page.evaluate(() => window.page.images()), [])
 })
@@ -584,6 +622,73 @@ if ((process.env.BROWSER ?? "chromium") === "chromium") await check("two fingers
     assert.ok(Math.abs((to - from) / (144 * 60_000) - 1 / 3) < 0.05, `${(to - from) / (144 * 60_000)}`)
   })
 }, { touch: true })
+
+/** Sends events of a pointer to the first plot, for what a test cannot do with one mouse. */
+const hands = (page) => (...events) =>
+  page.evaluate((events) => {
+    const plot = document.querySelector(".ec-plot")
+    const { left, top, width } = plot.getBoundingClientRect()
+    for (const [type, pointerId, across, about = {}] of events) {
+      const isDown = type === "pointerdown" || type === "pointermove"
+      plot.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: "mouse", button: 0, buttons: isDown ? 1 : 0, clientX: left + width * across, clientY: top + 60, bubbles: type !== "pointerleave", cancelable: true, ...about }))
+    }
+  }, events)
+const zooms = async (told) => (await told()).filter(({ _tag }) => _tag === "Zoomed").map(({ window }) => window)
+
+await check("a press that leaves the plot is no drag, and another hand does not pull one", async (page) => {
+  const { told } = await pair(page)
+  const send = hands(page)
+  await send(["pointerdown", 1, 0.5], ["pointerleave", 1, 0.5], ["pointermove", 1, 0.7], ["pointermove", 1, 0.8])
+  await page.waitForTimeout(60)
+  assert.equal(await page.locator(".ec-marked").count(), 0)
+  await send(["pointerup", 1, 0.8], ["pointerdown", 1, 0.2], ["pointermove", 1, 0.4])
+  await page.locator(".ec-marked").first().waitFor()
+  const before = await page.locator(".ec-part").innerText()
+  await send(["pointerdown", 2, 0.9], ["pointermove", 2, 0.95], ["pointerup", 2, 0.95])
+  await page.waitForTimeout(60)
+  assert.equal(await page.locator(".ec-part").innerText(), before)
+  await send(["pointerup", 1, 0.4])
+  await soon(async () => {
+    const [{ from, to }, ...more] = await zooms(told)
+    assert.ok(more.length === 0 && Math.abs((to - from) / (144 * 60_000) - 0.2) < 0.02, `${from} to ${to}`)
+  })
+})
+
+await check("a third finger does not make the view jump", async (page) => {
+  const { told } = await pair(page)
+  const touch = { pointerType: "touch" }
+  await hands(page)(
+    ["pointerdown", 1, 0.3, touch], ["pointerdown", 2, 0.5, touch], ["pointerdown", 3, 0.7, touch],
+    ["pointermove", 1, 0.1, touch], ["pointerup", 3, 0.7, touch], ["pointermove", 1, 0.12, touch], ["pointermove", 1, 0.1, touch],
+    ["pointerup", 1, 0.1, touch], ["pointerup", 2, 0.5, touch]
+  )
+  await page.waitForTimeout(300)
+  for (const window of await zooms(told)) assert.ok(window === null || window.to - window.from > 0.9 * 144 * 60_000, JSON.stringify(window))
+})
+
+await check("the wheel goes sideways over a chart that is zoomed, and else over the page", async (page) => {
+  await pair(page)
+  const isTaken = () =>
+    page.evaluate(() => !document.querySelector(".ec-plot").dispatchEvent(new WheelEvent("wheel", { deltaX: 40, clientX: 200, clientY: 60, bubbles: true, cancelable: true })))
+  assert.equal(await isTaken(), false)
+  await hands(page)(["pointerdown", 1, 0.2], ["pointermove", 1, 0.4], ["pointerup", 1, 0.4])
+  await page.getByRole("button", { name: "Show all" }).first().waitFor()
+  await soon(async () => assert.equal(await isTaken(), true))
+})
+
+await check("a dark page is printed with dark words on white", async (page) => {
+  await page.emulateMedia({ colorScheme: "dark" })
+  await page.evaluate(() => (document.documentElement.style.colorScheme = "light dark"))
+  await mount(page, "latency")
+  const light = () => page.locator(".ec-figure").evaluate((node) => {
+    const [red] = getComputedStyle(node).color.match(/[\d.]+/g).map(Number)
+    return red
+  })
+  const onScreen = await light()
+  await page.emulateMedia({ media: "print", colorScheme: "dark" })
+  const onPaper = await light()
+  assert.ok(onPaper < onScreen, `${onPaper} on paper and ${onScreen} on the screen`)
+})
 
 await check("the pointer reads the dot that is nearest", async (page, plot) => {
   await kind(page, "Size against time")

@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
 import { Chart, Format, Log, Scene } from "../src/index.ts"
 import * as Scale from "../src/Scale.ts"
+import { placesOf } from "./places.ts"
 
 // Mistakes that other chart libraries made, or that a study of them found here. research/other-libraries.md says which.
 
@@ -10,27 +11,6 @@ const size = { width: 640, height: 240 }
 const lineOf = (points: ReadonlyArray<readonly [x: number, y: number | null]>, y: Chart.Y = {}, options: Partial<Chart.AreaOptions<readonly [number, number | null]>> = {}, mark: typeof Chart.area = Chart.line) =>
   Chart.make(points, { x: Chart.number(([x]) => x), y, marks: [mark({ name: "A", y: ([, y]) => y, ...options })] })
 const pathsOf = (scene: Scene.Scene) => scene.layers.map(({ area, estimate, line, points }) => [area, line, points, estimate.area, estimate.line, estimate.points].join("")).join("")
-
-/** Every place that a path goes to, also with the relative steps that we write. */
-const placesOf = (d: string) => {
-  const places: Array<readonly [number, number]> = []
-  let [x, y] = [0, 0]
-  for (const [, command, rest] of d.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
-    const n = rest!.trim().split(/[\s,]+/).filter((each) => each !== "").map(Number)
-    if (command === "M" || command === "L") [x, y] = [n[0]!, n[1]!]
-    else if (command === "C") {
-      places.push([n[0]!, n[1]!], [n[2]!, n[3]!])
-      ;[x, y] = [n[4]!, n[5]!]
-    } else if (command === "H") x = n[0]!
-    else if (command === "V") y = n[0]!
-    else if (command === "h") x += n[0]!
-    else if (command === "v") y += n[0]!
-    else if (command === "q") [x, y] = [x + n[2]!, y + n[3]!]
-    else if (command !== "Z") throw new Error(`an unknown command ${command}`)
-    places.push([x, y])
-  }
-  return places
-}
 
 const Real = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
 const Points = Schema.Array(Schema.Struct({ x: Real, y: Schema.NullOr(Real) })).check(Schema.isMinLength(2), Schema.isMaxLength(12))
@@ -217,7 +197,7 @@ describe("very many bars", () => {
   const sizeOf = { width: 640, height: 200 }
 
   it("leave the places empty where no row is", () => {
-    const minutes = [0, 1, 700, 1400].map((minute) => Date.UTC(2026, 0, 1, 0, minute))
+    const minutes = [0, 1, 2, 700, 701, 702, 1400, 1401].map((minute) => Date.UTC(2026, 0, 1, 0, minute))
     const scene = Scene.make(Chart.make(minutes, { x: Chart.time((at) => at), marks: [Chart.bar({ name: "A", y: () => 1 })] }), sizeOf)
     const bars = barsIn(scene.layers[0]!.area)
     assert.isTrue(bars.length >= 3 && bars.length <= 4 && bars.every(({ wide }) => wide < 3), JSON.stringify(bars))
@@ -319,7 +299,7 @@ describe("an estimate that nobody knows yet", () => {
 describe("the words of limits", () => {
   const rulesOf = (...ys: ReadonlyArray<number>) =>
     Scene.make(Chart.make([0, 100], { x, marks: [Chart.line({ name: "A", y: (v) => v as number })], rules: ys.map((y) => ({ name: "Limit", y })) }), { width: 400, height: 240 })
-      .rules.map(({ isLeft, middle }) => ({ isLeft, middle: (middle / 100) * 240 }))
+      .rules.map(({ isLeft, middle }) => ({ isLeft, middle: (middle! / 100) * 240 }))
 
   it("are apart, also when the limits are not", () => {
     for (const all of [rulesOf(70, 73), rulesOf(98, 99, 100), rulesOf(0, 1, 2, 3), rulesOf(48, 49, 50, 51, 52)]) {
@@ -337,7 +317,7 @@ describe("the words of limits", () => {
     assert.isFalse(at(8, line).isLeft)
     // Among bars, over the low ones.
     const { isLeft, middle } = at(50, Chart.bar({ name: "A", y: (value) => value }))
-    assert.isTrue(isLeft && middle < 50)
+    assert.isTrue(isLeft && middle! < 50)
   })
 
   it("say the limit as it is, and not as a value is read", () => {

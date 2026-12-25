@@ -24,7 +24,7 @@ result of a query, and keep it in the Model or give it as a prop. It is compared
 | --- | --- |
 | `every: "day"` or `every: 300_000` | How often a row should come. One that is not there is then shown as missing. A number is in milliseconds |
 | `domain: [from, to]` | The ends of x, whatever the rows are. Charts under each other line up with the same one |
-| `to: (row) => row.end` | For rows that are a part of x and not a place on it, such as the bins of a histogram |
+| `to: (row) => row.end` | For rows that are a part of x and not a place on it, such as the bins of a histogram. A bar fills the row, and a line goes through its middle |
 
 Rows may come in any order. `chart.skipped` counts the ones whose place is not a number. A `Float64Array` in place of a function is used
 as it is, with no copy, so do not write in it afterwards.
@@ -74,7 +74,7 @@ words of a screen reader, in the table, and over an image.
 | `include: [1]` | Values that the scale always has. It still grows past them |
 | `domain: [0, 1]` | The exact ends. Marks are cut there |
 | `step: 1` | For things that are counted, or the scale may show half a request |
-| `scale: Log.log` | Each step is ten times the one before. Zero has no place there: it is read out, and not drawn |
+| `scale: Log.log` | Each step is ten times the one before. Zero has no place there: it is read out, and not drawn. A `Chart.band` from zero goes on below the plot |
 
 A tick and a limit are written exactly, and what is read is as short as people like it: 1.75 GB, and not 1.8 beside a line at 1.75. For an
 amount that has to be exact, give the mark its own words: `text: (row) => row.amountText`.
@@ -143,8 +143,9 @@ what you give it.
 
 ## Charts that belong together
 
-Put them in a `PlotGroup`. They are read and zoomed at the same place on x. The one under the pointer has the full box, and the others show
-their values. Only charts with the same kind of x are linked, so a histogram among charts over time is left alone.
+Put them in a `PlotGroup`. They are read and zoomed at the same place on x. Charts of names are linked by the position of the row, so
+give them the same names in the same order. The one that a person read last, with the pointer or with the keys, has the full box, and the
+others show their values. Only charts with the same kind of x are linked, so a histogram among charts over time is left alone.
 
 The group tells `Read: { x }` and `Zoomed: { window }`. A press belongs to one chart, so each `Figure` tells its own. When a chart is zoomed, it has
 a button that shows all of it. For many small charts, give the group one with its `reset`, as below, and say `reset: false` to each `Figure`.

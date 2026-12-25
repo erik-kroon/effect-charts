@@ -58,6 +58,9 @@ const day = 24 * hour
 /** What a time tick is a start of. It decides how the tick is written. */
 export type TimeUnit = "ms" | "second" | "minute" | "day" | "month" | "year"
 
+/** How long each of them is at least. */
+export const leastOf: Readonly<Record<TimeUnit, number>> = { ms: 1, second, minute, day, month: 28 * day, year: 365 * day }
+
 /** A step of a time scale: about how long it is, what it counts, how many of them, and what its ticks are written as. */
 export type TimeStep = readonly [length: number, counts: "ms" | "week" | "month", every: number, unit: TimeUnit]
 
@@ -70,8 +73,9 @@ export const timeSteps: ReadonlyArray<TimeStep> = [
   ...of(second, "second", 1, 2, 5, 10, 15, 30),
   ...of(minute, "minute", 1, 2, 5, 10, 15, 30),
   ...of(hour, "minute", 1, 2, 3, 6, 12),
-  ...of(day, "day", 1, 2),
+  ...of(day, "day", 1, 2, 4),
   [7 * day, "week", 7 * day, "day"],
+  [14 * day, "week", 14 * day, "day"],
   ...months("month", 1, 3, 6),
   ...months("year", ...[1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].map((years) => years * 12))
 ]
@@ -164,8 +168,8 @@ const once = <A, F>(make: (locale: string, options: A) => F) => {
   }
 }
 
-/** Writes numbers in a language. The same options give the same format again. */
-export const numberFormat = once((locale, options: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, options))
+/** Writes numbers in a language. The same options give the same format again. A little less than nothing is 0, and never -0. */
+export const numberFormat = once((locale, options: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale, { signDisplay: "negative", ...options }))
 
 const timeFormat = once((locale, options: Intl.DateTimeFormatOptions) => {
   const made = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })

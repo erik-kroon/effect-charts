@@ -55,8 +55,10 @@
   .ec-beside > svg:first-child { flex: none; }
   .ec-beside > * { min-width: 0; }
   .ec-centred > :last-child { margin-inline: auto; }
-  /* One line, and never less than its words. It has only as many values as there is room for. */
-  .ec-chip { flex: none; }
+  /* One line, and never less than its words. It has only as many values as there is room for. With wide letters even that can be too
+     much. It then goes over the row, and never out of the plot, where it would be on the next one. */
+  .ec-chip, .ec-part { flex: none; }
+  .ec-beside:has(> .ec-chip, > .ec-part) > svg:first-child { flex: 0 1 auto; }
 
   /* In a narrow plot there is no room beside a row, and under a hand nobody can read. What is read then stands over the plot. It may be
      wider than the plot, and then goes to the side where the page has more room. */

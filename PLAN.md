@@ -246,12 +246,38 @@ sums, the last value in the legend, your words in one place, and [a guide](docs/
 
 | What | Result |
 | --- | --- |
-| Tests | 235, and 50 checks in a browser |
-| Planted mistakes | 160, and each is found |
+| Tests | 305, and 67 checks in a browser |
+| Planted mistakes | 233, and each is found |
 | Effect 4.2.1 and a policy that refuses styles | Works now: nothing in the page has a style |
 | One cursor on a page of 20 charts | 1.0 ms of work for each move, and 95 of 100 moves under 1.4 ms by the clock. Charts out of sight draw nothing |
 | One cursor on 20 charts that can all be seen | 2.7 to 2.9 ms of work, with painting |
-| Size | **Over the limits** of 18 and 15 KiB: 21.4 for a finished chart and 17.6 for the behaviour alone. The limits wait for a person |
+| Size | **Over the limits** of 18 and 15 KiB: 23.9 for a finished chart and 19.3 for the behaviour alone. The limits wait for a person |
+
+Two others then did the same with the result. One built with it again, and found 12 things that had to change. The other tried to break it
+again, and found 26 faults, smaller than the first ones. These are fixed too, each with a test:
+
+| It did | It does |
+| --- | --- |
+| A press on the left of two bars could name the right one, and a press on a loss named the profit over it | What is pressed is what is under the pointer |
+| The keys and the mouse on two charts of a group took the row from each other | A screen reader says the row of the keys, and the box shows the one of the pointer |
+| The focus alone could move what was in view | Only a key that goes to a row out of view does |
+| A range with one unknown end was drawn to zero | It is a gap |
+| Ten days said "1 to 11 December" | The last day is one that is in them |
+| A chart with a row for each month had ticks at 5 and 19 January | Ticks stand only where rows can |
+| 99.96% was 100%, and $0.00042 was $0.00 | They keep the digits that make them different |
+| A press that left the plot became a drag later, and a third finger made the view jump | The first is forgotten, and the second waits |
+| A dark page was printed light on white | Paper is always light |
+
+**What they had in common.** The faults of both rounds had five causes. So each cause now has a law that is tried on random charts, and
+it finds the next fault of its kind too. `LAWS=20000 npm test` tries that many, and `HANDS=80 npm test` that many orders of hands.
+
+| Cause | The law | What it found that no person had |
+| --- | --- | --- |
+| Where a row stands was worked out in many places | What is drawn is what is read, pressed and called missing | A line over hours was half an hour beside its dot. One missing row of thousands could not be seen. Zoomed into one bin, what was read stood out of the plot |
+| Words were made apart from their values | Two values that differ have different words, in nine languages | The hour that comes twice when summer time ends was one hour |
+| Who reads and what is in view had several owners | Two charts of a group, with a mouse, keys, a wheel and new data in any order: nothing is told twice, moves by itself or is left | A mouse that lay on one chart took the row from the keys on another. Now the last one to do something reads |
+| Odd values came in by many doors | No number of a chart is NaN, and every image can be read | A range could not stand on a scale of tens |
+| How large letters are was a guess | No words are on each other or outside, with four kinds of letters | A person who makes the letters twice as large had scales that nobody could read. Now they are measured |
 
 **Against others**, with [bench/rivals](bench/rivals): each library draws the same lines with both scales, and shows the values under the
 pointer. The numbers are milliseconds that the main thread of Chrome worked, with painting. The Mac was busy, so all of them are high, and

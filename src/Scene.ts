@@ -21,6 +21,8 @@ export interface Window {
 export interface Size {
   readonly width: number
   readonly height: number
+  /** How large the letters are, against the usual 12 pixels. A person can make them larger, and the words then need more room. */
+  readonly letters?: number
 }
 
 export type { Tick } from "./internal/labels.ts"
@@ -43,7 +45,7 @@ export interface EventMark {
   readonly events: ReadonlyArray<{ readonly event: Event; readonly at: number }>
 }
 
-export interface Scene extends Size {
+export interface Scene extends Required<Size> {
   readonly chart: Chart
   readonly window: Window
   /** Whether nothing that is in view has a known value. */
@@ -57,8 +59,13 @@ export interface Scene extends Size {
   /** Where zero is, or `undefined` when the scale has no zero. */
   readonly zero: number | undefined
   readonly layers: ReadonlyArray<Layer>
-  /** Where the words of a limit stand: how far down, and at which end. No two of them are on each other, or on a mark if that can be. */
-  readonly rules: ReadonlyArray<{ readonly rule: Rule; readonly place: number; readonly text: string; readonly middle: number; readonly isLeft: boolean; readonly until: number | undefined }>
+  /** Where the bars of each mark stand. */
+  readonly slots: ReadonlyMap<Series, Slot>
+  /**
+   * Where the words of a limit stand: how far down, and at which end. No two of them are on each other, or on a mark if that can be.
+   * With more limits than there is room for, some have no words, and are named only in the table.
+   */
+  readonly rules: ReadonlyArray<{ readonly rule: Rule; readonly place: number; readonly text: string; readonly middle: number | undefined; readonly isLeft: boolean; readonly until: number | undefined }>
   /** `index` is the one in the periods of the chart. */
   readonly periods: ReadonlyArray<{ readonly period: Period; readonly index: number; readonly from: number; readonly width: number }>
   readonly events: ReadonlyArray<EventMark>
@@ -92,7 +99,7 @@ const between = (chart: Chart, column: Float64Array, curve: Series["curve"], at:
   const [from, to] = [column[after - 1], column[after]]
   if (from === undefined || to === undefined) return NaN
   if (curve === "step") return from === from && to === to ? from : NaN
-  const [left, right] = [chart.xs[after - 1]!, chart.xs[after]!]
+  const [left, right] = [chart.middles[after - 1]!, chart.middles[after]!]
   return right === left ? to : from + ((at - left) / (right - left)) * (to - from)
 }
 
@@ -108,8 +115,10 @@ const foundIn = (chart: Chart, range: Range, window: Window): readonly [number, 
   const isWhole = range[0] === 0 && range[1] === chart.length
   for (const series of chart.series) {
     // A bar on a scale without a zero stands on the floor, wherever that is.
-    const isOnFloor = series.kind === "line" || series.kind === "dot" || chart.y.scale !== undefined
-    for (const column of isOnFloor ? [series.high] : [series.low, series.high]) {
+    const isOnFloor = series.kind === "line" || series.kind === "dot" || (chart.y.scale !== undefined && series.kind !== "band")
+    // What goes on below every plot does not say where one of them ends.
+    const lows = chart.y.scale === undefined || isOnFloor ? series.low : series.low.map((at) => (at > path.below ? at : NaN))
+    for (const column of isOnFloor ? [series.high] : [lows, series.high]) {
       const found = isWhole && isOnFloor ? series.extent : path.extent(column, range)
       if (found !== undefined) widen(...found)
       if (isWhole || series.kind === "bar" || series.kind === "dot") continue
@@ -140,8 +149,12 @@ const extentOf = (chart: Chart, found: readonly [number, number]): readonly [num
   return size === 0 ? [0, 1] : [low - size / 10, high + size / 10]
 }
 
-/** The bars of a mark, and the room that each row of it has: `offset` from the place of the row, and as wide as `width`. */
-interface Slot extends Stand {
+/**
+ * Where the bars of a mark stand, in pixels. It is worked out once, so what is drawn, pressed, labelled and called missing is at one place.
+ * Each row has room at `offset` from its place, as wide as `width`.
+ */
+export interface Slot extends Stand {
+  readonly rows: ReadonlyArray<number>
   readonly offset: number
   readonly width: number
 }
@@ -150,12 +163,14 @@ interface Slot extends Stand {
 const thinnest = 1.5
 
 /** With less room than its bars need, a part of the plot shows only the row that reaches the furthest, so nothing high is lost. */
-const furthest = (chart: Chart, group: ReadonlyArray<Series>, [first, last]: Range, view: View, cell: number): Int32Array => {
+const furthest = (chart: Chart, group: ReadonlyArray<Series>, [first, last]: Range, view: View, cell: number, isThin: (row: number) => boolean): Int32Array => {
   const rows = new Int32Array(Math.ceil(view.width / cell)).fill(-1)
   const reach = new Float64Array(rows.length).fill(-1)
   for (let i = first; i < last; i++) {
-    const at = Math.floor(path.placeX(view, chart.xs[i]!) / cell)
-    if (at < 0 || at >= rows.length) continue
+    const place = path.placeX(view, chart.xs[i]!)
+    if (place < 0 || place > view.width || !isThin(i)) continue
+    // The last row can stand on the edge itself.
+    const at = Math.min(rows.length - 1, Math.floor(place / cell))
     let sum = -1
     for (const { values } of group) {
       const value = Math.abs(values[i]!)
@@ -175,11 +190,12 @@ const slotsOf = (chart: Chart, view: View, range: Range): ReadonlyMap<Series, Sl
   const groups = [...new Set(bars.map((series) => series.stack ?? series))].map((key) => bars.filter((series) => (series.stack ?? series) === key))
   const across = view.width / (view.toX - view.fromX)
   const { ends, xs } = chart
-  // Rows that are parts of x have bars as wide as themselves, but for a pixel between two of them.
-  const room = ends === undefined ? chart.step * across : (view.width / Math.max(1, range[1] - range[0]))
+  const room = chart.step * across
   const gap = room > 12 * groups.length ? 2 : 0
-  const width = ends === undefined ? Math.min(24, (room * 0.72 - gap * (groups.length - 1)) / Math.max(1, groups.length)) : room / groups.length - 1
-  const isThin = width < thinnest
+  const width = Math.min(24, (room * 0.72 - gap * (groups.length - 1)) / Math.max(1, groups.length))
+  // Rows that are parts of x have bars as wide as themselves, but for a pixel between two of them.
+  const shareOf = (row: number) => ends === undefined ? width : ((ends[row]! - xs[row]!) * across) / groups.length - 1
+  const isThin = (row: number) => shareOf(row) < thinnest
   const cell = 2 * groups.length
   const all = groups.length * width + (groups.length - 1) * gap
   return new Map(groups.flatMap((group, k) => {
@@ -190,20 +206,31 @@ const slotsOf = (chart: Chart, view: View, range: Range): ReadonlyMap<Series, Sl
       lefts.push(left)
       widths.push(width)
     }
-    if (isThin) furthest(chart, group, range, view, cell).forEach((row, at) => row >= 0 && add(row, at * cell + 2 * k, thinnest))
-    else {
-      for (let i = range[0]; i < range[1]; i++) {
-        const at = path.placeX(view, xs[i]!)
-        const share = ends === undefined ? 0 : (ends[i]! - xs[i]!) * across / groups.length
-        if (ends === undefined) add(i, at + offset, width)
-        else add(i, at + k * share + 0.5, Math.max(0.5, share - 1))
+    let hasThin = false
+    for (let i = range[0]; i < range[1]; i++) {
+      if (isThin(i)) {
+        hasThin = true
+        // Without ends, all of them are.
+        if (ends === undefined) break
+        continue
       }
+      const at = path.placeX(view, xs[i]!)
+      if (ends === undefined) add(i, at + offset, width)
+      else add(i, at + k * (shareOf(i) + 1) + 0.5, shareOf(i))
     }
-    return group.map((series): [Series, Slot] => [series, { rows, lefts, widths, offset, width: isThin ? 0 : width }])
+    if (hasThin) furthest(chart, group, range, view, cell, isThin).forEach((row, at) => row >= 0 && add(row, at * cell + 2 * k, thinnest))
+    return group.map((series): [Series, Slot] => [series, { rows, lefts, widths, offset, width: ends === undefined && width < thinnest ? 0 : width }])
   }))
 }
 
 const none = { area: "", line: "", points: "" }
+
+/** A step goes on from the start of each row, and the one of the last row up to its end. */
+const stepsOf = ({ ends, length, xs }: Chart, { high, low }: Series, last: number): readonly [xs: Float64Array, high: Float64Array, low: Float64Array, last: number] => {
+  if (ends === undefined || last < length) return [xs, high, low, last]
+  const longer = (column: Float64Array, end: number) => Float64Array.of(...column, end)
+  return [longer(xs, ends[length - 1]!), longer(high, high[length - 1]!), longer(low, low[length - 1]!), last + 1]
+}
 
 const layerOf = (chart: Chart, series: Series, range: Range, view: View, slots: ReadonlyMap<Series, Slot>): Layer => {
   const { curve, dots, ends, estimated, high, kind, low, parts } = series
@@ -217,7 +244,7 @@ const layerOf = (chart: Chart, series: Series, range: Range, view: View, slots: 
     return { ...rest, area: draw(false), estimate: { ...none, area: estimated === undefined ? "" : draw(true) } }
   }
   if (dots !== undefined) {
-    const draw = (isEstimate: boolean) => dots.draw(chart.xs, high, range, view, (index) => (estimated?.[index] === 1) === isEstimate)
+    const draw = (isEstimate: boolean) => dots.draw(chart.middles, high, range, view, (index) => (estimated?.[index] === 1) === isEstimate)
     return { ...rest, isDense: range[1] - range[0] > 1000, points: draw(false), estimate: { ...none, points: estimated === undefined ? "" : draw(true) } }
   }
   const drawn = [false, true].map((isEstimate) => {
@@ -228,17 +255,25 @@ const layerOf = (chart: Chart, series: Series, range: Range, view: View, slots: 
       if (part.isEstimate !== isEstimate || first >= last) continue
       // An estimate starts at the last settled value. With nothing known after it, that value would look like a guess.
       if (isEstimate && !high.subarray(first, last).some((value, i) => estimated![first + i] === 1 && value === value)) continue
-      const made = path.line(chart.xs, high, [first, last], view, curve)
+      const [xs, highs, lows, end] = curve === "step" ? stepsOf(chart, series, last) : [chart.middles, high, low, last]
+      const made = path.line(xs, highs, [first, end], view, curve)
       all.line += made.line
-      if (kind !== "band") all.points += made.alone
-      // The field of a range is faint, so its edges say how far it goes.
-      else all.line += path.line(chart.xs, low, [first, last], view, curve).line
-      if (kind !== "line") all.area += path.area(chart.xs, low, high, [first, last], view, curve)
+      all.points += made.alone
+      if (kind === "band") {
+        // The field of a range is faint, so its edges say how far it goes.
+        const foot = path.line(xs, lows, [first, end], view, curve)
+        all.line += foot.line
+        all.points += foot.alone
+      }
+      if (kind !== "line") all.area += path.area(xs, lows, highs, [first, end], view, curve)
     }
     return all
   })
   return { series, isDense: path.isDense(range, view), ...drawn[0]!, estimate: drawn[1]! }
 }
+
+/** A field with less than this many pixels cannot be seen. */
+const leastField = 2
 
 const missingOf = (chart: Chart, range: Range, view: View, slots: ReadonlyMap<Series, Slot>) => {
   const sx = view.width / (view.toX - view.fromX)
@@ -265,7 +300,11 @@ const missingOf = (chart: Chart, range: Range, view: View, slots: ReadonlyMap<Se
       const hasSlot = slot !== undefined && slot.width > 0
       const from = end !== undefined ? at : hasSlot ? at + slot.offset : before
       const to = end !== undefined ? (end - view.fromX) * sx : hasSlot ? from + slot.width : after
-      if (to >= 0 && from <= view.width) join(own, Math.max(0, from), Math.min(view.width, to))
+      if (to < 0 || from > view.width) continue
+      // One row of very many has no width of its own. It would be missing, and nobody would see it.
+      const [least, most] = [Math.max(0, from), Math.min(view.width, to)]
+      const start = most - least < leastField ? Math.max(0, Math.min(view.width - leastField, (least + most - leastField) / 2)) : least
+      join(own, start, Math.max(most, start + leastField))
     }
     fields.push(...own)
   }
@@ -282,7 +321,7 @@ function* candidatesOf(chart: Chart, { from, to }: Window, width: number, most: 
   const wide = to - from
   if (chart.kind === "time") {
     for (const step of timeSteps) {
-      if (step[0] < wide / most) continue
+      if (step[0] < Math.max(wide / most, chart.finest)) continue
       const all = timeTicks(from, to, step, chart.zone)
       yield { values: all.map(({ at }) => at), labels: timeLabels(all.map(({ local }) => local), chart.locale, step[3]) }
     }
@@ -291,8 +330,7 @@ function* candidatesOf(chart: Chart, { from, to }: Window, width: number, most: 
   if (chart.kind === "number") {
     const { tickText } = chart
     for (let count = most; count >= 0.5; count /= 1.5) {
-      // Between two rows at whole numbers there is nothing to stand at a half.
-      const step = Math.max(chart.isWhole ? 1 : 0, stepOf(0, wide, count))
+      const step = Math.max(chart.finest, stepOf(0, wide, count))
       const values = ticks(from, to, count, step)
       const own = tickText === undefined ? [] : values.map(tickText)
       // Words that are the same for two places help nobody.
@@ -343,7 +381,7 @@ const lineHeight = 16
 
 /** How many of some rows have a mark where words would stand, from `left` to `right` and around `middle`. All in pixels. */
 const hidden = (chart: Chart, view: View, slots: ReadonlyMap<Series, Slot>, left: number, right: number, middle: number): number => {
-  const [first, last] = path.within(chart.xs, view.fromX + (left / view.width) * (view.toX - view.fromX), view.fromX + (right / view.width) * (view.toX - view.fromX))
+  const [first, last] = path.within(chart.middles, view.fromX + (left / view.width) * (view.toX - view.fromX), view.fromX + (right / view.width) * (view.toX - view.fromX))
   const every = Math.max(1, Math.floor((last - first) / 40))
   let count = 0
   for (const series of chart.series) {
@@ -376,7 +414,7 @@ const rulesOf = (chart: Chart, view: View, slots: ReadonlyMap<Series, Slot>, pla
       const wide = widthOf(`${each.rule.name} ${each.text}`)
       const isFree = (middle: number, isLeft: boolean) =>
         middle >= 6 && middle <= height - 6 && taken.every((other) => (other.isLeft !== isLeft && wide < width / 2) || Math.abs(other.middle - middle) >= lineHeight - 2)
-      let best = { middle: line - 10, isLeft: false }
+      let best: { readonly middle: number; readonly isLeft: boolean } | undefined
       let least = Infinity
       for (let away = 10; away < height && least === Infinity; away += 4) {
         for (const isLeft of [false, true]) {
@@ -387,8 +425,8 @@ const rulesOf = (chart: Chart, view: View, slots: ReadonlyMap<Series, Slot>, pla
           }
         }
       }
-      taken.push(best)
-      return { ...each, ...best, middle: percent(best.middle / height) }
+      if (best !== undefined) taken.push(best)
+      return { ...each, isLeft: best?.isLeft === true, middle: best && percent(best.middle / height) }
     })
 }
 
@@ -407,10 +445,12 @@ const eventsOf = ({ events }: Chart, { from, to }: Window, width: number): Reado
   return all
 }
 
-const make_ = (chart: Chart, { height, width }: Size, window: Window | undefined): Scene => {
+const make_ = (chart: Chart, { height, letters, width }: Required<Size>, window: Window | undefined): Scene => {
   const { from, to } = window ?? wholeOf(chart)
   const range = rowsIn(chart, { from, to })
-  const count = Math.max(2, Math.round(height / 56))
+  // For the words, a plot with letters that are twice as large is one that is half as large.
+  const [wide, tall] = [width / letters, height / letters]
+  const count = Math.max(2, Math.round(tall / 56))
   const found = foundIn(chart, range, { from, to })
   const y = yOf(chart, extentOf(chart, found), count)
   const [low, high] = [y.from, y.to]
@@ -426,23 +466,25 @@ const make_ = (chart: Chart, { height, width }: Size, window: Window | undefined
     y.values.forEach((value, index) => {
       const at = placeY(value)
       const last = yTicks[yTicks.length - 1]
-      if (last === undefined || ((last.place - at) / 100) * height >= lineHeight) yTicks.push({ value, place: at, middle: at, text: y.texts[index]!, under: "" })
+      if (last === undefined || ((last.place - at) / 100) * tall >= lineHeight) yTicks.push({ value, place: at, middle: at, text: y.texts[index]!, under: "" })
     })
   }
   return {
     chart,
     width,
     height,
+    letters,
     window: { from, to },
     isEmpty: found[0] > found[1],
     isCut: window !== undefined || chart.domain !== undefined || found[0] < low || found[1] > high || chart.y.scale !== undefined,
     from: low,
     to: high,
-    xTicks: chart.length === 0 && chart.domain === undefined ? [] : chosen((most) => candidatesOf(chart, { from, to }, width, most), { from, to }, width),
+    xTicks: chart.length === 0 && chart.domain === undefined ? [] : chosen((most) => candidatesOf(chart, { from, to }, wide, most), { from, to }, wide),
     yTicks,
     zero: chart.y.scale === undefined && low <= 0 && high >= 0 ? placeY(0) : undefined,
+    slots,
     layers: chart.series.map((series) => layerOf(chart, series, drawn, view, slots)),
-    rules: rulesOf(chart, view, slots, placeY),
+    rules: rulesOf(chart, { ...view, width: wide, height: tall }, slots, placeY),
     periods: chart.periods
       .map((each, index) => ({ ...each, index }))
       .filter((each) => each.to >= from && each.from <= to)
@@ -464,11 +506,12 @@ export const usual: Size = { width: 640, height: 240 }
 export const make = (chart: Chart, size: Size = usual, window?: Window | undefined): Scene => {
   const width = Math.max(1, Math.round(size.width))
   const height = Math.max(1, Math.round(size.height))
-  const key = `${width} ${height} ${window?.from} ${window?.to}`
+  const { letters = 1 } = size
+  const key = `${width} ${height} ${letters} ${window?.from} ${window?.to}`
   const kept = made.get(chart) ?? []
   const same = kept.find((each) => each.key === key)
   if (same !== undefined) return same.scene
-  const scene = make_(chart, { width, height }, window)
+  const scene = make_(chart, { width, height, letters }, window)
   made.set(chart, [{ key, scene }, ...kept].slice(0, 4))
   return scene
 }
@@ -542,7 +585,10 @@ export const read = (scene: Scene, position: number): Reading | undefined => {
   if (x === undefined) return undefined
   const wide = window.to - window.from
   const end = chart.ends?.[position]
-  const middle = end === undefined ? x : (x + end) / 2
+  // Of a row that is wider than the view, only the part in view can be pointed at.
+  const [from, to] = end === undefined ? [x - chart.step / 2, x + chart.step / 2] : [Math.max(x, Math.min(end, window.from)), Math.min(end, Math.max(x, window.to))]
+  const middle = chart.middles[position]!
+  const isIn = middle >= window.from && middle <= window.to
   const items = chart.series.flatMap((series): ReadonlyArray<Item> => {
     if (series.absent?.[position] === 1) return []
     const value = series.values[position]!
@@ -555,7 +601,7 @@ export const read = (scene: Scene, position: number): Reading | undefined => {
       text: series.textAt(position),
       isEstimate,
       isMissing,
-      place: isMissing ? undefined : onScale(scene, series.high[position]!)
+      place: isMissing || !(isIn || series.kind === "bar") ? undefined : onScale(scene, series.high[position]!)
     }]
   })
   return {
@@ -563,11 +609,9 @@ export const read = (scene: Scene, position: number): Reading | undefined => {
     position,
     x,
     text: chart.textAt(position),
-    place: percent((middle - window.from) / wide),
+    place: percent(((isIn || end === undefined ? middle : (from + to) / 2) - window.from) / wide),
     band: chart.series.some(({ kind }) => kind === "bar" || kind === "cell")
-      ? end === undefined
-        ? { from: percent((x - chart.step / 2 - window.from) / wide), width: percent(chart.step / wide) }
-        : { from: percent((x - window.from) / wide), width: percent((end - x) / wide) }
+      ? { from: percent((from - window.from) / wide), width: percent((to - from) / wide) }
       : undefined,
     items,
     total: totalOf(chart, items),
@@ -607,14 +651,7 @@ export const markedOf = (scene: Scene, marked: Window): Marked => {
   const wide = window.to - window.from
   const [from, to] = [Math.max(window.from, marked.from), Math.min(window.to, marked.to)]
   const [first, last] = rowsIn(chart, marked)
-  const ends = [chart.xs[first]!, (chart.ends ?? chart.xs)[last - 1]!] as const
-  const text = first >= last
-    ? ""
-    : last - first === 1
-    ? chart.textAt(first)
-    : chart.kind === "category"
-    ? `${chart.textAt(first)} – ${chart.textAt(last - 1)}`
-    : chart.rangeText(...ends)
+  const text = first >= last ? "" : chart.rowsText(first, last - 1)
   return { from: percent((from - window.from) / wide), width: percent(Math.max(0, to - from) / wide), text }
 }
 
@@ -638,24 +675,67 @@ export interface Place {
  * it, such as a label on each bar. It makes an object for each row, so it is not for a chart with very many.
  */
 export const placesOf = (scene: Scene, series: Series): ReadonlyArray<Place> => {
-  const { chart, height, width, window } = scene
-  const view: View = { width, height, fromX: window.from, toX: window.to, fromY: scene.from, toY: scene.to }
+  const { chart, width, window } = scene
   const [first, last] = inView(scene)
-  const slot = slotsOf(chart, view, [first, last]).get(series)
+  const slot = scene.slots.get(series)
   const rows = slot?.rows ?? Array.from({ length: Math.max(0, last - first) }, (_, i) => first + i)
   return Array.from(rows).flatMap((i, k) => {
     const value = series.values[i]!
-    if (value !== value) return []
+    // Zero has no place on a scale of tens. The rows on each side of the plot are drawn too, but are not in it.
+    if (value !== value || series.high[i] !== series.high[i] || i < first || i >= last) return []
     const placed = (at: number) => percent((scene.to - at) / (scene.to - scene.from))
     const low = placed(Math.max(chart.y.scale === undefined ? -Infinity : scene.from, series.low[i]!))
     const high = placed(series.high[i]!)
     return [{
       position: i,
       value,
-      x: slot === undefined ? percent((chart.xs[i]! - window.from) / (window.to - window.from)) : percent(slot.lefts[k]! / width),
+      x: slot === undefined ? percent((chart.middles[i]! - window.from) / (window.to - window.from)) : percent(slot.lefts[k]! / width),
       y: series.kind === "line" ? high : Math.min(low, high),
       width: slot === undefined ? 0 : percent(slot.widths[k]! / width),
       height: Math.abs(low - high)
     }]
   })
+}
+
+/** The pointer is on a line when it is this many pixels above or below it, or nearer. */
+const reach = 30
+
+/** Inside a bar or a part of a stack, a line has to be this near to go before it. */
+const inside = 8
+
+/**
+ * The mark that is under a place in the plot, from 0 to 1 across and down: the bar or the part of a stack that it is in, or the nearest
+ * line, for the row at a position.
+ */
+export const markAt = (scene: Scene, position: number, across: number, down: number): Series | undefined => {
+  const { chart, height, width, window } = scene
+  const view: View = { width, height, fromX: window.from, toX: window.to, fromY: scene.from, toY: scene.to }
+  const [x, y] = [across * width, down * height]
+  let found: Series | undefined
+  let least = reach
+  for (const series of chart.series) {
+    const value = series.values[position]!
+    // Nobody can point at what is not known, or at a part of nothing.
+    if (value !== value || (value === 0 && series.stack !== undefined)) continue
+    const [one, other] = [path.placeY(view, series.high[position]!), path.placeY(view, series.low[position]!)]
+    const [top, foot] = [Math.min(one, other), Math.max(one, other)]
+    const slot = scene.slots.get(series)
+    const at = slot?.rows.indexOf(position) ?? -1
+    const [left, wide] = [slot?.lefts[at] ?? 0, slot?.widths[at] ?? 0]
+    // A thin bar stands for all the rows around it, so nobody has to be on it.
+    if (wide > thinnest && (x < left - 1 || x > left + wide + 1)) continue
+    const isField = slot !== undefined || series.stack !== undefined || series.kind === "band"
+    const away = isField ? (y >= top && y <= foot ? inside : inside + Math.min(Math.abs(y - top), Math.abs(y - foot))) : Math.abs(y - one)
+    // Of two at the same place, the last one is drawn over the other.
+    if (away <= least) [found, least] = [series, away]
+  }
+  return found
+}
+
+/** The items to name when there are more than fit: the highest, and the one that is pointed at. */
+export const highest = (items: ReadonlyArray<Item>, most: number, near?: Series): ReadonlyArray<Item> => {
+  if (items.length <= most) return items
+  const first = [...items].sort((one, other) => (other.value ?? -Infinity) - (one.value ?? -Infinity))
+  const found = first.findIndex(({ series }) => series.name === near?.name)
+  return found < most ? first.slice(0, most) : [...first.slice(0, most - 1), first[found]!]
 }

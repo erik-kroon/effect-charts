@@ -12,6 +12,8 @@ export const KindSchema = Schema.Literals(["time", "number", "category"])
 const passing = {
   /** The place that is read. */
   x: Schema.NullOr(Schema.Number),
+  /** Each plot that begins to read takes the next number, so that the last one to do something is known without a clock. */
+  turn: Schema.Number,
   /** The part that a drag has marked so far. */
   drag: Schema.NullOr(WindowSchema),
   /** The part in view while the wheel still turns. */
@@ -22,7 +24,6 @@ const passing = {
 export const Report = Schema.Struct({
   ...passing,
   kind: KindSchema,
-  isByKeys: Schema.Boolean,
   /** All of x that it has. */
   whole: WindowSchema
 })

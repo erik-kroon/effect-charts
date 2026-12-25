@@ -11,7 +11,8 @@ import * as UiSchema from "effect/ui/UiSchema"
 
 /** `across` and `down` are from 0 to 1, from the top left corner of the element. */
 export const Followed = UiSchema.TaggedEnum({
-  Resized: { width: Schema.Number, height: Schema.Number },
+  /** `letters` is how large its letters are, against the usual 12 pixels. */
+  Resized: { width: Schema.Number, height: Schema.Number, letters: Schema.optionalKey(Schema.Number) },
   /** Whether it can be seen, or is nearly on the screen. Until this is told, it can. */
   Seen: { isSeen: Schema.Boolean },
   /**
@@ -42,7 +43,7 @@ const leastDrag = 5
 /** How long the wheel is still before the zoom is told as final, in milliseconds. */
 const rest = 150
 
-const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: Followed) => void) => {
+const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => boolean, tell: (followed: Followed) => void) => {
   const page = node.ownerDocument.defaultView
   const stopping = new AbortController()
   const { signal } = stopping
@@ -51,7 +52,9 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     ? undefined
     : new page.ResizeObserver(([entry]) => {
       const { height, width } = entry!.contentRect
-      if (width > 0 && height > 0) tell(Followed.Resized({ width, height }))
+      if (width === 0 || height === 0) return
+      const letters = Math.round(parseFloat(page.getComputedStyle(node).fontSize) / 0.12) / 100
+      tell(Followed.Resized({ width, height, ...(letters > 0 && letters !== 1 && { letters }) }))
     })
   observer?.observe(node)
   const seeing = page?.IntersectionObserver === undefined
@@ -148,7 +151,11 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     tell(Followed.Rested())
   }
 
+  /** Another finger or hand, while one drags. Two of them would pull the drag to and fro. */
+  const isOther = (event: PointerEvent) => drag?.isDrag === true && event.pointerId !== drag.id
+
   on(node, "pointerdown", (event) => {
+    if (isOther(event)) return
     isSpent = false
     draggedAt = -Infinity
     if (event.pointerType === "touch") fingers.set(event.pointerId, event.clientX)
@@ -157,12 +164,14 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     if (fingers.size < 2) point(event)
   })
   on(node, "pointermove", (event) => {
+    if (isOther(event)) return
     const before = fingers.get(event.pointerId)
-    if (before !== undefined && fingers.size === 2) {
+    if (before !== undefined) fingers.set(event.pointerId, event.clientX)
+    if (before !== undefined && fingers.size > 1) {
       const [other] = [...fingers].filter(([id]) => id !== event.pointerId).map(([, x]) => x)
       const [was, is] = [Math.max(20, Math.abs(before - other!)), Math.max(20, Math.abs(event.clientX - other!))]
-      fingers.set(event.pointerId, event.clientX)
-      if (isZoomable()) turn((event.clientX + other!) / 2, was / is, (before - event.clientX) / 2)
+      // With three of them, nobody can say what is meant.
+      if (fingers.size === 2 && isZoomable()) turn((event.clientX + other!) / 2, was / is, (before - event.clientX) / 2)
       return
     }
     // Some browsers send a move when nothing moved. It must not take the row from someone who reads with the keys.
@@ -185,6 +194,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     if (fingers.delete(event.pointerId) && fingers.size === 1) settle()
   }
   on(node, "pointerup", (event) => {
+    if (isOther(event)) return
     lift(event)
     if (drag?.isDrag !== true) {
       drag = undefined
@@ -221,7 +231,10 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
   })
   // A finger that is lifted leaves what it read, since nobody can read under a finger. A press elsewhere ends it.
   on(node, "pointerleave", ({ pointerType }) => {
-    if (pointerType !== "touch" && drag?.isDrag !== true) leave()
+    if (pointerType === "touch" || drag?.isDrag === true) return
+    // A press that leaves before it is a drag is none. Else a person who marks text later would drag here.
+    drag = undefined
+    leave()
   })
   on(node.ownerDocument, "pointerdown", ({ target }) => {
     if (isHeld && !node.contains(target as Node | null)) leave()
@@ -240,7 +253,8 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
     // A pinch on a trackpad comes as a wheel with Control. A wheel alone belongs to the page.
     const isPinch = event.ctrlKey || event.metaKey
     const isSideways = !isPinch && Math.abs(event.deltaX) > Math.abs(event.deltaY)
-    if (!isPinch && !isSideways) return
+    // Sideways it moves a chart that is zoomed. Over another one, the page can scroll.
+    if (!isPinch && !(isSideways && isZoomed())) return
     event.preventDefault()
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 240 : 1
     turn(event.clientX, isPinch ? 2 ** ((event.deltaY * unit) / 240) : 1, isPinch ? 0 : event.deltaX * unit)
@@ -276,19 +290,19 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, tell: (followed: F
  */
 export const Follow = Mount.makeStream(
   "effect-charts/Follow",
-  { args: { zoom: Schema.Boolean, from: Schema.optionalKey(Schema.Number), to: Schema.optionalKey(Schema.Number) } },
+  { args: { zoom: Schema.Boolean, isZoomed: Schema.optionalKey(Schema.Boolean), from: Schema.optionalKey(Schema.Number), to: Schema.optionalKey(Schema.Number) } },
   (element, first, args) =>
     Stream.callback<Followed>((queue) =>
       Effect.gen(function*() {
-        let isZoomable = first.zoom
+        let { isZoomed = false, zoom } = first
         const { again } = yield* Effect.acquireRelease(
-          Effect.sync(() => listen(element as HTMLElement, () => isZoomable, (followed) => Queue.offerUnsafe(queue, followed))),
+          Effect.sync(() => listen(element as HTMLElement, () => zoom, () => isZoomed, (followed) => Queue.offerUnsafe(queue, followed))),
           ({ stop }) => Effect.sync(stop)
         )
         again()
-        yield* Stream.runForEach(args, ({ zoom }) =>
+        yield* Stream.runForEach(args, (next) =>
           Effect.sync(() => {
-            isZoomable = zoom
+            ;({ isZoomed = false, zoom } = next)
             again()
           })).pipe(Effect.forkScoped)
       })

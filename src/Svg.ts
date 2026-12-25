@@ -100,7 +100,7 @@ const sheet = (options: Options, usual: Scenes.Size, draw: (sheet: Sheet) => str
     },
     tag("title", {}, escaped(options.title)),
     tag("rect", { width, height: tall, fill: theme.surface }),
-    text(options.title, { x: pad, y: pad + 13, fill: theme.ink, "font-size": 15, "font-weight": 600 }),
+    text(shortened(options.title, ((width - 2 * pad) * 12) / 16), { x: pad, y: pad + 13, fill: theme.ink, "font-size": 15, "font-weight": 600 }),
     draw({ theme, width, height: tall, top: pad + 26 })
   )
 }
@@ -233,7 +233,7 @@ export const chart = (chart: Chart, options: Options): string =>
         return (until === undefined
           ? tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: color, "stroke-width": 1.5, "stroke-dasharray": "6 4" })
           : tag("rect", { y: y(place), width: scene.width, height: y(until - place), fill: color, "fill-opacity": 0.12 })) +
-          text(`${rule.name} ${words}`.trim(), { x: isLeft ? 0 : scene.width, y: y(middle) + 4, "text-anchor": isLeft ? "start" : "end" })
+          (middle === undefined ? "" : text(`${rule.name} ${words}`.trim(), { x: isLeft ? 0 : scene.width, y: y(middle) + 4, "text-anchor": isLeft ? "start" : "end" }))
       }),
       ...scene.events.map(({ events, place }) => {
         const color = plain(events[0]!.event.color, theme, theme.tones[6] ?? theme.quiet)

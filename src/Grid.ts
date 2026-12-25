@@ -172,11 +172,11 @@ export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
 /** How much of the colour a step has. The first can still be seen. */
 export const strengthOf = (step: number): string => String(Math.round((0.12 + (0.88 * (Math.abs(step) - 1)) / (steps - 1)) * 100) / 100)
 
-/** The steps from the lowest value to the highest. */
-export const rampOf = ({ high, low }: Grid): ReadonlyArray<number> => {
-  const up = Array.from({ length: steps }, (_, i) => i + 1)
-  const down = up.map((step) => -step).reverse()
-  return low < 0 && high > 0 ? [...down, ...up] : high <= 0 && low < 0 ? down : up
+/** The steps from the lowest value to the highest. With values on both sides of zero, one side may have only the first few. */
+export const rampOf = (grid: Grid): ReadonlyArray<number> => {
+  const from = grid.low < 0 ? grid.stepOf(grid.low) : 1
+  const to = grid.high > 0 ? grid.stepOf(grid.high) : grid.low < 0 ? -1 : 1
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((step) => step !== 0)
 }
 
 export interface GridScene {
@@ -202,7 +202,7 @@ const made = new WeakMap<Scene, GridScene>()
 export const sceneOf = (grid: Grid, scene: Scene): GridScene => {
   const kept = made.get(scene)
   if (kept?.grid === grid) return kept
-  const { chart, height, width, window } = scene
+  const { chart, height, letters, width, window } = scene
   const { ends, series, step, xs } = chart
   const view = { width, height, fromX: window.from, toX: window.to, fromY: 0, toY: 1 }
   const [first, last] = inView(scene)
@@ -242,7 +242,7 @@ export const sceneOf = (grid: Grid, scene: Scene): GridScene => {
       if (at !== 0) paths.set(at, (paths.get(at) ?? "") + d)
     }
   }
-  const every = Math.max(1, Math.ceil(16 / tall))
+  const every = Math.max(1, Math.ceil((16 * letters) / tall))
   const result: GridScene = {
     grid,
     scene,
@@ -250,7 +250,7 @@ export const sceneOf = (grid: Grid, scene: Scene): GridScene => {
     missing: { outline, hatching },
     yTicks: series.flatMap(({ name }, i) => {
       const place = percent((i + 0.5) / series.length)
-      return i % every === 0 ? [{ value: i, place, middle: place, text: shortened(name, longest), under: "" }] : []
+      return i % every === 0 ? [{ value: i, place, middle: place, text: shortened(name, longest / letters), under: "" }] : []
     })
   }
   made.set(scene, result)

@@ -167,7 +167,8 @@ const timeOf = (value: unknown): number => {
   // The 30th of February would become the 2nd of March.
   if (year === undefined || new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).getUTCDate() !== Number(day)) return NaN
   // With no zone in it, one computer would read it as a time in Sweden, and another as one in Japan.
-  return Date.parse(`${year}-${month}-${day}T${clock}${zone.toUpperCase()}`)
+  // Not every engine reads a zone without its colon.
+  return Date.parse(`${year}-${month}-${day}T${clock}${zone.toUpperCase().replace(/(\d\d)(\d\d)$/, "$1:$2")}`)
 }
 
 const fail = (path: string, message: string) => Result.fail(new SpecError({ path, message: `${path}: ${message}` }))
@@ -201,7 +202,13 @@ const isLocale = (locale: string): boolean => {
 const makers = { line: Charts.line, area: Charts.area, bar: Charts.bar, dot }
 
 /** What a mark or a scale cannot have. To leave it out without a word would show another chart than the one that was asked for. */
-const unfit = ({ marks, x }: ChartSpec): readonly [path: string, message: string] | undefined => {
+const unfit = ({ marks, rules = [], x, y = {} }: ChartSpec): readonly [path: string, message: string] | undefined => {
+  if (y.scale === "tens") {
+    const rule = rules.findIndex(({ to = 1, y }) => y <= 0 || to <= 0)
+    if (rule >= 0) return [`rules[${rule}].y`, "A scale of tens has no zero, and nothing below it"]
+    if (y.include?.some((value) => value <= 0) === true) return ["y.include", "A scale of tens has no zero, and nothing below it"]
+    if (y.zero === true) return ["y.zero", "A scale of tens has no zero"]
+  }
   if (x.every !== undefined && x.kind !== "time") return ["x.every", "Only times come every so often"]
   if (x.to !== undefined && x.kind === "category") return ["x.to", "A name has no end. Use a number or a time"]
   for (const [i, { curve, dash, kind, low, stack }] of marks.entries()) {
@@ -339,6 +346,7 @@ export const make = (spec: Spec): Result.Result<Drawing, SpecError> => {
       })
       return Result.succeed({ type: "heatmap", title, grid })
     }
+    if (spec.type === "ranking" && spec.hole !== undefined) return fail("hole", "Only a pie has a hole")
     const shares = Share.make(spec.rows, {
       ...more,
       words: { ...words, ...(spec.other !== undefined && { other: spec.other }) },

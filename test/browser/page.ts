@@ -116,9 +116,10 @@ const style = (text: string) => {
 }
 
 const page = {
+  style,
   lastPressed: () => pressed,
   wall: () => {
-    style(".wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px } .ec-figure { --chart-height: 5rem } body { margin: 0 }")
+    style(".wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px } .ec-figure { --chart-height: 5rem } body { margin: 0; font-family: Verdana, 'DejaVu Sans' }")
     launch(still((h) =>
       PlotGroup(h, { props: { zoom: true }, view: () => h.div.class("wall").children(Array.from({ length: 24 }, (_, i) => Figure(h, { key: String(i), props: { chart: data.latency(145, i + 1), label: `chart ${i}`, table: false } }))) })
     ))

@@ -227,7 +227,7 @@
 
   /* On paper there is no pointer, and every word has to stay black on white. */
   @media print {
-    .ec-figure { break-inside: avoid; }
+    .ec-figure { break-inside: avoid; color-scheme: only light; }
     .ec-beside, .ec-cursor, .ec-reset, .ec-details:not([open]) { display: none; }
   }
 

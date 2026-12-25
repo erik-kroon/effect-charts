@@ -52,7 +52,7 @@ export const nearest: DotKind["nearest"] = (scene, across, down) => {
   let least = reach * reach
   for (const { high } of chart.series) {
     for (let i = first; i < last; i++) {
-      const dx = (chart.xs[i]! - window.from) * sx - x
+      const dx = (chart.middles[i]! - window.from) * sx - x
       const dy = (to - high[i]!) * sy - y
       const away = dx * dx + dy * dy
       if (away <= least) {

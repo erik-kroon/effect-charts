@@ -197,7 +197,7 @@ describe("an incident", () => {
     })
     const scene = Scene.make(chart, size)
     assert.deepStrictEqual([0, 1, 2, 3, 4].map((at) => Scene.read(scene, at)!.periods.map(({ name }) => name)), [[], ["Incident 431"], ["Incident 431"], [], ["Slow"]])
-    assert.strictEqual(spokenOf(Scene.read(scene, 2)!), "2, A: 2, Incident 431, Release")
+    assert.strictEqual(spokenOf(Scene.read(scene, 2)!, chart.words), "2, A: 2, Incident 431, Release")
   })
 })
 

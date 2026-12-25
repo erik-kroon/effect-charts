@@ -82,6 +82,8 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Shares => {
   const own = typeof format === "object" ? format.write : format
   const write = (value: number) => (own ?? numberText(locale))(value)
   const percent = numberFormat(locale, { style: "percent", maximumFractionDigits: 1 })
+  // A very small part is not no part.
+  const tiny = numberFormat(locale, { style: "percent", maximumSignificantDigits: 1 })
   const seen = new Set<string>()
   const read = Array.from(rows, (row, index) => {
     const given = options.value(row, index)
@@ -112,7 +114,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Shares => {
       return {
         ...each,
         part,
-        partText: each.value === null ? "" : percent.format(part),
+        partText: each.value === null ? "" : (part > 0 && part < 0.0005 ? tiny : percent).format(part),
         tone: isMany && index === shown.length - 1 ? 0 : (index % 8) + 1
       }
     }),

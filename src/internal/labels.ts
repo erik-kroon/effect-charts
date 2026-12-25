@@ -69,10 +69,15 @@ export const chosen = (candidates: (most: number) => Iterable<Candidate>, window
 
 /** A name that has room in some pixels. It is whole where it is read. */
 export const shortened = (name: string, room: number): string => {
-  if (widthOf(name) <= room) return name
-  let end = name.length
-  while (end > 1 && widthOf(name.slice(0, end)) > room - 12) end--
-  return `${name.slice(0, end).trimEnd()}…`
+  let width = 0
+  let kept = ""
+  // Letter by letter, and no further than there is room: a name can be a whole letter long.
+  for (const letter of name) {
+    width += widthOf(letter)
+    if (width > room) return `${kept.trimEnd()}…`
+    if (width <= room - 12 || kept === "") kept += letter
+  }
+  return name
 }
 
 const hasEstimate = ({ estimated, estimateName }: Series): boolean => estimated !== undefined && estimateName !== undefined

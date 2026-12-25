@@ -89,10 +89,20 @@ describe("a chart in a zone", () => {
 
   it("reads a million times without waiting", () => {
     const xs = Float64Array.from({ length: 1_000_000 }, (_, i) => days[0]! + i * 60_000)
-    const from = performance.now()
-    const made = Chart.make(xs, { x: Chart.time(xs), zone: Zone.make("America/New_York"), marks: [] })
-    assert.strictEqual(made.textAt(0), "Mar 27, 2026, 7:00 PM")
-    assert.isBelow(performance.now() - from, 400)
+    // To ask what a clock shows is what takes time, so it is counted. A test with a stopwatch fails on a computer that does much else.
+    const { formatToParts } = Intl.DateTimeFormat.prototype
+    let asked = 0
+    Intl.DateTimeFormat.prototype.formatToParts = function(...parts) {
+      asked++
+      return formatToParts.apply(this, parts)
+    }
+    try {
+      const made = Chart.make(xs, { x: Chart.time(xs), zone: Zone.make("America/New_York"), marks: [] })
+      assert.strictEqual(made.textAt(0), "Mar 27, 2026, 7:00 PM")
+    } finally {
+      Intl.DateTimeFormat.prototype.formatToParts = formatToParts
+    }
+    assert.isTrue(asked > 0 && asked < 1000, `${asked}`)
   })
 
   it("is in UTC without one", () => {

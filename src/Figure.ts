@@ -92,7 +92,7 @@ export const Figure = Html.component({
                     h,
                     reading.place,
                     isLinked && !isHere
-                      ? h.p.class("ec-chip").children(...Draw.brief(h, reading, scene.width))
+                      ? h.p.class("ec-chip").children(...Draw.brief(h, reading, scene.width / scene.letters))
                       : h.div.class("ec-reading").children(...Draw.readout(h, reading, words, near))
                   )
             ),
