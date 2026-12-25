@@ -191,7 +191,7 @@ in a local copy, with the look they had. The code is Maple's, so it is not in th
 | Also | Result |
 | --- | --- |
 | Chrome, Firefox and Safari's engine | Every check passes in CI |
-| Planted mistakes | 62, and each is found |
+| Planted mistakes | 66, and each is found |
 | One cursor on 20 charts | 1.0 ms of script, style and layout for each move on a Mac, and 2.8 ms on a CI runner. By the clock, 95 of 100 moves took under 3.4 ms on a very busy Mac, **over the limit** of 2 |
 | Size | **Over the limit**: 17 KiB against 14, and 14 against 11 for the behaviour alone |
 | A phone, a screen reader, Maple's other pages | **Not tried** |
