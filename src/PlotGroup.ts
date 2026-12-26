@@ -4,7 +4,7 @@
  *
  * ```ts
  * PlotGroup(h, {
- *   props: { zoom: true },
+ *   props: { zoom },
  *   onEmit: (event) => (event._tag === "Zoomed" ? Message.ChosePeriod({ window: event.window }) : undefined),
  *   view: () => h.div.children(LatencyChart(h, { key: "latency" }), ErrorChart(h, { key: "errors" }))
  * })
@@ -21,8 +21,9 @@
 import * as Schema from "effect/Schema"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
+import { brief } from "./Draw.ts"
 import type { Shared as SharedLook } from "./internal/look.ts"
-import { GroupKey, GroupMessage, groupName, KindSchema, Report, Shared, WindowSchema } from "./internal/look.ts"
+import { GroupKey, GroupMessage, groupName, KindSchema, Report, Shared, WindowSchema, ZoomProp } from "./internal/look.ts"
 import { isSame, partOf, union } from "./internal/zoom.ts"
 
 export const GroupEvents = UiSchema.TaggedEnum({
@@ -33,8 +34,8 @@ export const GroupEvents = UiSchema.TaggedEnum({
 })
 
 export const GroupProps = Schema.Struct({
-  /** Whether a person can zoom. */
-  zoom: Schema.optionalKey(Schema.Boolean),
+  /** Whether a person can zoom: `zoom`, which brings all that it needs. */
+  zoom: ZoomProp,
   /** The part of x to show, when you decide it. `null` is all of it. Without this, the group keeps what a person chose. */
   window: Schema.optionalKey(Schema.UndefinedOr(Schema.NullOr(WindowSchema)))
 })
@@ -58,7 +59,8 @@ const togetherOf = (props: GroupProps, model: GroupModel, plots: Plots): SharedL
   const latest = own.reduce<Plots[number] | undefined>((last, plot) => (plot.x !== null && plot.turn > (last?.turn ?? 0) ? plot : last), undefined)
   return {
     kind,
-    zoom: props.zoom === true,
+    zoom: props.zoom || undefined,
+    brief,
     // When a chart over time comes into a group of numbers, what was chosen among the numbers is no time.
     window: props.window !== undefined ? props.window : model.kind === kind ? partOf(model.window, whole) : null,
     x: latest?.x ?? null,

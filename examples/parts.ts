@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import type { AroundPart, Still, Tooltip } from "effect-charts"
-import { Chart, Draw, Figure, figureOf, Format, Paint, Scene } from "effect-charts"
+import { Chart, Draw, Figure, figureOf, Format, Notes, Paint, Scene } from "effect-charts"
 
 interface Day {
   readonly at: Date
@@ -18,7 +18,7 @@ export const chartOf = (days: ReadonlyArray<Day>, goal: number) =>
       Chart.bar({ name: "Result", y: (day) => day.result, color: (day) => (day.result < 0 ? "critical" : undefined), radius: 2 }),
       Chart.area({ name: "Sales", y: (day) => day.sales, curve: "smooth", paint: [Paint.fade(), glow, Paint.points({ shape: "diamond" }), Paint.labels({ which: "highest" })] })
     ],
-    rules: [{ name: "Goal", y: goal, color: "good" }]
+    notes: Notes.make({ rules: [{ name: "Goal", y: goal, color: "good" }] })
   })
 
 // A paint of your own gets what is drawn already, and gives back what to draw.

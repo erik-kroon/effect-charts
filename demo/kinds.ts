@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect"
-import { Bins, Chart, Dots, Format, Grid, Log, Shares, Spec, Zone } from "../src/index.ts"
+import { Bins, Chart, Dots, Format, Grid, Log, Notes, Shares, Spec, Zone } from "../src/index.ts"
 
 // One working example for each kind of chart that Maple draws, by the names that it has for them. All data is made up.
 
@@ -117,7 +117,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
       ...byHour,
       y: { step: 1 },
       marks: [Chart.bar({ name: "Times", color: "#e23d3e", y: (_, i) => (i > 14 && i < 30 ? Math.round(8 * some(i, 3)) : 0) })],
-      events: [{ name: "Came back in release 41", at: hours[15]!, color: "#e23d3e" }, { name: "Fixed in release 42", at: hours[30]!, color: "#008a17" }]
+      notes: Notes.make({ events: [{ name: "Came back in release 41", at: hours[15]!, color: "#e23d3e" }, { name: "Fixed in release 42", at: hours[30]!, color: "#008a17" }] })
     }))
   },
   {
@@ -133,8 +133,10 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
       ...byHour,
       y: { format: Format.bytes(locale) },
       marks: ["web", "worker", "proxy"].map((name, k) => Chart.area({ name, stack: "memory", y: (_, i) => [740, 420, 90][k]! * 1024 ** 2 * (0.8 + 0.4 * daily(i, k)) })),
-      rules: [{ name: "Limit", y: 1.75 * 1024 ** 3 }],
-      events: [{ name: "Deploy 7f3a", at: hours[30]! }]
+      notes: Notes.make({
+        rules: [{ name: "Limit", y: 1.75 * 1024 ** 3 }],
+        events: [{ name: "Deploy 7f3a", at: hours[30]! }]
+      })
     }))
   },
   {
@@ -184,8 +186,10 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
       ...byHour,
       y: { format: Format.percent(locale) },
       marks: [Chart.line({ name: "Error rate", y: (_, i) => (i > 36 && i < 40 ? null : 0.01 + (i > 18 && i < 27 ? 0.06 : 0.012) * some(i, 8)) })],
-      rules: [{ name: "Critical", y: 0.05, color: "critical" }, { name: "Warning", y: 0.03, color: "warning" }, { name: "Usual", y: 0.004, to: 0.02, color: "good" }],
-      periods: [{ name: "Incident", from: hours[20]!, to: hours[27]!, color: "#e23d3e" }, { name: "Held back", from: hours[8]!, to: hours[12]! }]
+      notes: Notes.make({
+        rules: [{ name: "Critical", y: 0.05, color: "critical" }, { name: "Warning", y: 0.03, color: "warning" }, { name: "Usual", y: 0.004, to: 0.02, color: "good" }],
+        periods: [{ name: "Incident", from: hours[20]!, to: hours[27]!, color: "#e23d3e" }, { name: "Held back", from: hours[8]!, to: hours[12]! }]
+      })
     }))
   },
   {
@@ -213,7 +217,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
       ...byHour,
       y: { format: (value, exactness) => milliseconds.write(value * 1000, exactness) },
       marks: [Chart.line({ name: "Lag", y: (_, i) => (i > 30 && i < 34 ? null : 0.2 + (i === 12 ? 4 : 0.5) * some(i, 11)) })],
-      events: [{ name: "New replica", at: hours[34]! }]
+      notes: Notes.make({ events: [{ name: "New replica", at: hours[34]! }] })
     }))
   },
   {
@@ -221,8 +225,10 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
     drawing: chart("A sudden rise in errors", Chart.make(hours, {
       ...byHour,
       marks: [Chart.area({ name: "Errors", y: (_, i) => Math.round((i > 28 && i < 37 ? 160 : 28) * (0.7 + 0.6 * some(i, 12))) })],
-      rules: [{ name: "Threshold", y: 90, color: "#e23d3e" }, { name: "Usual", y: 27 }],
-      periods: [{ name: "Anomaly", from: hours[29]!, to: hours[37]!, color: "#e23d3e" }]
+      notes: Notes.make({
+        rules: [{ name: "Threshold", y: 90, color: "#e23d3e" }, { name: "Usual", y: 27 }],
+        periods: [{ name: "Anomaly", from: hours[29]!, to: hours[37]!, color: "#e23d3e" }]
+      })
     }))
   },
   {
@@ -233,7 +239,7 @@ export const kinds: ReadonlyArray<{ readonly kind: string; readonly drawing: Spe
       marks: cost.map(([name, rate], k) =>
         Chart.area({ name, stack: "cost", y: (_, i) => Math.round(spent(i, rate, k)), estimate: { name: "Expected", when: (_, i) => i > 19 } })
       ),
-      rules: [{ name: "Budget", y: 200 }],
+      notes: Notes.make({ rules: [{ name: "Budget", y: 200 }] }),
       locale
     }))
   },

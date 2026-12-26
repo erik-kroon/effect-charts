@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Bins, Chart, Draw, Figure, Followed, Format, Grid, Heatmap, PlotEvents, PlotGroup, Scene, Zone } from "../src/index.ts"
+import { Bins, Chart, Draw, Figure, Followed, Format, Grid, Heatmap, Notes, PlotEvents, PlotGroup, Scene, Zone, zoom } from "../src/index.ts"
 import { hear } from "./follow.ts"
 import { placesOf } from "./places.ts"
 
@@ -71,11 +71,11 @@ describe("dates", () => {
   it("have what happened at the day that it was there, and not in Greenwich", () => {
     // Eight in the evening of the 2nd in New York is the 3rd in Greenwich.
     const evening = new Date("2026-12-03T01:00:00Z")
-    assert.deepStrictEqual(saidBy(of("America/New_York", { events: [{ name: "Release", at: evening }] })), ["", "Release", ""])
+    assert.deepStrictEqual(saidBy(of("America/New_York", { notes: Notes.make({ events: [{ name: "Release", at: evening }] }) })), ["", "Release", ""])
     // From a date up to a time some days after it.
-    assert.deepStrictEqual(saidBy(of("America/New_York", { periods: [{ name: "Sale", from: new Date("2026-12-02"), to: new Date("2026-12-03T20:00:00Z") }] })), ["", "Sale", "Sale"])
+    assert.deepStrictEqual(saidBy(of("America/New_York", { notes: Notes.make({ periods: [{ name: "Sale", from: new Date("2026-12-02"), to: new Date("2026-12-03T20:00:00Z") }] }) })), ["", "Sale", "Sale"])
     // Two hours from seven in the evening there start at midnight in Greenwich, and that is no date.
-    assert.deepStrictEqual(saidBy(of("America/New_York", { periods: [{ name: "Incident", from: new Date("2026-12-02"), to: new Date("2026-12-02T02:00:00Z") }] })), ["Incident", "", ""])
+    assert.deepStrictEqual(saidBy(of("America/New_York", { notes: Notes.make({ periods: [{ name: "Incident", from: new Date("2026-12-02"), to: new Date("2026-12-02T02:00:00Z") }] }) })), ["Incident", "", ""])
   })
 
   it("are one day also when there is one row so far, and it is the first of a month", () => {
@@ -111,32 +111,32 @@ describe("what happened", () => {
     Chart.make(Array.from({ length: count }, (_, i) => start + i * step), { x: Chart.time((at) => at, options), marks: [Chart.line({ name: "A", y: () => 1 })], ...about })
 
   it("in the afternoon of a day is said at that day, and not at the next one", () => {
-    assert.deepStrictEqual(saidBy(of(day, 4, { events: [{ name: "Release", at: start + day + 20 * hour }] })), ["", "Release", "", ""])
-    const months = Chart.make([0, 1, 2, 3].map((i) => Date.UTC(2026, i)), { x: Chart.time((at) => at), marks: [Chart.line({ name: "A", y: () => 1 })], periods: [{ name: "Incident", from: Date.UTC(2026, 2, 20), to: Date.UTC(2026, 2, 28) }] })
+    assert.deepStrictEqual(saidBy(of(day, 4, { notes: Notes.make({ events: [{ name: "Release", at: start + day + 20 * hour }] }) })), ["", "Release", "", ""])
+    const months = Chart.make([0, 1, 2, 3].map((i) => Date.UTC(2026, i)), { x: Chart.time((at) => at), marks: [Chart.line({ name: "A", y: () => 1 })], notes: Notes.make({ periods: [{ name: "Incident", from: Date.UTC(2026, 2, 20), to: Date.UTC(2026, 2, 28) }] }) })
     assert.deepStrictEqual(saidBy(months), ["", "", "Incident", ""])
   })
 
   it("between two rows is said at the nearest one", () => {
-    assert.deepStrictEqual(saidBy(of(hour, 6, { periods: [{ name: "Incident", from: start + 3.25 * hour, to: start + 3.6 * hour }] })), ["", "", "", "Incident", "", ""])
+    assert.deepStrictEqual(saidBy(of(hour, 6, { notes: Notes.make({ periods: [{ name: "Incident", from: start + 3.25 * hour, to: start + 3.6 * hour }] }) })), ["", "", "", "Incident", "", ""])
   })
 
   it("long before the rows or after them is said at none", () => {
     const events = [{ name: "Before", at: start - 365 * day }, { name: "After", at: start + 365 * day }]
     const periods = [{ name: "Long ago", from: start - 9 * day, to: start - 8 * day }]
-    assert.deepStrictEqual(saidBy(of(hour, 3, { events, periods })), ["", "", ""])
+    assert.deepStrictEqual(saidBy(of(hour, 3, { notes: Notes.make({ events, periods }) })), ["", "", ""])
   })
 
   it("in one bin is not said in the ones that only touch it", () => {
-    assert.deepStrictEqual(saidBy(of(hour, 5, { periods: [{ name: "Incident", from: start + 2 * hour, to: start + 3 * hour }] }, { to: (at) => at + hour })), ["", "", "Incident", "", ""])
+    assert.deepStrictEqual(saidBy(of(hour, 5, { notes: Notes.make({ periods: [{ name: "Incident", from: start + 2 * hour, to: start + 3 * hour }] }) }, { to: (at) => at + hour })), ["", "", "Incident", "", ""])
   })
 
   it("between two bins is not said in the one that ended before it", () => {
-    const chart = Chart.make([0, 5, 6], { x: Chart.number((at) => at, { to: (at) => at + 1 }), marks: [Chart.bar({ name: "A", y: () => 1 })], periods: [{ name: "Incident", from: 1, to: 5.5 }] })
+    const chart = Chart.make([0, 5, 6], { x: Chart.number((at) => at, { to: (at) => at + 1 }), marks: [Chart.bar({ name: "A", y: () => 1 })], notes: Notes.make({ periods: [{ name: "Incident", from: 1, to: 5.5 }] }) })
     assert.deepStrictEqual(saidBy(chart), ["", "Incident", ""])
   })
 
   it("is said at a row in view, also when the row that is nearest to it is not", () => {
-    const chart = of(hour, 9, { periods: [{ name: "Incident", from: start + 4.6 * hour, to: start + 5.5 * hour }] })
+    const chart = of(hour, 9, { notes: Notes.make({ periods: [{ name: "Incident", from: start + 4.6 * hour, to: start + 5.5 * hour }] }) })
     assert.deepStrictEqual(saidBy(chart, { from: start + 2 * hour, to: start + 4.9 * hour }), ["", "", "Incident"])
   })
 })
@@ -144,9 +144,9 @@ describe("what happened", () => {
 describe("the words of a chart", () => {
   it("are the same for a limit in the table and in the plot", () =>
     Effect.gen(function*() {
-      const chart = Chart.make([1, 2], { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (at) => at })], rules: [{ name: "Usual", y: 0.5, to: 0.2 }] })
-      const Notes = Html.component({ name: "Notes", model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: ($) => $.model, view: (h) => h.div.children(Draw.notes(h, chart)) })
-      const { html } = yield* HtmlServer.renderToHtml(Notes, {}, { budget: 0 })
+      const chart = Chart.make([1, 2], { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (at) => at })], notes: Notes.make({ rules: [{ name: "Usual", y: 0.5, to: 0.2 }] }) })
+      const List = Html.component({ name: "List", model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: ($) => $.model, view: (h) => h.div.children(Draw.notes(h, chart)) })
+      const { html } = yield* HtmlServer.renderToHtml(List, {}, { budget: 0 })
       assert.include(html, "Usual: 0.2 – 0.5")
       assert.strictEqual(Scene.make(chart, size).rules[0]!.words, "Usual 0.2 – 0.5")
     }).pipe(Effect.runPromise))
@@ -180,8 +180,8 @@ describe("the words of a chart", () => {
   })
 
   it("of two limits are never on each other, and a long name is cut and its value is not", () => {
-    const chart = Chart.make([0, 1100], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value })], rules: [{ name: "Agreed budget for 2026", y: 1000 }, { name: "Last year", y: 990 }] })
-    const flat = Chart.make([0, 0], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value })], rules: chart.rules })
+    const chart = Chart.make([0, 1100], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value })], notes: Notes.make({ rules: [{ name: "Agreed budget for 2026", y: 1000 }, { name: "Last year", y: 990 }] }) })
+    const flat = Chart.make([0, 0], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value })], notes: Notes.make({ rules: chart.rules }) })
     const [one, other] = Scene.make(flat, { width: 240, height: 200 }).rules
     assert.isAtLeast(Math.abs(one!.middle! - other!.middle!) * 2, 13)
     const narrow = Scene.make(chart, { width: 120, height: 200 }).rules[0]!.words
@@ -202,9 +202,9 @@ describe("what is given wrong", () => {
   })
 
   it("is counted when it is one wrong date among many", () => {
-    assert.strictEqual(of({ events: [{ name: "Release", at: new Date("nothing") }, { name: "Other", at: Date.UTC(2026, 0, 1) }] }).skipped, 1)
+    assert.strictEqual(of({ notes: Notes.make({ events: [{ name: "Release", at: new Date("nothing") }, { name: "Other", at: Date.UTC(2026, 0, 1) }] }) }).skipped, 1)
     // An incident that ends before it starts is one odd row in a database, and no reason for a page to break.
-    assert.strictEqual(of({ periods: [{ name: "Sale", from: 5, to: 1 }] }).skipped, 1)
+    assert.strictEqual(of({ notes: Notes.make({ periods: [{ name: "Sale", from: 5, to: 1 }] }) }).skipped, 1)
   })
 })
 
@@ -257,7 +257,7 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
     Html.component({ name: "Pair", model: Schema.Null, message: Schema.Never }).make({
       init: () => null,
       update: ($) => $.model,
-      view: (h) => PlotGroup(h, { props: { zoom: true }, view: () => h.div.children(
+      view: (h) => PlotGroup(h, { props: { zoom }, view: () => h.div.children(
         h.div.class("one").children(Figure(h, { key: "one", props: { chart: one, label: "one" } })),
         h.div.class("two").children(Figure(h, { key: "two", props: { chart: two, label: "two" } }))) })
     })
@@ -304,7 +304,7 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
       const Live = Html.component({ name: "Live", model: Schema.Number, message: Message }).make({
         init: () => 0,
         update: ($, message) => (message._tag === "Ticked" ? $.model + 1 : (all.push(message.tag), $.model)),
-        view: (h, from) => h.div.children(h.button.class("tick").on("click", Message.Ticked()).children("Tick"), Figure(h, { props: { chart: of(from, from + 100), label: "live", zoom: true }, onEmit: ({ _tag }) => Message.Heard({ tag: _tag }) }))
+        view: (h, from) => h.div.children(h.button.class("tick").on("click", Message.Ticked()).children("Tick"), Figure(h, { props: { chart: of(from, from + 100), label: "live", zoom }, onEmit: ({ _tag }) => Message.Heard({ tag: _tag }) }))
       })
       const play = yield* HtmlPlay.make(Live, {})
       const tap = Effect.andThen(hear(play, Followed.Moved({ across: 0.5, down: 0.5 })), hear(play, Followed.Pressed({ across: 0.5, down: 0.5, isTouch: true })))

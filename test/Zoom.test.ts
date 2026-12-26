@@ -3,8 +3,8 @@ import { Effect, Schema } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Html } from "effect/ui/html"
 import { Locator, TestHost } from "effect/ui/testing"
-import * as zoom from "../src/internal/zoom.ts"
-import { Chart, Figure, Followed, GroupEvents, hiddenAfter, Plot, PlotEvents, PlotGroup } from "../src/index.ts"
+import * as zooming from "../src/Zoom.ts"
+import { Chart, Figure, Followed, GroupEvents, hiddenAfter, Plot, PlotEvents, PlotGroup, zoom } from "../src/index.ts"
 import { hear } from "./follow.ts"
 
 const Real = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
@@ -12,13 +12,13 @@ const Real = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }
 describe("a window", () => {
   it.prop("never leaves the whole, is never too small, and is null for all of it", [Real, Real, Real, Schema.Literals([0.001, 0.5, 2, 50])], ([one, other, at, by]) => {
     const whole = { from: -100, to: 100 }
-    const next = zoom.kept(zoom.scaled({ from: Math.min(one, other), to: Math.max(one, other) }, at, by), whole, 5)
+    const next = zooming.kept(zooming.scaled({ from: Math.min(one, other), to: Math.max(one, other) }, at, by), whole, 5)
     if (next === null) return
     assert.isTrue(next.from >= -100 && next.to <= 100 + 1e-9 && next.to - next.from >= 5 - 1e-9 && next.to - next.from < 200)
   })
 
   it("keeps the place under the pointer where it is", () => {
-    const next = zoom.scaled({ from: 0, to: 100 }, 25, 0.5)
+    const next = zooming.scaled({ from: 0, to: 100 }, 25, 0.5)
     assert.strictEqual((25 - next.from) / (next.to - next.from), 0.25)
   })
 })
@@ -28,7 +28,7 @@ const at = (count: number, from = 0) =>
 const chart = at(101)
 const plotOf = (name: string) => HtmlLocator.role("slider", { name })
 const plot = plotOf("one")
-const props = { chart, label: "one", zoom: true }
+const props = { chart, label: "one", zoom }
 const reading = Locator.className("ec-reading")
 const zoomed = (from: number, to: number) => PlotEvents.Zoomed({ window: { from, to } })
 const tickOf = (text: string) => Locator.and(Locator.className("ec-tick"), Locator.text(text))
@@ -124,7 +124,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
     update: ($, message) => $.emit(message),
     view: (h) =>
       PlotGroup(h, {
-        props: { zoom: true },
+        props: { zoom },
         onEmit: (event) => ({ told: event }),
         view: () => h.div.children(
           h.div.class("one").children(Figure(h, { key: "one", props: { chart, label: "one" } })),

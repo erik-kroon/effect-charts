@@ -1,4 +1,4 @@
-import { Chart, Format, Grid, Log, Shares, Svg, Zone } from "../../src/index.ts"
+import { Chart, Format, Grid, Log, Notes, Shares, Svg, Zone } from "../../src/index.ts"
 
 // Images with everything in them, that nobody would think of. The same ones on every run.
 
@@ -34,7 +34,7 @@ const imageOf = (seed: number): readonly [what: string, image: string] => {
     }),
     events: some(3).map((name) => ({ name, at: at(upTo(count)) }))
   }
-  const about = { locale, zone: Zone.make("Europe/Stockholm"), ...happened }
+  const about = { locale, zone: Zone.make("Europe/Stockholm"), notes: Notes.make(happened) }
   const what = `${seed}`
   const kind = pick(["chart", "chart", "bars", "heatmap", "pie", "ranking"])
   if (kind === "pie" || kind === "ranking") {
@@ -61,7 +61,7 @@ const imageOf = (seed: number): readonly [what: string, image: string] => {
       const mark = { name: `${pick(names)} ${k}`, y: ({ values }: (typeof rows)[number]) => values[k]! * (k === 0 && !isLog && random() < 0.4 ? sign : 1) }
       return isBars ? Chart.bar(mark) : pick([Chart.line, Chart.bar])(mark)
     }),
-    rules: some(2).map((name) => ({ name, y: Math.round(amount() * 100) / 100 + 0.01 }))
+    notes: Notes.make({ ...happened, rules: some(2).map((name) => ({ name, y: Math.round(amount() * 100) / 100 + 0.01 })) })
   })
 
   return [`${what} ${kind}`, Svg.chart(chart, options)]

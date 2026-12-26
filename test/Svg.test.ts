@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as data from "../demo/data.ts"
-import { Chart, Grid, Shares, Svg, Theme } from "../src/index.ts"
+import { Chart, Grid, Notes, Shares, Svg, Theme } from "../src/index.ts"
 import { assertXml } from "./xml.ts"
 
 const x = Chart.number<number>((_, i) => i)
@@ -15,7 +15,7 @@ describe("a chart as an image", () => {
   })
 
   it("does not take a colour that means something only in a page, or that is no colour", () => {
-    const of = (color: string) => Svg.chart(Chart.make([1, 2], { x, marks: [Chart.line({ name: "A", y: (y) => y, color })], rules: [{ name: "R", y: 1, color }] }), { title: "T" })
+    const of = (color: string) => Svg.chart(Chart.make([1, 2], { x, marks: [Chart.line({ name: "A", y: (y) => y, color })], notes: Notes.make({ rules: [{ name: "R", y: 1, color }] }) }), { title: "T" })
     assert.include(of("var(--brand)"), `stroke="${Theme.standard.colors[0]!.light}"`)
     assert.notInclude(of("url(https://example.com)"), "example")
     // Not every reader of SVG knows this one, so it is a number that all of them do.
@@ -56,8 +56,10 @@ describe("a chart as an image", () => {
     const chart = Chart.make([0, 1, 2, 3], {
       x,
       marks: [Chart.line({ name: "A", y: (y) => y })],
-      periods: [{ name: "Incident 431", from: 1, to: 2, color: "critical" }],
-      events: [{ name: "Release 2.14.0", at: 1.05 }, { name: "Release 2.14.1", at: 1.1 }]
+      notes: Notes.make({
+        periods: [{ name: "Incident 431", from: 1, to: 2, color: "critical" }],
+        events: [{ name: "Release 2.14.0", at: 1.05 }, { name: "Release 2.14.1", at: 1.1 }]
+      })
     })
     const image = Svg.chart(chart, { title: "T", width: 500 })
     assertXml(image)
@@ -116,8 +118,10 @@ describe("the words of an image", () => {
     const chart = Chart.make([1, 2, 3], {
       x: Chart.number((at) => at),
       marks: [Chart.line({ name: "A", y: (at) => at }), Chart.line({ name: "B", y: (at) => at })],
-      periods: [{ name: "Incident", from: 1, to: 2, color: "critical" }],
-      events: [{ name: "Release", at: 2, color: "warning" }]
+      notes: Notes.make({
+        periods: [{ name: "Incident", from: 1, to: 2, color: "critical" }],
+        events: [{ name: "Release", at: 2, color: "warning" }]
+      })
     })
     for (const scheme of ["light", "dark"] as const) {
       const { quiet, surface } = Theme.standard
@@ -130,7 +134,7 @@ describe("the words of an image", () => {
 
   it("name what happened over a heatmap too", () => {
     const cells = [0, 1, 2].map((i) => ({ at: i * 3_600_000, i }))
-    const grid = Grid.make(cells, { column: Chart.time(({ at }) => at), row: () => "A", value: ({ i }) => i, periods: [{ name: "Incident", from: 0, to: 3_600_000 }], events: [{ name: "Release", at: 7_200_000 }] })
+    const grid = Grid.make(cells, { column: Chart.time(({ at }) => at), row: () => "A", value: ({ i }) => i, notes: Notes.make({ periods: [{ name: "Incident", from: 0, to: 3_600_000 }], events: [{ name: "Release", at: 7_200_000 }] }) })
     const image = Svg.heatmap(grid, { title: "T" })
     assert.isTrue(image.includes(">Incident</text>") && image.includes(">Release</text>"))
   })

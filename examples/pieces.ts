@@ -2,7 +2,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { Bins, Chart, Figure, Format, Grid, Ranking, type Shares, Zone } from "effect-charts"
+import { Bins, Chart, Figure, Format, Grid, Notes, Ranking, type Shares, Zone, zoom } from "effect-charts"
 
 interface Row {
   readonly at: Date
@@ -53,11 +53,13 @@ export const against = (x: Chart.X<Row>, marks: ReadonlyArray<Chart.Mark<Row>>) 
   Chart.make(rows, {
     x,
     marks,
-    // A line at a value, or with `to` a field between two.
-    rules: [{ name: "Limit", y: 0.8, color: "critical" }, { name: "Usual", y: 0.2, to: 0.5, color: "good" }],
-    // From one place on x to another. `Infinity` is a period that has not ended.
-    periods: [{ name: "Incident 431", from: new Date("2026-12-24T10:00Z"), to: Infinity, color: "critical" }],
-    events: [{ name: "Release 2.14", at: new Date("2026-12-24T09:40Z") }]
+    notes: Notes.make({
+      // A line at a value, or with `to` a field between two.
+      rules: [{ name: "Limit", y: 0.8, color: "critical" }, { name: "Usual", y: 0.2, to: 0.5, color: "good" }],
+      // From one place on x to another. `Infinity` is a period that has not ended.
+      periods: [{ name: "Incident 431", from: new Date("2026-12-24T10:00Z"), to: Infinity, color: "critical" }],
+      events: [{ name: "Release 2.14", at: new Date("2026-12-24T09:40Z") }]
+    })
   })
 
 export const customers = (h: Html.H<typeof Message.Type>, shares: Shares.Shares) =>
@@ -65,7 +67,7 @@ export const customers = (h: Html.H<typeof Message.Type>, shares: Shares.Shares)
 
 export const pressed = (h: Html.H<typeof Message.Type>, chart: Chart.Chart) =>
   Figure(h, {
-    props: { chart, label: "Latency", zoom: true },
+    props: { chart, label: "Latency", zoom },
     onEmit: (event) => (event._tag === "Pressed" ? Message.OpenedTraces({ at: event.x, service: event.name }) : undefined)
   })
 
@@ -117,6 +119,6 @@ export const cashPerMonth = (rows: ReadonlyArray<Month>) => {
     x: Chart.time((row) => row.at, { every: "month" }),
     y: { format: Format.money("sv-SE", "SEK") },
     marks: [Chart.line({ name: "Cash", y: (row) => row.cash, estimate: { name: "Forecast", when: (row) => row.isForecast } })],
-    rules: [{ name: "Least", y: 100_000, color: "critical" }]
+    notes: Notes.make({ rules: [{ name: "Least", y: 100_000, color: "critical" }] })
   })
 }

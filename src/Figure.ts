@@ -106,9 +106,12 @@ export const FigureProps = Schema.Struct({
 })
 export type FigureProps = typeof FigureProps.Type
 
-type StillNames = "yAxis" | "xAxis" | "grid" | "periods" | "rules" | "events" | "under" | "over" | "marks"
+type StillNames = "yAxis" | "xAxis" | "grid" | "under" | "over" | "marks"
 
-/** The parts of a figure. What is not there is left out, unless the page gives it as a prop. */
+/**
+ * The parts of a figure. What is not there is left out, unless the page gives it as a prop. Limits, periods and events are not among them: the
+ * notes of a chart bring their own drawing, so every figure has them.
+ */
 export type Parts =
   & { readonly [K in "legend" | "table"]?: AroundPart }
   & { readonly [K in StillNames]?: Still }
@@ -141,12 +144,12 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
     // Only what `Plot` draws is drawn again when the pointer moves. The names and the table stand outside it.
     view: (h, { isTableOpen, pointed, ...model }) => {
       const {
-        cursor = own.cursor, events = own.events, fills = false, grid = own.grid, legend, marks = own.marks, over = own.over, periods = own.periods,
-        reset: hasReset = true, rules = own.rules, table = true, tooltip = own.tooltip, under = own.under, values = false, xAxis = own.xAxis,
+        cursor = own.cursor, events, fills = false, grid = own.grid, legend, marks = own.marks, over = own.over, periods,
+        reset: hasReset = true, rules, table = true, tooltip = own.tooltip, under = own.under, values = false, xAxis = own.xAxis,
         yAxis = own.yAxis, ...props
       } = h.props
       const { chart, label } = props
-      const { words, y } = chart
+      const { notes, words, y } = chart
       // New data can have other marks than the ones that a person has hidden.
       const { hidden } = chart.without(model.hidden)
       const lit = pointed !== null && !hidden.includes(pointed) ? pointed : undefined
@@ -168,18 +171,18 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
         Plot(h, {
           props: { ...props, hidden },
           onEmit: (event) => FigureMessage.EmittedPlot({ event }),
-          view: ({ area, cursor: place, isHere, isLinked, isMarking, isZoomed, marked, near, reading, reset, scene }) =>
+          view: ({ area, brief, cursor: place, isLinked, isMarking, isZoomed, marked, near, reading, reset, scene, zoom }) =>
             h.div.class("ec-frame").attr("data-y", y.side === "right" ? "right" : undefined).children(
               still(yAxis, scene),
               area(h.div.class("ec-plot")).children(
                 h.svg.attrs({ width: "100%", height: "100%", overflow: "visible", "aria-hidden": "true" }).children(
-                  still(periods, scene, scene.periods.length > 0),
+                  still(periods ?? notes?.periods, scene, scene.periods.length > 0),
                   still(grid, scene),
                   still(under, scene),
                   reading !== undefined && cursor !== false && Draw.band(h, reading),
                   marks === false ? false : marks === undefined ? h.lazy(Draw.marks, scene, lit) : still(marks, scene),
-                  still(rules, scene, scene.rules.length > 0),
-                  still(events, scene, scene.events.length > 0),
+                  still(rules ?? notes?.rules, scene, scene.rules.length > 0),
+                  still(events ?? notes?.events, scene, scene.events.length > 0),
                   Draw.isPainted(scene.chart) && h.lazy(Draw.painted, scene),
                   still(over, scene)
                 ),
@@ -187,18 +190,18 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
                 (place !== undefined || marked !== undefined) &&
                   h.svg.key("over").class("ec-over").attrs({ width: "100%", height: "100%", overflow: "visible", "aria-hidden": "true" }).children(
                     ...(cursor === false || cursor === undefined ? [] : reading !== undefined ? Draw.listOf(cursor(quiet, reading, words, near)) : place !== undefined ? [Draw.place(h, place)] : []),
-                    marked !== undefined && Draw.marked(h, marked)
+                    marked !== undefined && zoom!.marked(h, marked)
                   ),
                 scene.isEmpty && h.p.key("empty").class("ec-empty").children(words.empty),
                 // While a part is marked, what matters is which part. On a chart beside the one that is read, only the values are new.
                 marked !== undefined
-                  ? isMarking && marked.text !== "" && Draw.centred(h, marked.from + marked.width / 2, h.p.class("ec-part").children(marked.text))
+                  ? isMarking && zoom!.part(h, marked)
                   : reading !== undefined && tooltip !== undefined && tooltip !== false &&
                     Draw.beside(
                       h,
                       reading.place,
-                      isLinked && !isHere
-                        ? h.p.class("ec-chip").children(...Draw.brief(h, reading, scene.width / scene.letters))
+                      brief !== undefined
+                        ? h.p.class("ec-chip").children(...brief(h, reading, scene.width / scene.letters))
                         : h.div.class("ec-reading").children(...Draw.listOf(tooltip(quiet, reading, words, near)))
                     )
               ),
@@ -213,9 +216,6 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
 
 // An app that makes its own figure does not carry this one.
 export const Figure = /* @__PURE__ */ figureOf("effect-charts/Figure", {
-  periods: Draw.periods,
-  rules: Draw.rules,
-  events: Draw.events,
   legend: Draw.legend,
   yAxis: Draw.yAxis,
   xAxis: Draw.xAxis,

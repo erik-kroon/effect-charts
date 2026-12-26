@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { Html, HtmlServer } from "effect/ui/html"
-import { Chart, Figure, Log, Scene, Svg } from "../src/index.ts"
+import { Chart, Figure, Log, Notes, Scene, Svg } from "../src/index.ts"
 import { darkMeanings, lightMeanings } from "../src/internal/style.ts"
 import { spokenOf } from "../src/Plot.ts"
 
@@ -57,14 +57,14 @@ describe("a scale of tens", () => {
 
 describe("a rule", () => {
   it("is always on the scale, at its value", () => {
-    const scene = Scene.make(Chart.make([1, 2, 3], { x, marks: [Chart.line(a)], rules: [{ name: "Limit", y: 80 }] }), size)
+    const scene = Scene.make(Chart.make([1, 2, 3], { x, marks: [Chart.line(a)], notes: Notes.make({ rules: [{ name: "Limit", y: 80 }] }) }), size)
     assert.strictEqual(scene.to, 80)
     assert.deepStrictEqual(scene.rules.map(({ place, words }) => [place, words]), [[0, "Limit 80"]])
-    assert.strictEqual(Scene.make(Chart.make([1, 1000], { x, y: { scale: Log.log }, marks: [Chart.line(a)], rules: [{ name: "L", y: 100 }] }), size).rules[0]!.place, 33.333)
+    assert.strictEqual(Scene.make(Chart.make([1, 1000], { x, y: { scale: Log.log }, marks: [Chart.line(a)], notes: Notes.make({ rules: [{ name: "L", y: 100 }] }) }), size).rules[0]!.place, 33.333)
   })
 
   it("is left out when it is outside the ends that you give", () => {
-    assert.deepStrictEqual(Scene.make(Chart.make([1], { x, y: { domain: [0, 10] }, marks: [Chart.line(a)], rules: [{ name: "L", y: 80 }] }), size).rules, [])
+    assert.deepStrictEqual(Scene.make(Chart.make([1], { x, y: { domain: [0, 10] }, marks: [Chart.line(a)], notes: Notes.make({ rules: [{ name: "L", y: 80 }] }) }), size).rules, [])
   })
 })
 
@@ -72,8 +72,10 @@ describe("periods and events", () => {
   const chart = Chart.make(Array.from({ length: 11 }, (_, i) => i), {
     x,
     marks: [Chart.line(a)],
-    periods: [{ name: "Incident", from: 2, to: 4 }, { name: "Later", from: 20, to: 30 }, { name: "Before", from: -5, to: 1 }],
-    events: [{ name: "C", at: 9 }, { name: "A", at: 5 }, { name: "B", at: 5.05 }, { name: "D", at: 40 }]
+    notes: Notes.make({
+      periods: [{ name: "Incident", from: 2, to: 4 }, { name: "Later", from: 20, to: 30 }, { name: "Before", from: -5, to: 1 }],
+      events: [{ name: "C", at: 9 }, { name: "A", at: 5 }, { name: "B", at: 5.05 }, { name: "D", at: 40 }]
+    })
   })
 
   it("stand where they were, cut at the edges, and are gone when out of view", () => {
@@ -193,8 +195,10 @@ describe("an incident", () => {
     const chart = Chart.make([0, 1, 2, 3, 4], {
       x,
       marks: [Chart.line(a)],
-      periods: [{ name: "Incident 431", from: 1, to: 2 }, { name: "Slow", from: 3.5, to: Infinity }],
-      events: [{ name: "Release", at: 2 }]
+      notes: Notes.make({
+        periods: [{ name: "Incident 431", from: 1, to: 2 }, { name: "Slow", from: 3.5, to: Infinity }],
+        events: [{ name: "Release", at: 2 }]
+      })
     })
     const scene = Scene.make(chart, size)
     assert.deepStrictEqual([0, 1, 2, 3, 4].map((at) => Scene.read(scene, at)!.periods.map(({ name }) => name)), [[], ["Incident 431"], ["Incident 431"], [], ["Slow"]])
@@ -203,7 +207,7 @@ describe("an incident", () => {
 })
 
 describe("a range that is good or bad", () => {
-  const chart = Chart.make([1, 2, 3], { x, marks: [Chart.line(a)], rules: [{ name: "Usual", y: 6, to: 2, color: "good" }] })
+  const chart = Chart.make([1, 2, 3], { x, marks: [Chart.line(a)], notes: Notes.make({ rules: [{ name: "Usual", y: 6, to: 2, color: "good" }] }) })
 
   it("is a field from one end to the other, on the scale, and says both", () => {
     const { rules: [rule], to } = Scene.make(chart, size)

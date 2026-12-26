@@ -12,7 +12,9 @@ Read [the guide](../../docs/guide.md) for the part that you need. This page says
 | You need | Use |
 | --- | --- |
 | A finished chart: names, scales, a box, keys, a table | `Figure(h, { props: { chart, label } })`, with `effect-charts/charts.css` on the page |
-| Charts that are read and zoomed together | `PlotGroup` around them. It has the zoom, so say `zoom: true` there and not on each |
+| Charts that are read and zoomed together | `PlotGroup` around them. It has the zoom, so give it `zoom` there and not on each |
+| A chart that a person can zoom | `import { zoom } from "effect-charts"`, then `props: { chart, label, zoom }`. It is a value and not `true` |
+| Limits, incidents and releases | `notes: Notes.make({ rules, periods, events })` in `Chart.make` |
 | Other colours, sizes, or words in the box | `Theme.make({ colors: ["#5b21b6"] })`, the `--chart-` variables, and `tooltip`: see [the look](../../docs/guide.md#the-look) |
 | Another legend, scale, grid, cursor, box or table, or something of your own over the marks | A prop of the `Figure`: `false` or a function. See [every part](../../docs/guide.md#every-part-is-yours) |
 | A colour for each row, points, values as words, a fade | `color: (row) => …` and `paint: [Paint.labels()]` on the mark |
@@ -31,7 +33,7 @@ Chart.make(rows, {
   x: Chart.time((row) => row.at, { every: "month" }),
   y: { format: Format.money("sv-SE", "SEK") },
   marks: [Chart.line({ name: "Cash", y: (row) => row.cash, estimate: { name: "Forecast", when: (row) => row.isForecast } })],
-  rules: [{ name: "Least", y: 100_000, color: "critical" }]
+  notes: Notes.make({ rules: [{ name: "Least", y: 100_000, color: "critical" }] })
 })
 ```
 

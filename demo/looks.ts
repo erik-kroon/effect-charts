@@ -1,6 +1,6 @@
 import { Effect, Layer, Schema } from "effect"
 import { BrowserHost, Html } from "effect/ui/html"
-import { Chart, Figure, Format, Theme } from "../src/index.ts"
+import { Chart, Figure, Format, Notes, Theme } from "../src/index.ts"
 
 // The same two charts in some looks. `node demo/looks.mjs` makes the picture of them that the guide has.
 
@@ -11,8 +11,10 @@ const lines = Chart.make(Array.from({ length: 90 }, (_, i) => i), {
     Chart.area({ name: "Requests", y: (i) => 5200 + 1400 * Math.sin(i / 9) + 260 * Math.sin(i * 1.7) }),
     Chart.line({ name: "Last quarter", dash: true, y: (i) => 4300 + 900 * Math.sin(i / 8 + 1) })
   ],
-  rules: [{ name: "Limit", y: 7000, color: "critical" }],
-  events: [{ name: "Release 42", at: Date.UTC(2026, 9, 12) }]
+  notes: Notes.make({
+    rules: [{ name: "Limit", y: 7000, color: "critical" }],
+    events: [{ name: "Release 42", at: Date.UTC(2026, 9, 12) }]
+  })
 })
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

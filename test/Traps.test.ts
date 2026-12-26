@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
-import { Chart, Format, Log, Scene } from "../src/index.ts"
+import { Chart, Format, Log, Notes, Scene } from "../src/index.ts"
 import * as Scale from "../src/Scale.ts"
 import { placesOf } from "./places.ts"
 
@@ -188,7 +188,7 @@ describe("a time that is none", () => {
   })
 
   it("is not something that happened at the first row", () => {
-    const chart = Chart.make([1, 2], { x: Chart.time((at) => at), marks: [], events: [{ name: "E", at: new Date("x") }], periods: [{ name: "P", from: new Date("x"), to: 5 }] })
+    const chart = Chart.make([1, 2], { x: Chart.time((at) => at), marks: [], notes: Notes.make({ events: [{ name: "E", at: new Date("x") }], periods: [{ name: "P", from: new Date("x"), to: 5 }] }) })
     assert.deepStrictEqual([chart.events, chart.periods], [[], []])
   })
 })
@@ -298,7 +298,7 @@ describe("an estimate that nobody knows yet", () => {
 
 describe("the words of limits", () => {
   const rulesOf = (...ys: ReadonlyArray<number>) =>
-    Scene.make(Chart.make([0, 100], { x, marks: [Chart.line({ name: "A", y: (v) => v as number })], rules: ys.map((y) => ({ name: "Limit", y })) }), { width: 400, height: 240 })
+    Scene.make(Chart.make([0, 100], { x, marks: [Chart.line({ name: "A", y: (v) => v as number })], notes: Notes.make({ rules: ys.map((y) => ({ name: "Limit", y })) }) }), { width: 400, height: 240 })
       .rules.map(({ isLeft, middle }) => ({ isLeft, middle: (middle! / 100) * 240 }))
 
   it("are apart, also when the limits are not", () => {
@@ -311,7 +311,7 @@ describe("the words of limits", () => {
   it("stand where the marks are not, if there is such a place", () => {
     // The line goes from the lower left to the upper right, so words at the right end of a high limit would be on it.
     const at = (y: number, mark: Chart.Mark<number>) =>
-      Scene.make(Chart.make(Array.from({ length: 50 }, (_, i) => i * 2), { x, marks: [mark], rules: [{ name: "The least cash", y }] }), { width: 400, height: 240 }).rules[0]!
+      Scene.make(Chart.make(Array.from({ length: 50 }, (_, i) => i * 2), { x, marks: [mark], notes: Notes.make({ rules: [{ name: "The least cash", y }] }) }), { width: 400, height: 240 }).rules[0]!
     const line = Chart.line<number>({ name: "A", y: (value) => value })
     assert.isTrue(at(92, line).isLeft)
     assert.isFalse(at(8, line).isLeft)
@@ -321,7 +321,7 @@ describe("the words of limits", () => {
   })
 
   it("say the limit as it is, and not as a value is read", () => {
-    const chart = Chart.make([1], { x, y: { format: Format.bytes("en") }, marks: [], rules: [{ name: "Limit", y: 1.8125 * 1024 ** 3 }] })
+    const chart = Chart.make([1], { x, y: { format: Format.bytes("en") }, marks: [], notes: Notes.make({ rules: [{ name: "Limit", y: 1.8125 * 1024 ** 3 }] }) })
     assert.strictEqual(chart.valueText(1.8125 * 1024 ** 3), "1.81 GB")
     assert.strictEqual(Scene.make(chart).rules[0]!.words, "Limit 1.8125 GB")
   })

@@ -19,6 +19,7 @@ import * as Format from "./Format.ts"
 import * as Grids from "./Grid.ts"
 import { isKnownColor } from "./internal/color.ts"
 import { log } from "./Log.ts"
+import * as Notes from "./Notes.ts"
 import type { Every } from "./Scale.ts"
 import { lastTime } from "./Scale.ts"
 import * as Share from "./Shares.ts"
@@ -316,9 +317,11 @@ const chartOf = (spec: ChartSpec, locale: string): Result.Result<Charts.Chart, S
         if (kind === "band") return Charts.band<Row>({ ...about, low: valueOf(low!), high: valueOf(field) })
         return makers[kind]<Row>({ ...about, y: valueOf(field), ...(stack !== undefined && { stack }), ...(dash !== undefined && { dash }) })
       }),
-      rules,
-      periods: periods.map((period) => ({ ...period, from: placeOf(period.from) - half, to: placeOf(period.to) + half })),
-      events: events.map((event) => ({ ...event, at: placeOf(event.at) })),
+      notes: Notes.make({
+        rules,
+        periods: periods.map((period) => ({ ...period, from: placeOf(period.from) - half, to: placeOf(period.to) + half })),
+        events: events.map((event) => ({ ...event, at: placeOf(event.at) }))
+      }),
       locale,
       ...(zone !== undefined && { zone }),
       ...(spec.missing !== undefined && { words: { missing: spec.missing } })

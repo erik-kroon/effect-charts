@@ -50,19 +50,23 @@ cannot be taken for it. Some of your own have no such promise.
 
 In a stack of areas, a very small part looks like a line over all of it. Bars show such a part as what it is.
 
-Beside its marks a chart can have what they are read against:
+Beside its marks a chart can have what they are read against. They come with `Notes`, so an app whose charts have none does not carry them:
 
 ```ts
 Chart.make(rows, {
   x,
   marks,
-  // A line at a value, or with `to` a field between two.
-  rules: [{ name: "Limit", y: 0.8, color: "critical" }, { name: "Usual", y: 0.2, to: 0.5, color: "good" }],
-  // From one place on x to another. `Infinity` is a period that has not ended.
-  periods: [{ name: "Incident 431", from: new Date("2026-12-24T10:00Z"), to: Infinity, color: "critical" }],
-  events: [{ name: "Release 2.14", at: new Date("2026-12-24T09:40Z") }]
+  notes: Notes.make({
+    // A line at a value, or with `to` a field between two.
+    rules: [{ name: "Limit", y: 0.8, color: "critical" }, { name: "Usual", y: 0.2, to: 0.5, color: "good" }],
+    // From one place on x to another. `Infinity` is a period that has not ended.
+    periods: [{ name: "Incident 431", from: new Date("2026-12-24T10:00Z"), to: Infinity, color: "critical" }],
+    events: [{ name: "Release 2.14", at: new Date("2026-12-24T09:40Z") }]
+  })
 })
 ```
+
+A chart has one `notes`. Where some charts share their events, keep those as a plain object, and give each chart `Notes.make({ ...shared, rules })`.
 
 The value of a limit stands after its name, so the first one is "Limit 0.8". One with a name that has it already is left as it is. A limit is
 always on the scale, and an event or a period is where its time is, also between two rows. Their times are what a row can have:
@@ -159,7 +163,7 @@ A `Figure` tells what a person does. Handle what you need with a function:
 
 ```ts
 Figure(h, {
-  props: { chart, label: "Latency", zoom: true },
+  props: { chart, label: "Latency", zoom },
   onEmit: (event) => (event._tag === "Pressed" ? Message.OpenedTraces({ at: event.x, service: event.name }) : undefined)
 })
 ```
@@ -171,6 +175,10 @@ Figure(h, {
 | `Zoomed: { window }` | Another part of x was chosen: `{ from, to }`, or `null` for all of it. Once, at the end of a drag or a turn of the wheel |
 
 `effect/ui` wants a handler for every event when `onEmit` is a record, so a function is shorter here.
+
+`zoom` is an import, `import { zoom } from "effect-charts"`, and brings all that zooming needs. An app that gives it to no chart does not carry that. With
+it, a person drags over the part to see, pinches with two fingers, or turns the wheel with Control or Command. The keys + and - go closer and further away,
+and 0 or a double click shows all again. `zoom: canZoom && zoom` turns it on and off.
 
 A `Heatmap` tells the same with `cell: { row, column, x }`, a `Pie` with `name` and `rows`, and a `Ranking` takes `onPress`:
 
@@ -198,7 +206,7 @@ work is `domain`: all of the day, also when the rows are only from a part of it.
 
 ```ts
 import { Effect, Schema } from "effect"
-import { Chart, Figure, Format, PlotGroup, Zone } from "effect-charts"
+import { Chart, Figure, Format, PlotGroup, Zone, zoom } from "effect-charts"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
@@ -254,7 +262,7 @@ export const Dashboard = Html.component({
   },
   view: (h, { charts }) =>
     charts === null ? h.p("Loading") : PlotGroup(h, {
-      props: { zoom: true, window: h.props.period },
+      props: { zoom, window: h.props.period },
       onEmit: (event) => (event._tag === "Zoomed" ? Message.ChosePeriod({ window: event.window }) : undefined),
       view: ({ reset, window }) =>
         h.div.children(
@@ -382,7 +390,7 @@ draws it in your way. The keys, the words for a screen reader, the zoom and the 
 ```ts
 import type { Html } from "effect/ui/html"
 import type { AroundPart, Still, Tooltip } from "effect-charts"
-import { Chart, Draw, Figure, figureOf, Format, Paint, Scene } from "effect-charts"
+import { Chart, Draw, Figure, figureOf, Format, Notes, Paint, Scene } from "effect-charts"
 
 interface Day {
   readonly at: Date
@@ -400,7 +408,7 @@ export const chartOf = (days: ReadonlyArray<Day>, goal: number) =>
       Chart.bar({ name: "Result", y: (day) => day.result, color: (day) => (day.result < 0 ? "critical" : undefined), radius: 2 }),
       Chart.area({ name: "Sales", y: (day) => day.sales, curve: "smooth", paint: [Paint.fade(), glow, Paint.points({ shape: "diamond" }), Paint.labels({ which: "highest" })] })
     ],
-    rules: [{ name: "Goal", y: goal, color: "good" }]
+    notes: Notes.make({ rules: [{ name: "Goal", y: goal, color: "good" }] })
   })
 
 // A paint of your own gets what is drawn already, and gives back what to draw.

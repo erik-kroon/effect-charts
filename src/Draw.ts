@@ -466,6 +466,6 @@ export const details = <M>(h: Html.H<M>, { chart, isOpen, label, onOpen }: { rea
     // It scrolls, so the keys have to get to it.
     isOpen && h.div.class("ec-scroll").attrs({ tabindex: "0", role: "region", "aria-label": label }).children(
       h.lazy(chart.length <= mostRows ? table : summary, chart, label),
-      chart.rules.length + chart.periods.length + chart.events.length > 0 && h.lazy(notes, chart)
+      chart.rules.length + chart.periods.length + chart.events.length > 0 && h.lazy(chart.notes!.list, chart)
     )
   )

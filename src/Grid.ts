@@ -16,7 +16,7 @@
 import * as Equal from "effect/Equal"
 import * as Hash from "effect/Hash"
 import * as Schema from "effect/Schema"
-import type { Chart, Event, Mark, Period, Time, X } from "./Chart.ts"
+import type { Chart, Code, Mark, Notes, Time, X } from "./Chart.ts"
 import * as Charts from "./Chart.ts"
 import type { Write } from "./Format.ts"
 import type { Tick } from "./internal/labels.ts"
@@ -46,9 +46,8 @@ export interface Options<in A> {
   readonly scale?: YScale
   /** The ends of the colours. Without it, the lowest and the highest value. */
   readonly domain?: readonly [from: number, to: number]
-  /** What was true for a while, and what happened, as in a chart. */
-  readonly periods?: ReadonlyArray<Period>
-  readonly events?: ReadonlyArray<Event>
+  /** What was true for a while, and what happened, as in a chart: `Notes.make({ periods, events })`. */
+  readonly notes?: Notes
   readonly format?: Write
   readonly locale?: string
   readonly zone?: Zone
@@ -105,9 +104,19 @@ export const GridSchema: Schema.declare<Grid> = Schema.declare((value): value is
 /** More cells than this would fill the memory, and nobody could see them. */
 const mostCells = 4_000_000
 
+const laneOf = ({ series }: Chart, down: number): number => Math.min(series.length - 1, Math.max(0, Math.floor(down * series.length)))
+
+const code: Code = {
+  cells: {
+    laneOf,
+    downAfter: (chart, key, down) => (laneOf(chart, down) + (key === "ArrowUp" ? -0.5 : key === "ArrowDown" ? 1.5 : 0.5)) / chart.series.length,
+    said: ({ items, text }, { name }) => `${name}, ${text}: ${items.find(({ series }) => series.name === name)?.text ?? ""}`
+  }
+}
+
 /** Reads the rows into a grid. Two rows for the same place are an error, since one of them would be lost. */
 export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
-  const { domain, events, format, locale, periods, scale, words, zone } = options
+  const { domain, format, locale, notes, scale, words, zone } = options
   const x: X<A> = typeof options.column === "function" ? Charts.category(options.column) : options.column
   const all = Array.from(data, (each, index) => ({
     each,
@@ -159,9 +168,8 @@ export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
       to: x.to === undefined ? undefined : ({ to }) => to!
     },
     y: format === undefined ? {} : { format },
-    marks: names.map((name): Mark<Column> => ({ kind: "cell", options: { name, y: ({ index }) => lanes.get(name)![index]! } })),
-    ...(periods !== undefined && { periods }),
-    ...(events !== undefined && { events }),
+    marks: names.map((name): Mark<Column> => ({ kind: "cell", code, options: { name, y: ({ index }) => lanes.get(name)![index]! } })),
+    ...(notes !== undefined && { notes }),
     ...(locale !== undefined && { locale }),
     ...(zone !== undefined && { zone }),
     ...(words !== undefined && { words })

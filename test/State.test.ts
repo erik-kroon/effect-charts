@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Figure, Followed, GroupEvents, Pie, Plot, PlotEvents, PlotGroup, Shares } from "../src/index.ts"
+import { Chart, Figure, Followed, GroupEvents, Notes, Pie, Plot, PlotEvents, PlotGroup, Shares, zoom } from "../src/index.ts"
 import { hear } from "./follow.ts"
 
 // What happens when data, props and charts change while a person is using them.
@@ -30,13 +30,13 @@ const quiet = { onEmit: () => undefined }
 
 const Pair = Html.component({ name: "Pair", props: Schema.Struct({ one: Chart.ChartSchema, two: Chart.ChartSchema }), model: Schema.Null, message: Schema.Struct({ told: GroupEvents }), events: Schema.Struct({ told: GroupEvents }) }).make({
   init: () => null, update: ($, message) => $.emit(message),
-  view: (h) => PlotGroup(h, { props: { zoom: true }, onEmit: (event) => ({ told: event }), view: () => h.div.children(
+  view: (h) => PlotGroup(h, { props: { zoom }, onEmit: (event) => ({ told: event }), view: () => h.div.children(
     h.div.class("one").children(Figure(h, { key: "one", props: { chart: h.props.one, label: "one" } })),
     h.div.class("two").children(Figure(h, { key: "two", props: { chart: h.props.two, label: "two" } }))) })
 })
 
 layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => {
-  const Goes = swap((h, isLater) => PlotGroup(h, { props: { zoom: true }, ...quiet, view: () => h.div.children(
+  const Goes = swap((h, isLater) => PlotGroup(h, { props: { zoom }, ...quiet, view: () => h.div.children(
     h.div.class("one").children(Figure(h, { key: "one", props: { chart: at(101), label: "one" }, ...quiet })),
     !isLater && h.div.class("two").children(Figure(h, { key: "two", props: { chart: at(101), label: "two" }, ...quiet }))) }))
 
@@ -93,7 +93,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       const rows = [...Array.from({ length: 10 }, (_, i) => i), ...Array.from({ length: 10 }, (_, i) => 90 + i)]
       const chart = Chart.make(rows, { x: Chart.number((x) => x), marks: [Chart.line({ name: "A", y: (x) => x })] })
-      const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom: true })
+      const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom })
       yield* play.focus(plotOf("one"))
       yield* play.keydown(plotOf("one"), "Escape")
       yield* play.keydown(plotOf("one"), "+")
@@ -116,7 +116,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
 
   it.effect("a drag keeps the place where it began when new data comes", () =>
     Effect.gen(function*() {
-      const One = swap((h, isLater) => Figure(h, { props: { chart: isLater ? at(101, 50) : at(101), label: "one", zoom: true }, ...quiet }))
+      const One = swap((h, isLater) => Figure(h, { props: { chart: isLater ? at(101, 50) : at(101), label: "one", zoom }, ...quiet }))
       const play = yield* HtmlPlay.make(One, {})
       yield* hear(play, Followed.Dragged({ from: 0.6, to: 0.8 }))
       yield* play.expect(Locator.className("ec-part")).toHaveText("60 – 80")
@@ -128,7 +128,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
   it.effect("a chart that may no longer be zoomed shows all of it", () =>
     Effect.gen(function*() {
       const chart = at(101)
-      const One = swap((h, isLater) => Figure(h, { props: { chart, label: "one", zoom: !isLater }, ...quiet }))
+      const One = swap((h, isLater) => Figure(h, { props: { chart, label: "one", zoom: !isLater && zoom }, ...quiet }))
       const play = yield* HtmlPlay.make(One, {})
       yield* play.focus(plotOf("one"))
       yield* play.keydown(plotOf("one"), "+")
@@ -178,7 +178,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
 
   it.effect("the table opens for a period that has not ended", () =>
     Effect.gen(function*() {
-      const chart = Chart.make([0, 1, 2], { x: Chart.time((m) => Date.UTC(2026, m)), marks: [Chart.line({ name: "A", y: (x) => x })], periods: [{ name: "Incident", from: Date.UTC(2026, 1), to: Infinity }] })
+      const chart = Chart.make([0, 1, 2], { x: Chart.time((m) => Date.UTC(2026, m)), marks: [Chart.line({ name: "A", y: (x) => x })], notes: Notes.make({ periods: [{ name: "Incident", from: Date.UTC(2026, 1), to: Infinity }] }) })
       const play = yield* HtmlPlay.make(Figure, { chart, label: "one" })
       yield* play.expect(Locator.attr("data-period", "Incident")).toExist()
       yield* play.fire(Locator.tag("details"), "toggle", { open: true, wasOpen: false })
@@ -189,7 +189,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 1000]
       const chart = Chart.make(rows, { x: Chart.number((x) => x), marks: [Chart.line({ name: "A", y: (x) => x })] })
-      const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom: true })
+      const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom })
       yield* hear(play, Followed.Dragged({ from: 0, to: 0.01 }))
       yield* hear(play, Followed.Dropped())
       assert.deepStrictEqual(play.root.emitted, [PlotEvents.Zoomed({ window: { from: 0, to: 10 } })])
@@ -204,8 +204,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
 
   it.effect("two incidents with one name, zoomed", () =>
     Effect.gen(function*() {
-      const chart = Chart.make([0, 1, 2, 3, 4, 5], { x: Chart.number((x) => x), marks: [Chart.line({ name: "A", y: (x) => x })], periods: [{ name: "Incident", from: 0.5, to: 3 }, { name: "Incident", from: 1, to: 4 }] })
-      const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom: true })
+      const chart = Chart.make([0, 1, 2, 3, 4, 5], { x: Chart.number((x) => x), marks: [Chart.line({ name: "A", y: (x) => x })], notes: Notes.make({ periods: [{ name: "Incident", from: 0.5, to: 3 }, { name: "Incident", from: 1, to: 4 }] }) })
+      const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom })
       yield* play.expect(plotOf("one")).toExist()
       yield* hear(play, Followed.Dragged({ from: 0.4, to: 1 }))
       yield* hear(play, Followed.Dropped())
@@ -294,7 +294,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
 
   it.effect("what the owner reads out of view has no box and no line, and the keys go on from it", () =>
     Effect.gen(function*() {
-      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom: true, reading: 90, window: { from: 0, to: 10 } })
+      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom, reading: 90, window: { from: 0, to: 10 } })
       yield* play.expect(reading).toBeAbsent()
       yield* play.expect(Locator.className("ec-cursor")).toBeAbsent()
       yield* play.expect(tick("10")).toExist()
@@ -302,7 +302,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
 
   it.effect("what the keys read goes out of view with the wheel, and the next key brings it back", () =>
     Effect.gen(function*() {
-      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom: true })
+      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom })
       yield* play.focus(plotOf("one"))
       yield* play.keydown(plotOf("one"), "Home")
       yield* play.expect(reading).toHaveText("0A0")
@@ -319,7 +319,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       // The owner shows more than there is, and then only a part of it.
       for (const [window, key] of [[{ from: 0, to: 100 }, "ArrowLeft"], [{ from: 60, to: 100 }, "ArrowLeft"], [{ from: 0, to: 30 }, "Home"]] as const) {
-        const play = yield* HtmlPlay.make(Figure, { chart: at(91, 5), label: "one", zoom: true, window })
+        const play = yield* HtmlPlay.make(Figure, { chart: at(91, 5), label: "one", zoom, window })
         yield* play.focus(plotOf("one"))
         yield* play.keydown(plotOf("one"), key)
         assert.deepStrictEqual(play.root.emitted.map(({ _tag }) => _tag), ["Read", "Read"])
@@ -328,7 +328,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
 
   it.effect("a key that goes to a row out of view takes the view with it", () =>
     Effect.gen(function*() {
-      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom: true, window: { from: 0, to: 20 } })
+      const play = yield* HtmlPlay.make(Figure, { chart: at(101), label: "one", zoom, window: { from: 0, to: 20 } })
       yield* play.focus(plotOf("one"))
       yield* play.keydown(plotOf("one"), "ArrowRight")
       assert.deepStrictEqual(play.root.emitted.map((event) => (event._tag === "Zoomed" ? event.window : event._tag)), ["Read", { from: 3, to: 23 }, "Read"])
@@ -351,7 +351,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       const Later = Html.component({ name: "Later", model: Schema.Boolean, message: Told }).make({
         init: () => false,
         update: ($, message) => (message._tag === "Next" ? true : (all.push(message.tag), $.model)),
-        view: (h, isLater) => h.div.children(h.button.class("next").on("click", Told.Next()).children("Next"), Figure(h, { props: { chart: isLater ? two : one, label: "one", zoom: true }, onEmit: ({ _tag }) => Told.Heard({ tag: _tag }) }))
+        view: (h, isLater) => h.div.children(h.button.class("next").on("click", Told.Next()).children("Next"), Figure(h, { props: { chart: isLater ? two : one, label: "one", zoom }, onEmit: ({ _tag }) => Told.Heard({ tag: _tag }) }))
       })
       const play = yield* HtmlPlay.make(Later, {})
       yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.25 }))
@@ -371,7 +371,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       const One = Html.component({ name: "Ends", model: Schema.Boolean, message: Ends }).make({
         init: () => true,
         update: ($, message) => (message._tag === "Next" ? false : (all.push(message.tag), $.model)),
-        view: (h, zoom) => h.div.children(h.button.class("next").on("click", Ends.Next()).children("Next"), Figure(h, { props: { chart, label: "one", zoom }, onEmit: ({ _tag }) => Ends.Heard({ tag: _tag }) }))
+        view: (h, isOn) => h.div.children(h.button.class("next").on("click", Ends.Next()).children("Next"), Figure(h, { props: { chart, label: "one", zoom: isOn && zoom }, onEmit: ({ _tag }) => Ends.Heard({ tag: _tag }) }))
       })
       const play = yield* HtmlPlay.make(One, {})
       yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.4 }))
@@ -430,7 +430,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       const times = Chart.make([0, 1, 2, 3].map((i) => Date.UTC(2026, i)), { x: Chart.time((each) => each), marks: [Chart.line({ name: "A", y: () => 1 })] })
       const names = Chart.make(Array.from({ length: 101 }, (_, i) => `n${i}`), { x: Chart.category((name) => name), marks: [Chart.line({ name: "A", y: () => 1 })] })
-      const later = (chart: Chart.Chart) => swap((h, isLater) => PlotGroup(h, { props: { zoom: true }, ...quiet, view: () => Figure(h, { key: "one", props: { chart: isLater ? chart : at(101), label: "one" }, ...quiet }) }))
+      const later = (chart: Chart.Chart) => swap((h, isLater) => PlotGroup(h, { props: { zoom }, ...quiet, view: () => Figure(h, { key: "one", props: { chart: isLater ? chart : at(101), label: "one" }, ...quiet }) }))
       const One = later(times)
       const play = yield* HtmlPlay.make(One, {})
       yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.4 }))
