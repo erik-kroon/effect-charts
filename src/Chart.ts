@@ -26,13 +26,14 @@ import type { Column, Curve, Range, View } from "./internal/path.ts"
 import { inkOf, slotsOf } from "./internal/bars.ts"
 import * as path from "./internal/path.ts"
 import { below, extent, lowerBound } from "./internal/path.ts"
-import { tonesFor } from "./internal/style.ts"
+import { isMeaning, tonesFor } from "./internal/style.ts"
 import type { Span, Stacked } from "./internal/stacks.ts"
 import { stacked } from "./internal/stacks.ts"
 import type { Format, Write } from "./Format.ts"
 import { formatOf } from "./Format.ts"
 import type { Every, YScale } from "./Scale.ts"
 import { areYears, isWhole, lastTime, leastOf, missingBetween, numberText, timeText, unitFor } from "./Scale.ts"
+import type { Paint } from "./Paint.ts"
 import type { Scene } from "./Scene.ts"
 import type { Words } from "./Words.ts"
 import { wordsOf } from "./Words.ts"
@@ -62,7 +63,17 @@ export interface X<in A> {
   readonly until: Time | undefined
   readonly domain: readonly [from: Time, to: Time] | undefined
   readonly to: ((row: A, index: number) => Time) | undefined
+  readonly ticks: Ticks | undefined
 }
+
+/** A place on a scale that gets words: with its own, or with the ones that the scale would write. */
+export type TickAt = number | { readonly at: number; readonly text: string; readonly under?: string }
+
+/**
+ * Which places of a scale have words, when you decide it: about how many at most, the places themselves, or a function that gets what is
+ * in view and gives them. Words that would stand on others are left out.
+ */
+export type Ticks = number | ReadonlyArray<TickAt> | ((from: number, to: number) => ReadonlyArray<TickAt>)
 
 export interface NumberOptions<in A = never, T = number> {
   /**
@@ -74,6 +85,7 @@ export interface NumberOptions<in A = never, T = number> {
   readonly domain?: readonly [from: T, to: T]
   /** Writes a place on x where a person reads its values. Numbers are written like this on the scale too. */
   readonly format?: Write
+  readonly ticks?: Ticks
 }
 
 export interface TimeOptions<in A = never> extends NumberOptions<A, Time> {
@@ -98,7 +110,8 @@ export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, op
   every: options?.every,
   until: options?.until,
   domain: options?.domain,
-  to: options?.to
+  to: options?.to,
+  ticks: options?.ticks
 })
 
 /** Rows at a number. */
@@ -110,7 +123,8 @@ export const number = <A>(at: ((row: A, index: number) => number) | Float64Array
   every: undefined,
   until: undefined,
   domain: options?.domain,
-  to: options?.to
+  to: options?.to,
+  ticks: options?.ticks
 })
 
 /** Rows beside each other in the order they come, each with a name. Two rows with the same name stay two. */
@@ -122,7 +136,8 @@ export const category = <A>(name: (row: A, index: number) => string): X<A> => ({
   every: undefined,
   until: undefined,
   domain: undefined,
-  to: undefined
+  to: undefined,
+  ticks: undefined
 })
 
 /**
@@ -146,13 +161,18 @@ export interface MarkOptions<in A> {
    */
   readonly color?: string
   readonly estimate?: Estimate<A>
+  /** What changes how the mark is drawn or adds to it, one after the other: from `Paint`, or your own. */
+  readonly paint?: ReadonlyArray<Paint>
 }
+
+/** A colour for each row, such as "critical" for a loss. A row with `undefined` has the colour of the mark. */
+export type ColorOf<A> = string | ((row: A, index: number) => string | undefined)
 
 export interface LineOptions<in A> extends MarkOptions<A> {
   /** `smooth` never goes above or below the values. `straight` is the default, since it adds nothing of its own. */
   readonly curve?: Curve
-  /** Long dashes, for what the other lines are compared with: a budget, or last year. An estimate has dots of its own. */
-  readonly dash?: boolean
+  /** Long dashes, for what the other lines are compared with: a budget, or last year. Or a pattern of your own, such as "2 6". */
+  readonly dash?: boolean | string
   /** How thick the line is, in pixels. 2 unless you say. */
   readonly width?: number
 }
@@ -164,11 +184,14 @@ export interface BandOptions<in A> extends Omit<MarkOptions<A>, "y"> {
 }
 
 export interface AreaOptions<in A> extends LineOptions<A> {
+  /** How strong the colour under the line is, from 0 to 1. The theme says it for all areas. */
+  readonly strength?: number
   /** Marks of the same kind with the same `stack` stand on each other. */
   readonly stack?: string
 }
 
-export interface BarOptions<in A> extends MarkOptions<A> {
+export interface BarOptions<in A> extends Omit<MarkOptions<A>, "color"> {
+  readonly color?: ColorOf<A>
   /** Bars with the same `stack` stand on each other. Other bars stand beside each other. */
   readonly stack?: string
   /** How thick a bar is at most, in pixels. 24 unless you say. Bars that stand beside each other have the same. */
@@ -180,7 +203,7 @@ export interface BarOptions<in A> extends MarkOptions<A> {
 export interface Mark<in A> {
   /** A `cell` is a row of a heatmap. `Grid` makes them, and a `Figure` does not draw them. */
   readonly kind: "line" | "area" | "band" | "bar" | "dot" | "cell"
-  readonly options: LineOptions<A> & { readonly stack?: string; readonly radius?: number; readonly low?: Values<A> }
+  readonly options: Omit<LineOptions<A>, "color"> & { readonly color?: ColorOf<A>; readonly stack?: string; readonly radius?: number; readonly strength?: number; readonly low?: Values<A> }
   readonly dots?: DotKind
   readonly code?: Code
 }
@@ -260,6 +283,9 @@ export interface Y {
   readonly nice?: boolean
   /** Writes the numbers of the scale, and the values that have no `text` of their own: a `Format`, or a function. */
   readonly format?: Write
+  readonly ticks?: Ticks
+  /** At which side of the plot the scale stands. The left one, unless you say. */
+  readonly side?: "left" | "right"
 }
 
 export interface Options<in A> {
@@ -294,10 +320,14 @@ export interface Series {
   readonly tone: number
   /** How many times all of the colours were used before it. The same colour then has another dash, or is lighter. */
   readonly round: number
-  readonly dash: boolean
+  readonly dash: boolean | string
   /** How thick its line is, or a bar at most. */
   readonly width: number | undefined
   readonly radius: number | undefined
+  readonly strength: number | undefined
+  readonly paint: ReadonlyArray<Paint>
+  /** For a mark with colours for its rows: which one each row has, from 1, and the mark in each of them. 0 is its own colour. */
+  readonly tints: { readonly of: Uint16Array; readonly series: ReadonlyArray<Series> } | undefined
   readonly curve: Curve
   readonly stack: string | undefined
   /** What a person reads. */
@@ -487,7 +517,7 @@ interface Own {
 type Open = Pick<
   Chart,
   | "kind" | "xs" | "ends" | "middles" | "series" | "y" | "locale" | "rules" | "periods" | "events" | "zone" | "domain" | "step"
-  | "hidden" | "skipped" | "xFormat" | "finest" | "words"
+  | "hidden" | "skipped" | "xFormat" | "xTicks" | "finest" | "words"
 >
 
 /** A chart that is ready to be drawn. Make one with `make`. */
@@ -518,6 +548,7 @@ export class Chart {
   declare readonly skipped: number
   /** How the numbers of the x scale are written, when that was given. */
   declare readonly xFormat: Format | undefined
+  declare readonly xTicks: Ticks | undefined
   /** The least distance between two ticks. Between two whole numbers, or two months, there is no row that a tick could be for. */
   declare readonly finest: number
   readonly #own: Own
@@ -741,22 +772,37 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const own = given === undefined ? undefined : typeof given === "function" ? { write: given } : given
   const format: Format = own ?? { write: (value, exactness) => numberText(locale, exactness?.fine === 0 ? 1e-12 : exactness?.fine)(value) }
 
-  const tones = tonesFor(marks.map(({ options: { color } }) => color))
+  // The colours that rows have are found once, so that what is drawn, read and pressed has the same.
+  const tints = marks.map(({ options: { color } }) => {
+    if (typeof color !== "function") return undefined
+    const all: Array<string> = []
+    const of = Uint16Array.from(xs, (_, position) => {
+      const own = rowOf(position) < 0 ? undefined : color(rows[rowOf(position)]!, rowOf(position))
+      return own === undefined ? 0 : (all.includes(own) ? all.indexOf(own) : all.push(own) - 1) + 1
+    })
+    return { of, all }
+  })
+  const colors = marks.map(({ options: { color } }) => (typeof color === "function" ? undefined : color))
+  const tones = tonesFor(colors, tints.some((each) => each?.all.some(isMeaning)))
   const series = marks.map(({ code, dots, kind, options }, index): Series => {
     const { absent, estimated, low, unknown, values } = read[index]!
     const { extent, unplaced } = placed[index]!
     const { text } = options
-    return {
+    const tint = tints[index]
+    const made: Series = {
       kind,
       dots,
       code,
       name: options.name,
       estimateName: options.estimate?.name,
-      color: options.color,
+      color: colors[index],
       ...tones[index]!,
-      dash: options.dash === true,
+      dash: options.dash ?? false,
       width: options.width,
       radius: options.radius,
+      strength: options.strength,
+      paint: options.paint ?? [],
+      tints: undefined,
       curve: options.curve ?? "straight",
       stack: options.stack,
       values,
@@ -778,6 +824,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
         return (from === undefined ? "" : `${format.write(from, { fine })} – `) + format.write(value, { fine })
       }
     }
+    return tint === undefined ? made : { ...made, tints: { of: tint.of, series: tint.all.map((color) => ({ ...made, color })) } }
   })
 
   const toOf = x.to
@@ -829,6 +876,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   return new Chart({
     hidden: [],
     xFormat: x.kind === "number" ? x.format : undefined,
+    xTicks: x.ticks,
     rules: rules.filter(({ to = 0, y }) => isUsable(y) && isUsable(to)),
     ...told,
     zone,

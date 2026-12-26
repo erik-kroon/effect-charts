@@ -3,6 +3,8 @@
  *
  * - `Chart`: what a chart shows. `Chart.make(rows, { x, marks })`
  * - `Figure`: a finished chart
+ * - `figureOf`: a figure of the parts that you choose
+ * - `Paint`: fades, points and words on a mark, and paints of your own
  * - `Plot`: the behaviour alone, for a look of your own
  * - `PlotGroup`: charts that are read and zoomed together
  * - `Draw`: the elements of a chart, one by one
@@ -20,13 +22,14 @@ export * as Bins from "./Bins.ts"
 export * as Chart from "./Chart.ts"
 export * as Dots from "./Dots.ts"
 export * as Draw from "./Draw.ts"
-export { Figure, FigureProps } from "./Figure.ts"
-export type { Tooltip } from "./Figure.ts"
+export { Figure, figureOf, FigureProps } from "./Figure.ts"
+export type { Around, AroundPart, Moving, Parts, Still, Tooltip } from "./Figure.ts"
 export { Follow, Followed } from "./Follow.ts"
 export * as Format from "./Format.ts"
 export * as Grid from "./Grid.ts"
 export { Heatmap, HeatmapEvents } from "./Heatmap.ts"
 export * as Log from "./Log.ts"
+export * as Paint from "./Paint.ts"
 export { hiddenAfter, Plot, PlotEvents, PlotProps } from "./Plot.ts"
 export { GroupEvents, PlotGroup } from "./PlotGroup.ts"
 export { Pie, PieEvents } from "./Pie.ts"

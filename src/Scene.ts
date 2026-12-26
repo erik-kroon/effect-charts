@@ -5,16 +5,17 @@
  * Places are percents of the plot from its top left corner, so what is drawn with them fits any width. Paths are in the
  * pixels of the scene, `width` by `height`.
  */
-import type { Chart, Event, Period, Rule, Series } from "./Chart.ts"
+import type { Chart, Event, Period, Rule, Series, Ticks } from "./Chart.ts"
 import type { Candidate, Tick } from "./internal/labels.ts"
-import { chosen, estimateTextOf, percent, shortened } from "./internal/labels.ts"
+import { chosen, estimateTextOf, percent, placed, shortened } from "./internal/labels.ts"
 import type { Format } from "./Format.ts"
 import { formatOf } from "./Format.ts"
 import type { Slot } from "./internal/bars.ts"
 import { thinnest } from "./internal/bars.ts"
 import type { Range, View } from "./internal/path.ts"
 import * as path from "./internal/path.ts"
-import { nice, numberTexts, stepOf, ticks, timeLabels, timeSteps, timeTicks, widthOf } from "./Scale.ts"
+import type { Label } from "./Scale.ts"
+import { finestOf, nice, numberTexts, stepOf, ticks, timeLabels, timeSteps, timeTicks, widthOf } from "./Scale.ts"
 
 /** The part of x that is in view. */
 export interface Window {
@@ -181,19 +182,20 @@ const stepsOf = ({ ends, length, xs }: Chart, { high, low }: Series, last: numbe
   return [longer(xs, ends[length - 1]!), longer(high, high[length - 1]!), longer(low, low[length - 1]!), last + 1]
 }
 
-const layerOf = (chart: Chart, series: Series, range: Range, view: View, slots: ReadonlyMap<Series, Slot>): Layer => {
-  const { code, curve, dots, edge, ends, estimated, high, kind, low, parts } = series
-  const rest = { series, isDense: false, estimate: none, ...none }
+const layerOf = (chart: Chart, series: Series, range: Range, view: View, slots: ReadonlyMap<Series, Slot>, tint = -1): Layer => {
+  const { code, curve, dots, edge, ends, estimated, high, kind, low, parts, radius, tints } = series
+  const rest = { series: tint > 0 ? tints!.series[tint - 1]! : series, isDense: false, estimate: none, ...none }
   // A row of a heatmap is drawn with the others, one path for each step of colour.
   if (kind === "cell") return rest
+  // A mark with colours for its rows has a layer for each of them.
+  const isDrawn = (isEstimate: boolean) => (index: number) => (estimated?.[index] === 1) === isEstimate && (tint < 0 || tints!.of[index] === tint)
   if (kind === "bar") {
     const isEnd = (index: number) => ends === undefined || ends[index] === 1
-    const draw = (isEstimate: boolean) =>
-      code!.bars!.draw(low, high, view, slots.get(series)!, isEnd, (index) => (estimated?.[index] === 1) === isEstimate, series.radius)
+    const draw = (isEstimate: boolean) => code!.bars!.draw(low, high, view, slots.get(series)!, isEnd, isDrawn(isEstimate), radius)
     return { ...rest, area: draw(false), estimate: { ...none, area: estimated === undefined ? "" : draw(true) } }
   }
   if (dots !== undefined) {
-    const draw = (isEstimate: boolean) => dots.draw(chart.middles, high, range, view, (index) => (estimated?.[index] === 1) === isEstimate)
+    const draw = (isEstimate: boolean) => dots.draw(chart.middles, high, range, view, isDrawn(isEstimate))
     return { ...rest, isDense: range[1] - range[0] > 1000, points: draw(false), estimate: { ...none, points: estimated === undefined ? "" : draw(true) } }
   }
   const drawn = [false, true].map((isEstimate) => {
@@ -266,6 +268,16 @@ const missingOf = (chart: Chart, range: Range, view: View, slots: ReadonlyMap<Se
   }
 }
 
+const plain = (text: string): Label => ({ text, under: "" })
+
+/** The places that were given for the ticks of a scale, and their words. */
+const givenTicks = (ticks: Exclude<Ticks, number>, { from, to }: Window, write: (all: ReadonlyArray<number>) => ReadonlyArray<Label>): Candidate => {
+  const all = (typeof ticks === "function" ? ticks(from, to) : ticks).map((tick): { readonly at: number; readonly text?: string; readonly under?: string } => (typeof tick === "number" ? { at: tick } : tick))
+    .filter(({ at }) => at >= from && at <= to).sort((one, other) => one.at - other.at)
+  const labels = write(all.map(({ at }) => at))
+  return { values: all.map(({ at }) => at), labels: all.map(({ text, under = "" }, i) => (text === undefined ? labels[i]! : { text, under })) }
+}
+
 /** The ticks that a scale of x could have, from the most to the fewest. */
 function* candidatesOf(chart: Chart, { from, to }: Window, width: number, most: number, finest: number): Generator<Candidate> {
   const wide = to - from
@@ -292,7 +304,7 @@ function* candidatesOf(chart: Chart, { from, to }: Window, width: number, most: 
     for (let count = most; count >= 0.5; count /= 1.5) {
       const step = Math.max(finest, chart.xFormat?.step?.(wide / count) ?? stepOf(0, wide, count))
       const values = ticks(from, to, count, step)
-      yield { values, labels: tickTexts(chart.xFormat, values, chart.locale, true).map((text) => ({ text, under: "" })) }
+      yield { values, labels: tickTexts(chart.xFormat, values, chart.locale, true).map(plain) }
     }
     return
   }
@@ -316,20 +328,26 @@ const tickTexts = (format: Format | undefined, values: ReadonlyArray<number>, lo
 
 /** The ends of the y scale and its ticks. */
 const yOf = (chart: Chart, extent: readonly [number, number], count: number) => {
-  const { domain, nice: isNice = true, scale, step: least = 0 } = chart.y
+  const { domain, nice: isNice = true, scale, step: least = 0, ticks: given } = chart.y
   const format = chart.y.format && formatOf(chart.y.format)
+  const own = (from: number, to: number) => {
+    if (given === undefined || typeof given === "number") return undefined
+    const [low, high] = scale === undefined ? [from, to] : [scale.valueAt(from), scale.valueAt(to)]
+    const { labels, values } = givenTicks(given, { from: low, to: high }, (all) => tickTexts(format, all, chart.locale).map(plain))
+    return { values, texts: labels.map(({ text }) => text) }
+  }
   const isRound = isNice && domain === undefined
   if (scale !== undefined) {
     const found = scale.scaleOf(...extent, count)
     const [from, to] = isRound ? [found.from, found.to] : extent
     const values = found.ticks.filter((value) => scale.place(value) >= from - 1e-9 && scale.place(value) <= to + 1e-9)
-    return { from, to, values, texts: tickTexts(format, values, chart.locale) }
+    return { from, to, ...(own(from, to) ?? { values, texts: tickTexts(format, values, chart.locale) }) }
   }
   // One step for the ends and the ticks, so that a tick stands on each end.
   const step = Math.max(least, format?.step?.((extent[1] - extent[0]) / count) ?? stepOf(...extent, count))
   const [from, to] = isRound ? nice(...extent, step) : extent
   const values = ticks(from, to, count, step)
-  return { from, to, values, texts: tickTexts(format, values, chart.locale) }
+  return { from, to, ...(own(from, to) ?? { values, texts: tickTexts(format, values, chart.locale) }) }
 }
 
 /** How high a line of words is, in pixels. */
@@ -432,7 +450,7 @@ const make_ = (chart: Chart, { height, letters, width }: Required<Size>, window:
   const range = rowsSeen(chart, { from, to }, width)
   // For the words, a plot with letters that are twice as large is one that is half as large.
   const [wide, tall] = [width / letters, height / letters]
-  const count = Math.max(2, Math.round(tall / 56))
+  const count = typeof chart.y.ticks === "number" ? Math.max(1, chart.y.ticks - 1) : Math.max(2, Math.round(tall / 56))
   const found = foundIn(chart, { from, to }, width)
   const y = yOf(chart, extentOf(chart, found), count)
   const [low, high] = [y.from, y.to]
@@ -465,7 +483,15 @@ const make_ = (chart: Chart, { height, letters, width }: Required<Size>, window:
   if (isDraft) return { ...scale, ...nothing }
   const drawn = path.widened(range, chart.length)
   const slots = barsIn(chart)?.slotsOf(chart, view, drawn) ?? noSlots
-  const xTicksOf = (finest: number) => chosen((most) => candidatesOf(chart, { from, to }, wide, most, finest), { from, to }, wide)
+  const { xTicks: given } = chart
+  const xTicksOf = (finest: number) =>
+    given === undefined || typeof given === "number"
+      ? chosen((most) => candidatesOf(chart, { from, to }, wide, Math.min(most, given ?? most), finest), { from, to }, wide)
+      : placed(givenTicks(given, { from, to }, (all) => {
+        if (chart.kind !== "time") return tickTexts(chart.xFormat, all, chart.locale, true).map(plain)
+        const local = Float64Array.from(all, chart.zone?.toLocal ?? ((at) => at))
+        return timeLabels([...local], chart.locale, finestOf(local))
+      }), { from, to }, wide, true)!
   const xTicks = chart.length === 0 && chart.domain === undefined ? [] : xTicksOf(chart.finest)
   const rules = rulesOf(chart, { ...view, width: wide, height: tall }, slots, placeY)
   const placeX = (value: number) => percent((Math.min(to, Math.max(from, value)) - from) / (to - from))
@@ -474,7 +500,10 @@ const make_ = (chart: Chart, { height, letters, width }: Required<Size>, window:
     // Between two rows there is no tick for one. The finer ones then say where that is, such as the days in a week of a month.
     xTicks: xTicks.length === 0 && chart.finest > 0 && chart.length > 0 ? xTicksOf(0) : xTicks,
     slots,
-    layers: chart.series.map((series) => layerOf(chart, series, drawn, view, slots)),
+    layers: chart.series.flatMap((series) =>
+      series.tints === undefined
+        ? [layerOf(chart, series, drawn, view, slots)]
+        : [undefined, ...series.tints.series].map((_, tint) => layerOf(chart, series, drawn, view, slots, tint))),
     rules,
     periods: chart.periods
       .map((each, index) => ({ ...each, index }))
@@ -648,8 +677,9 @@ export const read = (scene: Scene, position: number): Reading | undefined => {
     const value = series.values[position]!
     const isMissing = value !== value
     const isEstimate = series.estimated?.[position] === 1
+    const tint = series.tints?.of[position] ?? 0
     return [{
-      series,
+      series: tint === 0 ? series : series.tints!.series[tint - 1]!,
       value: isMissing ? null : value,
       name: isEstimate ? estimateTextOf(scene.chart, series) : series.name,
       text: series.textAt(position),

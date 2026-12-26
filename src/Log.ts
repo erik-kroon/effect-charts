@@ -17,6 +17,7 @@ const parts: ReadonlyArray<ReadonlyArray<number>> = [[1, 2, 3, 5, 7], [1, 2, 5],
 
 export const log: YScale = {
   place: (value) => (value > 0 ? Math.log10(value) : NaN),
+  valueAt: back,
   scaleOf: (from, to, count) => {
     // With less than two tens there are too few round tens to read, so the ticks are the ones of ordinary numbers.
     if (to - from < 1.2) {

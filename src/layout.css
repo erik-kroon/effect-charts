@@ -18,6 +18,16 @@
   }
   .ec-frame svg { display: block; }
 
+  .ec-frame[data-y="right"] { grid-template-columns: minmax(0, 1fr) auto; }
+  .ec-frame[data-y="right"] > :is(.ec-plot, .ec-x) { grid-column: 1; }
+  .ec-frame[data-y="right"] > .ec-y { grid-column: 2; }
+
+  .ec-figure[data-legend="bottom"] { display: flex; flex-direction: column; }
+  .ec-figure[data-legend="bottom"] > .ec-legend { order: 1; }
+  .ec-figure[data-legend="bottom"] > .ec-details { order: 2; }
+  .ec-figure[data-legend="right"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-content: start; }
+  .ec-figure[data-legend="right"] > .ec-legend { grid-area: 1 / 2 / span 4; flex-direction: column; }
+
   .ec-plot {
     position: relative;
     height: var(--chart-height, 15rem);

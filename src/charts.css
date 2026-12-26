@@ -88,8 +88,10 @@
 
     .ec-line:not([data-width]) { stroke-width: var(--ec-stroke); }
     .ec-line[data-dense]:not([data-width]) { stroke-width: calc(var(--ec-stroke) * 0.75); }
-    .ec-area:not([data-stack]) { fill-opacity: var(--ec-area); }
-    .ec-area[data-estimate]:not([data-stack]) { fill-opacity: calc(var(--ec-area) * 0.45); }
+    .ec-area:not([data-stack], [data-own]) { fill-opacity: var(--ec-area); }
+    .ec-area[data-estimate]:not([data-stack], [data-own]) { fill-opacity: calc(var(--ec-area) * 0.45); }
+    .ec-halo { stroke: var(--ec-surface); }
+    .ec-point[data-hollow] { fill: var(--ec-surface); }
     .ec-missing, .ec-hatching { color: var(--ec-quiet); }
     .ec-mark { transition: opacity 120ms ease; }
     .ec-mark[data-faded] { opacity: 0.25; }
@@ -185,6 +187,8 @@
     /* Beside the plot */
 
     .ec-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0 0 0.375rem; padding: 0; list-style: none; color: var(--ec-quiet); overflow-wrap: anywhere; }
+    .ec-figure[data-legend="bottom"] > .ec-legend { margin: 0.5rem 0 0; }
+    .ec-frame[data-y="right"] > .ec-reset { right: auto; left: 0.25rem; }
     .ec-legend li { display: flex; align-items: center; gap: 0.375rem; }
     .ec-sample { flex: none; }
     .ec-entry { display: flex; align-items: center; gap: 0.375rem; margin: -0.25rem -0.375rem; padding: 0.25rem 0.375rem; border: 0; border-radius: 0.375rem; background: none; color: inherit; font: inherit; cursor: pointer; }

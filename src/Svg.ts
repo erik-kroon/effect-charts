@@ -267,6 +267,7 @@ const highEnough = (options: Options, usual: Scenes.Size, draw: (sheet: Sheet, n
 export const chart = (chart: Chart, options: Options): string =>
   highEnough(options, { width: 720, height: 340 }, ({ height, theme, top, width }, need) => {
     if (chart.isEmpty) return text(chart.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
+    const isRight = chart.y.side === "right"
     const legend = names(chart, theme, width, top)
     const unit = chart.y.name === undefined ? "" : text(shortened(chart.y.name, width - 2 * pad), { x: pad, y: top + legend.height + 8 })
     const above = top + legend.height + (unit === "" ? 4 : 20)
@@ -321,10 +322,10 @@ export const chart = (chart: Chart, options: Options): string =>
       happened.lines,
       tag("g", { transform: `translate(0 ${-head})` }, happened.names),
       ...valuesIn(scene).map(({ left, right, text: words, y }) => text(words, { x: Math.round((left + right) / 2), y: Math.round(y), "text-anchor": "middle", fill: theme.ink })),
-      ...scene.yTicks.map(({ place, text: words }) => text(words, { x: -8, y: y(place) + 4, "text-anchor": "end" })),
+      ...scene.yTicks.map(({ place, text: words }) => text(words, isRight ? { x: scene.width + 8, y: y(place) + 4 } : { x: -8, y: y(place) + 4, "text-anchor": "end" })),
       xWords(scene.xTicks, theme, scene.width, scene.height + foot)
     ]
-    return legend.drawn + unit + tag("g", { transform: `translate(${Math.round(left)} ${start})` }, ...plot)
+    return legend.drawn + unit + tag("g", { transform: `translate(${isRight ? pad : Math.round(left)} ${start})` }, ...plot)
   })
 
 /** How high the ground of an image is over its chart: its title, and the room under it. */

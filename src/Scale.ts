@@ -45,6 +45,8 @@ export const nice = (from: number, to: number, step: number): readonly [number, 
 export interface YScale {
   /** Where a value stands. NaN is a value with no place. */
   readonly place: (value: number) => number
+  /** The value that stands at a place. */
+  readonly valueAt: (place: number) => number
   /** The ends of the scale in places, and the values that get a tick. */
   readonly scaleOf: (from: number, to: number, count: number) => {
     readonly from: number

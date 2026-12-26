@@ -23,8 +23,8 @@ export const isMeaning = (color: string | undefined): color is Meaning => color 
 export const besideMeanings = [1, 3, 7, 5]
 
 /** Which colour each mark has by itself, from 1 to 8, and how many times all of them were used before it. */
-export const tonesFor = (colors: ReadonlyArray<string | undefined>): ReadonlyArray<{ readonly tone: number; readonly round: number }> => {
-  if (!colors.some(isMeaning)) return colors.map((_, i) => ({ tone: (i % 8) + 1, round: Math.floor(i / 8) }))
+export const tonesFor = (colors: ReadonlyArray<string | undefined>, isBeside = false): ReadonlyArray<{ readonly tone: number; readonly round: number }> => {
+  if (!isBeside && !colors.some(isMeaning)) return colors.map((_, i) => ({ tone: (i % 8) + 1, round: Math.floor(i / 8) }))
   let own = 0
   return colors.map((color) => {
     const at = color === undefined ? own++ : 0
@@ -42,18 +42,18 @@ export const colored = (color: string | undefined, tone?: number, round = 0) =>
 
 /** The dashes of a line: an estimate, a comparison, or a colour that is used again. */
 export const dashOf = ({ dash, round }: Series, isEstimate: boolean): string | undefined =>
-  isEstimate ? "1 5" : dash ? "7 4" : [undefined, "12 3", "3 3", "12 3 3 3"][Math.min(round, 3)]
+  isEstimate ? "1 5" : typeof dash === "string" ? dash : dash ? "7 4" : [undefined, "12 3", "3 3", "12 3 3 3"][Math.min(round, 3)]
 
 /** The same in a small sample, where there is room for two of them. */
 export const sampleDashOf = ({ dash, round }: Series, isEstimate: boolean): string | undefined =>
-  isEstimate ? "1 5" : dash ? "4 4" : [undefined, "8 3", "3 3", "6 3 1 3"][Math.min(round, 3)]
+  isEstimate ? "1 5" : typeof dash === "string" ? dash : dash ? "4 4" : [undefined, "8 3", "3 3", "6 3 1 3"][Math.min(round, 3)]
 
 /** `usual` is what a theme says. On a page, the style sheet has it. */
 export const thicknessOf = ({ width }: Series, isDense: boolean, usual = 2): number => width ?? (isDense ? usual * 0.75 : usual)
 
 /** How much of its colour a field has. An estimated bar is nearly empty, with an edge that can be seen as well as a settled one. */
-export const strengthOf = ({ kind, round, stack }: Series, isEstimate: boolean, usual = 0.12): number =>
-  kind === "bar" ? (isEstimate ? 0.2 : round > 0 ? 0.6 : 1) : kind === "band" ? 0.2 : (stack === undefined ? usual : 0.35) * (isEstimate ? 0.45 : 1)
+export const strengthOf = ({ kind, round, stack, strength }: Series, isEstimate: boolean, usual = 0.12): number =>
+  kind === "bar" ? (isEstimate ? 0.2 : round > 0 ? 0.6 : 1) : kind === "band" ? 0.2 : (strength ?? (stack === undefined ? usual : 0.35)) * (isEstimate ? 0.45 : 1)
 
 /** Whether a bar is so faint that it needs an edge in its full colour, or nobody could see how high it is. */
 export const hasEdge = (series: Series, isEstimate: boolean): boolean => series.kind === "bar" && strengthOf(series, isEstimate) < 1
