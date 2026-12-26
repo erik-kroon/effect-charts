@@ -114,9 +114,10 @@ export const extent = (ys: Column, [first, last]: Range): readonly [number, numb
   return low <= high ? [low, high] : undefined
 }
 
-/** Where a value stands in a block that has it. */
+/** Where a value stands in a block. An app can have written over it since, and a search with no end would stop the page. */
 export const placeIn = (ys: Column, block: number, value: number): number => {
-  let i = block << shift
-  while (ys[i] !== value) i++
-  return i
+  const start = block << shift
+  let i = start
+  while (i < start + size && ys[i] !== value) i++
+  return i < start + size ? i : start
 }

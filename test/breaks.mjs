@@ -394,6 +394,7 @@ const breaks = [
   ["values that nobody knows are not counted among very many", "src/internal/blocks.ts", "        if (y !== y) unknown++\n", ""],
   ["a peak of very many values is lost", "src/internal/path.ts", "    go(Math.max(lowAt, highAt))\n", ""],
   ["a line goes over a hole in very many values", "src/internal/path.ts", "    if (one < 0) {\n      end()\n", "    if (one < 0) {\n"],
+  ["a search for what was written over never ends", "src/internal/blocks.ts", "while (i < start + size && ys[i] !== value) i++", "while (ys[i] !== value) i++"],
   ["a number of a path loses its tenth", "src/internal/ink.ts", "if (tenth > 0) {", "if (false) {"],
   ["a number of a path loses its sign", "src/internal/ink.ts", "    page[at++] = 45\n", ""],
   // The pointer
@@ -424,8 +425,10 @@ const test = (copy, inBrowser) => {
   const command = inBrowser === undefined
     ? [join(root, "node_modules/vitest/vitest.mjs"), "run", "--bail", "1", "--maxWorkers", "1"]
     : [join(copy, "test/browser/run.mjs"), inBrowser]
+  // A loop with no end stops the tests as well as a red one does, and nobody would hear why. They take some seconds, so two minutes are enough.
   return new Promise((resolve) =>
-    execFile(process.execPath, command, { cwd: copy }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout + stderr })))
+    execFile(process.execPath, command, { cwd: copy, timeout: 120_000, killSignal: "SIGKILL" }, (error, stdout, stderr) =>
+      resolve(error?.killed === true ? { code: 1, output: `${stdout}${stderr}\nFAIL  a test that does not end` } : { code: error?.code ?? 0, output: stdout + stderr })))
 }
 
 const run = ([name, file, from, to, inBrowser]) =>
