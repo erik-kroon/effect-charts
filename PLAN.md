@@ -412,40 +412,40 @@ For the first chart on a page, the largest part is not ours. The browser loads w
 
 | KiB with gzip, in a small app of `effect/ui` | Before | Now |
 | --- | --- | --- |
-| A chart of lines | 27.6 | 24.2 |
-| The same with zoom and notes | 27.7 | 27.7 |
-| A dashboard: a group, bars, areas, zoom, notes, money, a zone | 30.8 | 30.9 |
+| A chart of lines | 27.6 | 23.5 |
+| The same with zoom and notes | 27.7 | 27.0 |
+| A dashboard: a group, bars, areas, zoom, notes, money, a zone | 30.8 | 30.7 |
 | The dashboard before the page shows, when it is [loaded on demand](docs/guide.md#server-security-and-speed) | | 2.3 |
 
 And our own files alone. All four are limits now, and a test fails when one is passed:
 
 | KiB with gzip | Before | Now | At most |
 | --- | --- | --- | --- |
-| A chart of lines | 26.4 | 22.9 | 23.5 |
+| A chart of lines | 26.4 | 22.6 | 23.5 |
 | With every kind of mark | 28.5 | 25.0 | 25.5 |
-| A chart of lines, with zoom and notes | 26.4 | 26.4 | 26.4 |
-| With every kind of mark, zoom and notes | 28.5 | 28.4 | 28.5 |
+| A chart of lines, with zoom and notes | 26.4 | 26.2 | 26.4 |
+| With every kind of mark, zoom and notes | 28.5 | 28.5 | 28.5 |
 
-**Only an app that does not zoom, or has no limits and events, got lighter.** `zoom` and `Notes.make` are imports now, as `Log`, `Zone` and `Dots` were. With all of it
-on, nothing is won yet. A chart, its scales, its keys and its words are 23 KiB when nothing is left out, and each function weighs 0.4 bytes for each letter of it, so there is no
-one thing to take away. A tenth of the size cannot be had with these features. What can be had is that they come when they are needed.
+**An app that does not zoom, or has no limits and events, got lighter.** `zoom` and `Notes.make` are imports now, as `Log`, `Zone` and `Dots` were. With all of it on, only 0.2 KiB
+are won for lines, and nothing with every kind of mark, though twelve faults were mended in the same bytes. A chart, its scales, its keys and its words are 23 KiB when nothing is left
+out, and there is no one thing to take away. A tenth of the size cannot be had with these features. What can be had is that they come when they are needed.
 
-This is what is in the 26.4 KiB of a chart of lines with everything on, and so what would go with it. Each is what the whole gets lighter by without it. Together
-they are 22.4 and not 26.4, since what two of them share stays when one goes.
+This is what is in the 26.2 KiB of a chart of lines with everything on, and so what would go with it. Each is what the whole gets lighter by without it. Together
+they are 20.9 and not 26.2, since what two of them share stays when one goes.
 
 | KiB | What it is for |
 | --- | --- |
-| 3.4 | The words of the scales: which ticks, times and dates in every language, and that none stand on each other |
-| 2.7 | Reading the rows: any order, dates and moments, what is missing, and saying what is wrong with them, of which 0.4 for the words of the errors |
-| 2.3 | What a person does, in the Model: which row is read, by whom, and what the page is told |
+| 2.9 | Reading the rows: any order, dates and moments, what is missing, and saying what is wrong with them, of which 0.4 for the words of the errors |
+| 2.6 | The words of the scales: which ticks, times and dates in every language, and that none stand on each other |
+| 2.6 | What a person does, in the Model: which row is read, by whom, and what the page is told |
 | 2.0 | Limits, periods and events, and where their names have room |
-| 1.6 | The pointer, a finger and the keys |
-| 1.6 | Zooming with a drag, the wheel, two fingers and the keys |
-| 1.5 | Paths: smooth ones, ones that are cut at the edge, and a million values |
+| 2.0 | The pointer, a finger and the keys, and where the box has room |
+| 1.9 | Paths: smooth ones, ones that are cut at the edge, and a million values |
+| 1.2 | Zooming with a drag, the wheel, two fingers and the keys |
 | 1.1 | The box, the cursor, the sum, and the small box on the charts beside it |
-| 1.0 | What is not known, and what is not settled |
-| 0.8 | The names, the table, and what is said aloud |
-| 4.3 | The rest: some hundred small functions that draw and measure, the largest of 0.6 |
+| 1.0 | The names, the table, and what is said aloud |
+| 0.9 | What is not known, and what is not settled |
+| 2.7 | The rest: some hundred small functions that draw and measure, the largest of 0.5 |
 
 uPlot is 21.1. What it does not have is the keys, the table, what is said aloud, a server, periods, a forecast and languages, and that is about what we weigh more.
 
@@ -494,8 +494,8 @@ KiB more, and that of uPlot 0.7.
 | | KiB of JavaScript |
 | --- | --- |
 | uPlot, which has a drag that zooms in it | **21.1** |
-| effect-charts, a chart of lines and `zoom` | 24.5 |
-| effect-charts, with every mark, zoom, limits, periods and events | 28.4 |
+| effect-charts, a chart of lines and `zoom` | 24.2 |
+| effect-charts, with every mark, zoom, limits, periods and events | 28.5 |
 | TanStack Charts | 33.5 |
 | Chart.js | 58.3 |
 | Recharts, without React | 109.4 |

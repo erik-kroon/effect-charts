@@ -21,7 +21,7 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
 - **No style in the HTML of a server,** and none in the page that a strict security policy refuses.
 - **For agents too.** The package has [a skill](skills/effect-charts/SKILL.md) that says which piece to use and what others got wrong. A new agent made five charts from
   these documents alone: all five compiled at the first run, and two were wholly right at the first look. On five tasks that the documents were tuned on, it was four.
-- 23 KiB with gzip for a finished chart of lines as Vite builds it, and 25 with every kind of mark. Zooming is 1.5 more, and limits with events 1.9. An app
+- 23 KiB with gzip for a finished chart of lines as Vite builds it, and 25 with every kind of mark. Zooming is 1.6 more, and limits with events 2.0. An app
   carries what it imports: a small one gets 24 KiB heavier with a chart of lines, 31 with a whole dashboard, or 2 before the page shows when it is
   [loaded on demand](docs/guide.md#server-security-and-speed). The style sheet is 3.6. No other package.
 
@@ -152,21 +152,21 @@ export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { scheme: 
 | --- | --- | --- |
 | Lines, areas, ranges and bars, in stacks too | `Chart.line`, `Chart.area`, `Chart.band`, `Chart.bar` in a `Figure` | |
 | Charts that are read and zoomed together | `PlotGroup` | 0.7 |
-| Zooming with a drag, two fingers, the wheel or the keys | `zoom`, as a prop of a figure or a group | 1.5 |
-| Limits, incidents, releases | `notes: Notes.make({ rules, periods, events })` | 1.9 |
-| Dots | `Dots.dot`, a mark like the others. The pointer reads the nearest one | 0.3 |
+| Zooming with a drag, two fingers, the wheel or the keys | `zoom`, as a prop of a figure or a group | 1.6 |
+| Limits, incidents, releases | `notes: Notes.make({ rules, periods, events })` | 2.0 |
+| Dots | `Dots.dot`, a mark like the others. The pointer reads the nearest one | 0.5 |
 | A histogram | `Bins.of(values)`, then bars with `Chart.number((bin) => bin.from, { to: (bin) => bin.to })` | 0.4 |
-| Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it, and its rows can be pressed | 0.9 |
-| Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.1 |
-| Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.8 |
+| Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it, and its rows can be pressed | 1.0 |
+| Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.3 |
+| Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 3.0 |
 | A small chart beside a number | `Spark(h, chart, "Cash, the last twelve months")`. It is 96 by 24 pixels, unless you give another `{ width, height }` after its words | 0.1 |
 | A figure with only the parts that you choose | `figureOf(name, parts)` | |
 | Fades, points and words on a mark | `Paint.fade`, `Paint.points`, `Paint.labels`, or a paint of your own | 1.2 |
 | Bytes, money, percent, how long something took | `y: { format: Format.bytes("en") }` | 0.4 |
-| A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.3, 0.6 |
-| A look of your own from one colour, and a check of it | `Theme.make`, `Theme.check`. As CSS from your build it adds nothing | 4.1 |
-| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 10.8 |
-| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap`. `parts: Svg.parts({ … })` for the parts of your look | 7.4 |
+| A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.4, 0.6 |
+| A look of your own from one colour, and a check of it | `Theme.make`, `Theme.check`. As CSS from your build it adds nothing | 4.2 |
+| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 13.4 |
+| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap`. `parts: Svg.parts({ … })` for the parts of your look | 8.1 |
 
 [demo/kinds.ts](demo/kinds.ts) has 27 working examples, among them one for each kind of chart that a real dashboard draws. `npm run demo` shows
 them.
