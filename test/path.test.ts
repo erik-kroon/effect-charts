@@ -154,11 +154,22 @@ describe("very many values", () => {
     }
   })
 
+  it("that are written over after the chart was made give a wrong line at most, and never one without end", () => {
+    const ys = Float64Array.from({ length: 50_000 }, (_, i) => Math.sin(i / 900) + (i % 7) / 10)
+    const chart = Chart.make(ys, { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: ys })] })
+    const size = { width: 300, height: 100 }
+    Scene.make(chart, size)
+    ys.fill(0.5)
+    const { layers } = Scene.make(chart, size, { from: 100, to: 49_900 })
+    assert.match(layers[0]!.line, /^M[\d. ]+L/)
+  })
+
   it("that are written into the same column again are read again", () => {
     const ys = Float64Array.from({ length: 50_000 }, (_, i) => i % 100)
-    const of = () => Scene.make(Chart.make(ys, { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: ys })] }), { width: 300, height: 100 })
-    assert.strictEqual(of().to, 100)
+    const of = () => Chart.make(ys, { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: ys })] }).series[0]!.extent
+    assert.deepStrictEqual(of(), [0, 99])
     ys.fill(700)
-    assert.isAbove(of().to, 699)
+    // Both ends, since what is left over after the last block is read each time and would give one of them.
+    assert.deepStrictEqual(of(), [700, 700])
   })
 })
