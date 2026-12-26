@@ -39,6 +39,10 @@ describe("money", () => {
     assert.deepStrictEqual(shares.all.map(({ text }) => text), ["$12.50", "$0.0031", "$0.00042"])
     assert.strictEqual(Chart.make([0.0004, 5], { x, y: { format }, marks: [Chart.line(a)] }).series[0]!.textAt(0), "$0.0004")
   })
+  it("and any number that is very small has few letters", () => {
+    const textOf = (value: number) => Chart.make([value], { x, marks: [Chart.line(a)] }).series[0]!.textAt(0)
+    assert.deepStrictEqual([0.0004, 1e-9, -2.5e-300].map(textOf), ["0.0004", "1E-9", "-2.5E-300"])
+  })
   it("that is short is as short on the scale as beside it", () => {
     const { rules, yTicks } = Scene.make(Chart.make([0, 7900], { x, y: { format: Format.short("en") }, rules: [{ name: "Limit", y: 7000 }], marks: [Chart.line(a)] }))
     assert.deepStrictEqual([yTicks.at(-1)!.text, rules[0]!.words], ["8K", "Limit 7K"])

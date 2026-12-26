@@ -132,7 +132,7 @@ export const labels = ({ text = ({ position }, { series }) => series.textAt(posi
       const long = widthOf(words) * scene.letters
       // The first and the last stay inside, and one that would stand on the one before it is left out.
       const start = Math.max(0, Math.min(scene.width - long, middle - long / 2))
-      if (words === "" || start < end + 4 || (isInside && (place.height / 100) * scene.height < 15 * scene.letters)) return []
+      if (words === "" || long > scene.width || start < end + 4 || (isInside && (place.height / 100) * scene.height < 15 * scene.letters)) return []
       end = start + long
       const isBelow = kind === "bar" && place.value < 0
       return [
