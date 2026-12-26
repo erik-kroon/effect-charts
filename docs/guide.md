@@ -343,7 +343,7 @@ export const compared = (h: Html.H<never>, chart: Chart.Chart) => Figure(h, { pr
 
 | Variable | What it is | Without it |
 | --- | --- | --- |
-| `--chart-1` to `--chart-8` | The colours of the marks, in order. In a theme, `colors` | Blue, orange, teal, amber, pink, green, violet, red |
+| `--chart-1` to `--chart-8` | The colours of the marks, in order. In a theme, `colors` | Blue, orange, teal, plum, pink, green, violet, red |
 | `--chart-critical`, `--chart-warning`, `--chart-good` | The colours that mean this | Red, amber and green, which also differ in how light they are |
 | `--chart-ink`, `--chart-quiet` | Words that are read first, and the words of scales and names | |
 | `--chart-grid` | The lines of the scale | |

@@ -677,6 +677,15 @@ await check("a mouse that comes back to the very place that it left reads again"
   }
 })
 
+await check("a ring in a card beside a chart leaves no hole under it", async (page) => {
+  await page.evaluate(() => window.page.cards())
+  await page.locator(".ec-marks").waitFor()
+  const [chart, pie, ring] = await Promise.all([".ec-figure:not(.ec-pie)", ".ec-pie", ".ec-round"].map((each) => page.locator(each).boundingBox()))
+  assert.ok(Math.abs(chart.height - pie.height) < 12, JSON.stringify([chart, pie]))
+  const [above, below] = [ring.y - chart.y, chart.y + chart.height - ring.y - ring.height]
+  assert.ok(Math.abs(above - below) < 12, `${above} over it and ${below} under it`)
+}, { width: 900 })
+
 for (const [what, isTold] of [["forgotten", true], ["there", false], ["no rows", false]]) {
   await check(`a look of your own with \`area\` ${what} ${isTold ? "says so" : "says nothing"}`, async (page) => {
     const told = []
