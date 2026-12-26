@@ -20,6 +20,9 @@ export const inHole = (hole: number, amount: string, name: string): { readonly s
   return { size: Math.min(24, Math.round((room * 120) / (widthOf(amount) * 1.3)) / 10), name: shortened(name, room * 0.9) }
 }
 
+/** How much of a pie its hole is. `true` is the usual one, and one with no ring left would be nothing. */
+export const holeOf = (hole: boolean | number = false): number => (hole === true ? 0.7 : Math.min(0.99, Math.max(0, Number(hole))))
+
 export interface Slice {
   readonly share: Share
   readonly from: number

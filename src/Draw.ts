@@ -49,6 +49,10 @@ import { colored, dashOf, hasEdge, hatchingOpacity, sampleDashOf, sampleStrength
 import { numberText, widthOf } from "./Scale.ts"
 import type { Item, Layer, Marked, Reading, Scene } from "./Scene.ts"
 import { highest, latestIn, limitText } from "./Scene.ts"
+import type { Grid, GridScene } from "./Grid.ts"
+import { hasMissing, rampOf } from "./Grid.ts"
+import type { Share, Shares } from "./Shares.ts"
+import { inHole } from "./internal/slices.ts"
 import type { Words } from "./Words.ts"
 
 const at = (place: number): string => `${place}%`
@@ -474,3 +478,126 @@ export const details = <M>(h: Html.H<M>, { chart, isOpen, label, onOpen }: { rea
       chart.rules.length + chart.periods.length + chart.events.length > 0 && h.lazy(chart.notes!.list, chart)
     )
   )
+
+// What stands in a pie and beside it. `Pie` has these by itself.
+
+/** What a pie reads: a part, or the whole. */
+export interface PieRead {
+  readonly name: string
+  readonly text: string
+  /** The part, or `undefined` for the whole. */
+  readonly share: Share | undefined
+  /** How much of the pie the hole is, from 0 to 1. */
+  readonly hole: number
+}
+
+/** The colour of a share: the next one of the theme, or its own. */
+export const shareColor = ({ color, tone }: Pick<Share, "color" | "tone">) => colored(color, color === undefined ? tone : undefined)
+
+/** What is read, in the hole of a ring. It is as large as there is room for. */
+export const middle = <M>(h: Html.H<M>, { hole, name, text }: PieRead) => {
+  const inside = inHole(hole, text, name)
+  return [
+    h.svgText.key("amount").class("ec-amount").attrs({ x: "50%", y: "50%", dy: "0.1em", "text-anchor": "middle", "font-size": String(inside.size) }).children(text),
+    h.svgText.key("name").class("ec-tick").attrs({ x: "50%", y: "50%", dy: "1.6em", "text-anchor": "middle", "font-size": "12" }).children(inside.name)
+  ]
+}
+
+/** The sample of a colour beside the name of a share. */
+export type ShareSample = (h: Html.H<never>, share: Share) => View.Input<never>
+
+export const shareSample = <M>(h: Html.H<M>, share: Share) =>
+  h.svg.class("ec-sample").attrs({ ...shareColor(share), width: "10", height: "10", "aria-hidden": "true" })
+    .children(h.rect.attrs({ width: "10", height: "10", rx: "2.5", fill: "currentColor" }))
+
+/** What the names beside a pie get, and what they tell. */
+export interface Named<M> {
+  readonly shares: Shares
+  readonly label: string
+  /** The name that is read, or `null`. */
+  readonly read: string | null
+  readonly sample?: ShareSample | undefined
+  /** A name is pointed at, or none. */
+  readonly onPoint: (name: string | null) => M
+}
+
+/** The names, the amounts and the parts of a pie as a table. Pointing at one reads it. */
+export const names = <M>(h: Html.H<M>, { label, onPoint, read, sample, shares }: Named<M>) =>
+  h.table.class("ec-table ec-names").children(
+    h.caption(label),
+    h.tbody.children(
+      shares.all.map((share) =>
+        h.tr.key(share.name).attrs({ "data-near": flag(read === share.name) })
+          // A finger has left as soon as it is lifted, so what it read stays until it taps the same name again.
+          .on("pointerenter", ({ pointerType }) => onPoint(pointerType === "touch" && read === share.name ? null : share.name))
+          .on("pointerleave", ({ pointerType }) => (pointerType === "touch" ? undefined : onPoint(null)))
+          .children(
+            h.th.attr("scope", "row").children(sample?.(h as unknown as Html.H<never>, share) as View.Input<M>, share.name),
+            h.td(share.text),
+            h.td(share.partText)
+          )
+      )
+    )
+  )
+
+// What stands in a heatmap. `Heatmap` has these by itself, and the scales of a chart.
+
+/** The colour of a step of a grid: 1 is the faintest above zero, and -1 the one below. */
+export const stepColor = (grid: Grid, step: number) => {
+  const { color, strength } = grid.toneOf(step)
+  return { ...colored(color, color === undefined ? (step < 0 ? 2 : 1) : undefined), "data-step": String(step), fill: "currentColor", "fill-opacity": strength }
+}
+
+/** The cells, as one path for each step of colour, and the ones that nobody knows. */
+export const cells = <M>(h: Html.H<M>, { grid, layers, missing: unknown, scene: { height, width } }: GridScene) =>
+  h.svg.key("cells").attrs({ viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", width: "100%", height: "100%" })
+    .children(
+      ...missing(h, unknown),
+      ...layers.map(({ d, step }) => h.path.key(String(step)).attrs({ ...stepColor(grid, step), d }))
+    )
+
+/** What the colours mean, from the lowest value to the highest. */
+export const ramp = <M>(h: Html.H<M>, grid: Grid) => {
+  const all = rampOf(grid)
+  return h.p.class("ec-ramp").children(
+    grid.name,
+    h.span(grid.chart.valueText(grid.low)),
+    h.svg.attrs({ width: String(all.length * 8), height: "10", "aria-hidden": "true" }).children(
+      all.map((step, i) =>
+        // Zero is an empty cell here too, with an edge so that it can be seen.
+        step === 0
+          ? h.rect.key("0").class("ec-nought").attrs({ x: String(i * 8 + 0.5), y: "0.5", width: "7", height: "9", fill: "none", stroke: "currentColor", "stroke-opacity": "0.4" })
+          : h.rect.key(String(step)).attrs({ ...stepColor(grid, step), x: String(i * 8), width: "8", height: "10" })
+      )
+    ),
+    h.span(grid.chart.valueText(grid.high)),
+    hasMissing(grid) &&
+      h.span.key("missing").class("ec-unknown").children(
+        h.svg.attrs({ width: "10", height: "10", "aria-hidden": "true" }).children(...missing(h, { outline: "M0 0h10v10h-10Z", hatching: "M0 10L10 0" })),
+        grid.chart.words.missing
+      )
+  )
+}
+
+/** Where the cell stands that is read, in percent of the plot. In a group, it is a whole column when another chart is read. */
+export interface Cell {
+  readonly from: number
+  readonly width: number
+  readonly top: number
+  readonly height: number
+}
+
+/** A line around the cell that is read. */
+export const cell = <M>(h: Html.H<M>, { height, top, ...across }: Cell) =>
+  h.rect.key("read").class("ec-cell").attrs({ ...over(across), y: at(top), height: at(height) })
+
+/** What the box says beside a cell: its column, its row, and its value. `name` is what the values are. */
+export const cellReadout = <M>(h: Html.H<M>, { events, items, periods, text }: Reading, _: Words, near?: Series, name = "") => {
+  const item = items.find(({ series }) => series.name === near?.name)
+  return [
+    h.p.key("column").class("ec-row").children(text),
+    item !== undefined && h.p.key("row").class("ec-row ec-name").children(item.name),
+    item !== undefined && h.p.key("value").class("ec-total").attr("data-missing", flag(item.isMissing)).children(h.span(name), h.b(item.text)),
+    ...[...periods, ...events].map(({ name }, i) => h.p.key(String(i)).class("ec-happened").children(name))
+  ]
+}

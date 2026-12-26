@@ -6,7 +6,7 @@ compiles. [demo/kinds.ts](../demo/kinds.ts) has many more.
 - [Rows](#rows) · [Marks](#marks) · [Values and their words](#values-and-their-words) · [Language, clock and words](#language-clock-and-words)
 - [What is not known, and what is not settled](#what-is-not-known-and-what-is-not-settled)
 - [Reading, pressing and zooming](#reading-pressing-and-zooming) · [Charts that belong together](#charts-that-belong-together) · [Live data](#live-data)
-- [The look](#the-look) · [Every part is yours](#every-part-is-yours) · [A look of your own](#a-look-of-your-own) · [Size and place](#size-and-place) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest) · [Images](#images)
+- [The look](#the-look) · [Every part is yours](#every-part-is-yours) · [The other kinds are yours too](#the-other-kinds-are-yours-too) · [A look of your own](#a-look-of-your-own) · [Size and place](#size-and-place) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest) · [Images](#images)
 - [Server, security and speed](#server-security-and-speed) · [For everyone](#for-everyone)
 
 ## Rows
@@ -501,7 +501,70 @@ moves the scale of y, and `Log.make` takes a way of your own to place values, as
 
 `figureOf(name, parts)` makes a figure of the parts that you give it. An app that uses only that one does not carry the others.
 
-An image has the colours, the ticks and the patterns of a mark, and not its paints or your parts: those are elements of a page.
+An image has the colours, the ticks and the patterns of a mark by itself, and your parts when you [give them](#images).
+
+## The other kinds are yours too
+
+A pie, a ranking and a heatmap are changed in the same way. The usual ones stay as they are for whoever says nothing.
+
+```ts
+import type { Html } from "effect/ui/html"
+import type { Grid, GridPart, Middle, RowPart, Shares } from "effect-charts"
+import { Draw, Heatmap, heatmapOf, Pie, Ranking, Scene } from "effect-charts"
+
+// The hole of a ring is a drawing of 200 by 200. What is read is a part, or the whole.
+const inTheMiddle: Middle = (h, { share, text }) =>
+  h.svgText.class("big").attrs({ x: "50%", y: "50%", dy: "0.35em", "text-anchor": "middle", "font-size": "30", fill: "currentColor" }).children(share?.partText ?? text)
+
+/** A thin ring, with round samples beside the names. */
+export const ring = (h: Html.H<never>, shares: Shares.Shares) =>
+  Pie(h, { props: { shares, label: "Visits", hole: 0.86, middle: inTheMiddle, sample: (h, share) => h.svg.class("ec-sample").attrs({ ...Draw.shareColor(share), width: "8", height: "8" }).children(h.circle.attrs({ cx: "4", cy: "4", r: "4", fill: "currentColor" })) } })
+
+/** A line as long as the longest amount, with a bar on it and a dot at its end. */
+const onALine: RowPart = (h, _, part) => [
+  h.line.key("line").attrs({ x1: "0%", x2: "100%", y1: "50%", y2: "50%", stroke: "currentColor", "stroke-opacity": "0.2" }),
+  h.line.key("bar").attrs({ x1: "0%", x2: `${part * 100}%`, y1: "50%", y2: "50%", stroke: "currentColor", "stroke-width": "2" }),
+  h.circle.key("dot").attrs({ cx: `${part * 100}%`, cy: "50%", r: "4", fill: "currentColor" })
+]
+export const ranked = (h: Html.H<never>, shares: Shares.Shares) => Ranking(h, shares, "Visits", { height: 10, bar: onALine })
+
+/** The hour now, as a line of the app over the cells. */
+const now: GridPart = (h, { scene }) => {
+  const x = `${Scene.placeOfX(scene, 9) ?? 0}%`
+  return h.line.class("now").attrs({ x1: x, x2: x, y1: "0%", y2: "100%", stroke: "currentColor" })
+}
+export const heat = (h: Html.H<never>, grid: Grid.Grid) => Heatmap(h, { props: { grid, label: "Errors in a week", table: false, over: now } })
+
+// Only the cells and the names of the rows. An app that uses no other one does not carry the rest.
+export const Calendar = heatmapOf("Calendar", { cells: Draw.cells, yAxis: Draw.yAxis, cursor: Draw.cell })
+```
+
+| `Pie` | What it is | Your function gets |
+| --- | --- | --- |
+| `hole` | `true`, or how much of it the hole is: `0.86` is a thin ring | |
+| `middle` | What stands in the hole, as SVG | `name`, `text`, the `share` that is read, or none for the whole, and `hole` |
+| `names` | The table beside it | `shares`, the name that is `read`, `sample`, and `onPoint`: give each name `.on("pointerenter", onPoint(name))` and it is read |
+| `sample` | The sample beside a name | The share. `Draw.shareColor(share)` is its colour |
+
+| `Ranking(h, shares, label, options)` | What it is | Your function gets |
+| --- | --- | --- |
+| `height`, `radius` | How high a bar is, and how round: 8 and 3 | |
+| `bar` | The bar, as SVG in the colour of its row | The share, and its `part` of the longest, from 0 to 1 |
+| `name`, `amount` | What stands on each side of it | The same. A press on a row is still told by its name |
+
+| `Heatmap` | What it is | Your function gets |
+| --- | --- | --- |
+| `legend` | What the colours mean | The grid. `Grid.rampOf(grid)` has its steps, and `Draw.stepColor(grid, step)` the colour of one |
+| `yAxis`, `xAxis` | The names of the rows, and the words of the columns | `yTicks`, and the `scene` with its `xTicks` |
+| `cells`, `over` | The cells, and something of yours over them | `layers`: one path for each step of colour. And `scene` and `grid` |
+| `cursor` | What stands at the cell that is read | Where it is, in percent: `from`, `width`, `top`, `height` |
+| `tooltip`, `table` | The box beside a cell, and the values as a table | What those of a `Figure` get |
+
+The colours of a heatmap belong to its values, so an image has them too. `Grid.make({ …, color: "#0a7d55", below: "critical" })` is one colour for what is above zero and
+one for what is below, each in twelve strengths. A list is steps of your own, from the faintest to the strongest: `color: ["#fee0d2", "#fc9272", "#de2d26"]`.
+
+What a function draws in a pie or beside it can be anything, and reading, the keys, and what is said aloud stay. Only what you leave out is gone, so say the names and the
+amounts somewhere else when you leave out `names`. `pieOf` and `heatmapOf` make a kind of your own with only the parts that you give, as `figureOf` does.
 
 ## A look of your own
 
@@ -623,7 +686,7 @@ A cell that is not among the rows is one that nobody knows, and so is one of `nu
 prop, a grid has the schema `Grid.GridSchema`, shares have `Shares.SharesSchema`, and a chart has `Chart.ChartSchema`. `Shares.make` takes a
 `format` too.
 
-In a heatmap, zero has no colour, what is above it is blue and what is below is orange. `Bins.of(values)` without options makes even bins, for
+In a heatmap, zero has no colour, what is above it is blue and what is below is orange, [unless you say others](#the-other-kinds-are-yours-too). `Bins.of(values)` without options makes even bins, for
 `Chart.number((bin) => bin.from, { to: (bin) => bin.to })`. With `edges` of your own that are not even, a wide bin has more in it only because it is
 wide. Draw how many there are for each unit then: `y: (bin) => bin.count / (bin.to - bin.from)`.
 
@@ -632,6 +695,16 @@ wide. Draw how many there are for each unit then: `y: (bin) => bin.count / (bin.
 `Svg.chart(chart, { title })` is a picture as text, with nothing else in it: also `Svg.pie`, `Svg.ranking` and `Svg.heatmap`. When its words
 need more room than the `height` that you give, it is higher. It has the names of
 incidents and releases over the plot, and the values on bars and cells where they fit, since nobody can point at an image.
+
+The parts of a look are functions, and an image takes the same ones. `Svg.parts` brings what turns them into text:
+
+```ts
+Svg.chart(chart, { title: "Sales", theme: brand, parts: Svg.parts({ grid: Draw.columns, marks: Draw.marks, over: average, yAxis: false }) })
+```
+
+These are the ones that are drawings: `grid`, `under`, `marks`, `over`, `yAxis` and `xAxis` of a figure, `cells` of a heatmap with its scales and `over`, `middle` of a pie, and
+`bar` of a ranking. `Draw.marks` are the marks with their paints, which an image does not have by itself. An image has no style sheet, so of your parts it has what their
+attributes say, in the colours of the `theme`, and not what a class of yours would say. The names, the box and the table are HTML, and stay on the page.
 
 Most chats and mail programs show no SVG. [resvg](https://github.com/thx/resvg-js) makes a PNG of it. This was tested with 2.6.2:
 

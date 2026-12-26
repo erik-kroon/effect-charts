@@ -45,6 +45,13 @@ export interface Options<in A> {
   readonly scale?: YScale
   /** The ends of the colours. Without it, the lowest and the highest value. */
   readonly domain?: readonly [from: number, to: number]
+  /**
+   * The colour of what is above zero, in twelve strengths: a CSS colour, or "critical", "warning" or "good". Or steps of your own, from the faintest to
+   * the strongest. Without it, it is the first colour of the theme.
+   */
+  readonly color?: Steps
+  /** The same for what is below zero. Without it, the second colour of the theme. */
+  readonly below?: Steps
   /** What was true for a while, and what happened, as in a chart: `Notes.make({ periods, events })`. */
   readonly notes?: Notes
   readonly format?: Write
@@ -53,7 +60,10 @@ export interface Options<in A> {
   readonly words?: Partial<Words>
 }
 
-type Fields = Pick<Grid, "chart" | "low" | "high" | "name">
+/** A colour in twelve strengths, or steps of your own from the faintest to the strongest. */
+export type Steps = string | ReadonlyArray<string>
+
+type Fields = Pick<Grid, "chart" | "low" | "high" | "name" | "color" | "below">
 
 export class Grid {
   /** The columns as the rows of a chart, with a mark for each row of the grid. */
@@ -61,6 +71,8 @@ export class Grid {
   declare readonly low: number
   declare readonly high: number
   declare readonly name: string | undefined
+  declare readonly color: Steps | undefined
+  declare readonly below: Steps | undefined
   readonly #place: (value: number) => number
 
   constructor(fields: Fields, place: (value: number) => number) {
@@ -72,7 +84,7 @@ export class Grid {
     return this.chart.series.map(({ name }) => name)
   }
 
-  /** The step of colour of a value: 1 to 12 above zero, -1 to -12 below, and 0 for zero or for what has no place on the scale. */
+  /** The step of colour of a value: 1 to 12 above zero, -1 to -12 below, and 0 for zero or for what has no place on the scale. Steps of your own go as far as there are. */
   stepOf(value: number): number {
     const at = this.#place(Math.abs(value))
     if (at !== at) return 0
@@ -81,8 +93,16 @@ export class Grid {
       ? [this.#place(0), this.#place(Math.max(-this.low, this.high))]
       : [this.#place(Math.min(Math.abs(this.low), Math.abs(this.high))), this.#place(Math.max(Math.abs(this.low), Math.abs(this.high)))]
     const from = near === near ? near : 0
-    const strength = far > from ? Math.ceil(((at - from) / (far - from)) * steps - 1e-9) : steps
-    return Math.sign(value) * Math.min(steps, Math.max(1, strength))
+    const own = value < 0 ? this.below : this.color
+    const most = typeof own === "object" ? own.length : steps
+    const strength = far > from ? Math.ceil(((at - from) / (far - from)) * most - 1e-9) : most
+    return Math.sign(value) * Math.min(most, Math.max(1, strength))
+  }
+
+  /** The colour of a step, or `undefined` for the one of the theme, and how much of it the step has, from 0 to 1. */
+  toneOf(step: number): { readonly color: string | undefined; readonly strength: string } {
+    const own = step < 0 ? this.below : this.color
+    return typeof own === "object" ? { color: own[Math.abs(step) - 1], strength: "1" } : { color: own, strength: strengthOf(step) }
   }
 
   get isEmpty(): boolean {
@@ -165,7 +185,7 @@ export const make = <A>(data: ArrayLike<A>, options: Options<A>): Grid => {
     ...(zone !== undefined && { zone }),
     ...(words !== undefined && { words })
   })
-  return new Grid({ chart, low: ends[0], high: ends[1], name: options.name }, place)
+  return new Grid({ chart, low: ends[0], high: ends[1], name: options.name, color: options.color, below: options.below }, place)
 }
 
 /** How much of the colour a step has. The first can still be seen. */

@@ -7,6 +7,7 @@ import { CashPage, cashOf } from "../../examples/finished.ts"
 import { drawing, image, view as fromJson } from "../../examples/from-json.ts"
 import { brand, compared } from "../../examples/looks.ts"
 import { Sales } from "../../examples/own-look.ts"
+import { Calendar, heat, ranked, ring } from "../../examples/other-kinds.ts"
 import { chartOf as partsOf, own, Trend } from "../../examples/parts.ts"
 
 const hour = 3_600_000
@@ -77,6 +78,7 @@ const views: Record<string, (h: H) => ReadonlyArray<unknown>> = {
   "live-data": (h) => [Live(h, {})],
   "the-look": (h) => [h.div.key("brand").class("brand").children(compared(h as never, budget)), compared(h as never, budget)],
   "every-part-is-yours": (h) => [h.div.key("own").children(own(h as never, partsOf(days, 900))), Trend(h, { props: { chart: budget, label: "Trend" } })],
+  "the-other-kinds-are-yours-too": (h) => [ring(h as never, shares), ranked(h as never, shares), heat(h as never, pieces.week()), Calendar(h, { props: { grid: pieces.week(), label: "Only the cells" } })],
   "a-look-of-your-own": (h) => [Sales(h, { props: { sales: shops } })],
   "heatmaps-histograms-and-the-rest": (h) => [
     Heatmap(h, { key: "heat", props: { grid: pieces.heat(), label: "How long requests take" } }),

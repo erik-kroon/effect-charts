@@ -6,20 +6,25 @@
  * Heatmap(h, { props: { grid, label: "Errors by service and hour" } })
  * ```
  *
- * What is above zero has steps of `--chart-1`, and what is below has steps of `--chart-2`.
+ * What is above zero has steps of `--chart-1`, and what is below has steps of `--chart-2`. `color` and `below` of `Grid.make` say others.
+ *
+ * Every part of it is a prop, as in a `Figure`: `false` leaves it out, and a function draws it in your way. `heatmapOf` makes a heatmap with only
+ * the parts that you give it.
  */
 import * as Schema from "effect/Schema"
 import * as Struct from "effect/Struct"
 import * as UiSchema from "effect/ui/UiSchema"
+import type * as View from "effect/ui/View"
 import { Html } from "effect/ui/html"
 import { lowerBound } from "./internal/path.ts"
 import * as Draw from "./Draw.ts"
-import type { Tooltip } from "./Figure.ts"
+import type { Series } from "./Chart.ts"
 import type { Grid, GridScene } from "./Grid.ts"
-import { GridSchema, hasMissing, rampOf, sceneOf, strengthOf } from "./Grid.ts"
-import { WindowSchema } from "./internal/look.ts"
-import { lightTones } from "./internal/style.ts"
+import { GridSchema, sceneOf } from "./Grid.ts"
+import { chosen, partOf, WindowSchema } from "./internal/look.ts"
 import { Plot, PlotEvents, PlotProps } from "./Plot.ts"
+import type { Reading } from "./Scene.ts"
+import type { Words } from "./Words.ts"
 
 const CellSchema = Schema.Struct({
   /** The name of the row. */
@@ -40,53 +45,63 @@ export const HeatmapEvents = UiSchema.TaggedEnum({
 
 const HeatmapMessage = UiSchema.TaggedEnum({ EmittedPlot: { event: PlotEvents }, ToggledTable: { isOpen: Schema.Boolean } })
 
-const toneOf = (step: number) => ({ "data-tone": step < 0 ? "2" : "1", color: lightTones[step < 0 ? 1 : 0], "data-step": String(step), fill: "currentColor", "fill-opacity": strengthOf(step) })
+type HeatmapMessage = typeof HeatmapMessage.Type
 
-const cells = <M>(h: Html.H<M>, { layers, missing, scene: { height, width } }: GridScene) =>
-  h.svg.key("cells").attrs({ viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", width: "100%", height: "100%" })
-    .children(
-      ...Draw.missing(h, missing),
-      ...layers.map(({ d, step }) => h.path.key(String(step)).attrs({ ...toneOf(step), d }))
-    )
+type Drawn<M> = View.Input<M> | ReadonlyArray<View.Input<M>>
+/** A part that stands still while a pointer moves. `grid` has the values, and `scene` the chart that they stand in. It gives back one element. */
+export type GridPart = (h: Html.H<never>, drawn: GridScene) => View.Content<never>
+/** What the colours mean. */
+export type RampPart = (h: Html.H<never>, grid: Grid) => View.Content<never>
+/** What stands at the cell that is read. */
+export type CellPart = (h: Html.H<never>, cell: Draw.Cell) => Drawn<never>
+/** What the box beside a cell says. `name` is what the values are. */
+export type CellTooltip = (h: Html.H<never>, reading: Reading, words: Words, near?: Series, name?: string) => Drawn<never>
+/** The values as a table that can be opened. */
+export type ValuesPart = (h: Html.H<HeatmapMessage>, details: Parameters<typeof Draw.details<HeatmapMessage>>[1]) => Drawn<HeatmapMessage>
 
-/** What the colours mean, from the lowest value to the highest. */
-const ramp = <M>(h: Html.H<M>, grid: Grid) => {
-  const all = rampOf(grid)
-  return h.p.class("ec-ramp").children(
-    grid.name,
-    h.span(grid.chart.valueText(grid.low)),
-    h.svg.attrs({ width: String(all.length * 8), height: "10", "aria-hidden": "true" }).children(
-      all.map((step, i) =>
-        // Zero is an empty cell here too, with an edge so that it can be seen.
-        step === 0
-          ? h.rect.key("0").class("ec-nought").attrs({ x: String(i * 8 + 0.5), y: "0.5", width: "7", height: "9", fill: "none", stroke: "currentColor", "stroke-opacity": "0.4" })
-          : h.rect.key(String(step)).attrs({ ...toneOf(step), x: String(i * 8), width: "8", height: "10" })
-      )
-    ),
-    h.span(grid.chart.valueText(grid.high)),
-    hasMissing(grid) &&
-      h.span.key("missing").class("ec-unknown").children(
-        h.svg.attrs({ width: "10", height: "10", "aria-hidden": "true" }).children(...Draw.missing(h, { outline: "M0 0h10v10h-10Z", hatching: "M0 10L10 0" })),
-        grid.chart.words.missing
-      )
-  )
+/** The parts of a heatmap. */
+export interface HeatmapParts {
+  readonly legend?: RampPart
+  readonly yAxis?: GridPart
+  readonly xAxis?: GridPart
+  readonly cells?: GridPart
+  readonly over?: GridPart
+  readonly cursor?: CellPart
+  readonly tooltip?: CellTooltip
+  readonly table?: ValuesPart
 }
 
-export const Heatmap = Html.component({
-  name: "effect-charts/Heatmap",
+/**
+ * A heatmap with the parts that you give, under a name of its own. An app that uses only this one does not carry the others.
+ *
+ * ```ts
+ * export const Calendar = heatmapOf("Calendar", { cells: ourDots, yAxis: weekdays })
+ * ```
+ */
+export const heatmapOf = <const Name extends string>(name: Name, own: HeatmapParts) => Html.component({
+  name,
   props: Schema.Struct({
     grid: GridSchema,
     ...Struct.omit(PlotProps.fields, ["chart", "hidden"]),
-    /** Whether the values can be opened as a table under the plot. */
-    table: Schema.optionalKey(Schema.Boolean),
     /** Whether a zoomed heatmap has a button that shows all of it. */
     reset: Schema.optionalKey(Schema.Boolean),
-    /** Whether the colours and what they are stand over the plot. */
-    legend: Schema.optionalKey(Schema.Boolean),
-    /** What the box beside the cell says, or `false` for no box. */
-    tooltip: Schema.optionalKey(Schema.Union([Schema.Literal(false), Schema.declare((value): value is Tooltip => typeof value === "function")])),
     /** Whether it is as high as the element around it, in place of the CSS variable `--chart-height`. */
-    fills: Schema.optionalKey(Schema.Boolean)
+    fills: Schema.optionalKey(Schema.Boolean),
+    /** What the colours mean, over the plot. */
+    legend: partOf<RampPart>(),
+    /** The names of the rows, and the words of the columns. */
+    yAxis: partOf<GridPart>(),
+    xAxis: partOf<GridPart>(),
+    /** The cells. `Draw.cells` is what they are without this. */
+    cells: partOf<GridPart>(),
+    /** Something of your own over the cells. */
+    over: partOf<GridPart>(),
+    /** What stands at the cell that is read. It is SVG, with places in percent. */
+    cursor: partOf<CellPart>(),
+    /** What the box beside the cell says. */
+    tooltip: partOf<CellTooltip>(),
+    /** The values as a table that can be opened under the plot. */
+    table: partOf<ValuesPart>()
   }),
   model: Schema.Struct({ isTableOpen: Schema.Boolean }),
   message: HeatmapMessage,
@@ -107,11 +122,15 @@ export const Heatmap = Html.component({
     }))
   },
   view: (h, { isTableOpen }) => {
-    const { fills = false, grid, legend = true, reset: hasReset = true, table = true, tooltip, ...props } = h.props
+    const { cells, cursor, fills = false, grid, legend, over, reset: hasReset = true, table, tooltip, xAxis, yAxis, ...props } = h.props
     const { chart } = grid
     const { words } = chart
+    // A part that is given tells the heatmap nothing, so any heatmap can have it.
+    const quiet = h as unknown as Html.H<never>
+    const still = <A>(part: ((h: Html.H<never>, of: A) => View.Content<never>) | undefined, of: A) => part !== undefined && quiet.lazy(part, of)
+    const [ramp, box, values, read] = [chosen(legend, own.legend), chosen(tooltip, own.tooltip), chosen(table, own.table), chosen(cursor, own.cursor)]
     return h.div.class(fills ? "ec-figure ec-fills" : "ec-figure").children(
-      legend && !grid.isEmpty && h.lazy(ramp, grid),
+      !grid.isEmpty && still(ramp, grid),
       Plot(h, {
         props: { ...props, chart },
         onEmit: (event) => HeatmapMessage.EmittedPlot({ event }),
@@ -121,46 +140,41 @@ export const Heatmap = Html.component({
           const lane = near === undefined ? -1 : chart.series.findIndex(({ name }) => name === near.name)
           const tall = 100 / Math.max(1, chart.series.length)
           return h.div.class("ec-frame").children(
-            h.lazy(Draw.yAxis, drawn),
+            still(chosen(yAxis, own.yAxis), drawn),
             area(h.div.class("ec-plot")).children(
               h.svg.attrs({ width: "100%", height: "100%", overflow: "visible", "aria-hidden": "true" }).children(
-                h.lazy(cells, drawn),
+                still(chosen(cells, own.cells), drawn),
                 // Over the cells, since they leave no room behind them.
                 scene.periods.length > 0 && h.lazy(scene.chart.notes!.periods, scene),
                 scene.events.length > 0 && h.lazy(scene.chart.notes!.events, scene),
-                reading?.band !== undefined &&
-                  h.rect.key("read").class("ec-cell").attrs({
-                    x: `${reading.band.from}%`,
-                    width: `${reading.band.width}%`,
-                    // In a chart that is read together with this one, the pointer is at a time, and at no row.
-                    y: lane < 0 ? "0%" : `${lane * tall}%`,
-                    height: lane < 0 ? "100%" : `${tall}%`
-                  }),
+                still(chosen(over, own.over), drawn),
+                // In a chart that is read together with this one, the pointer is at a time, and at no row.
+                ...(reading?.band === undefined || read === undefined ? [] : Draw.listOf(read(quiet, { ...reading.band, ...(lane < 0 ? { top: 0, height: 100 } : { top: lane * tall, height: tall }) }))),
                 marked !== undefined && zoom!.marked(h, marked)
               ),
               grid.isEmpty && h.p.key("empty").class("ec-empty").children(words.empty),
               marked !== undefined
                 ? isMarking && zoom!.part(h, marked)
-                : reading !== undefined && item !== undefined && tooltip !== false &&
-                  Draw.beside(
-                    h,
-                    reading.place,
-                    h.div.class("ec-reading").children(...Draw.listOf<typeof HeatmapMessage.Type>(tooltip === undefined
-                      ? [
-                        h.p.class("ec-row").children(reading.text),
-                        h.p.class("ec-row ec-name").children(item.name),
-                        h.p.class("ec-total").attr("data-missing", item.isMissing ? "" : undefined).children(h.span(grid.name ?? ""), h.b(item.text)),
-                        ...[...reading.periods, ...reading.events].map(({ name }, i) => h.p.key(String(i)).class("ec-happened").children(name))
-                      ]
-                      : tooltip(h as unknown as Html.H<never>, reading, words, near)))
-                  )
+                : reading !== undefined && item !== undefined && box !== undefined &&
+                  Draw.beside(h, reading.place, h.div.class("ec-reading").children(...Draw.listOf<HeatmapMessage>(box(quiet, reading, words, near, grid.name))))
             ),
             hasReset && isZoomed && reset(h.button.class("ec-reset")).attr("data-linked", isLinked ? "" : undefined).children(words.all),
-            h.lazy(Draw.xAxis, scene)
+            still(chosen(xAxis, own.xAxis), drawn)
           )
         }
       }),
-      table && Draw.details(h, { chart, label: props.label, isOpen: isTableOpen, onOpen: (isOpen) => HeatmapMessage.ToggledTable({ isOpen }) })
+      ...(values === undefined ? [] : Draw.listOf(values(h as unknown as Html.H<HeatmapMessage>, { chart, label: props.label, isOpen: isTableOpen, onOpen: (isOpen) => HeatmapMessage.ToggledTable({ isOpen }) })))
     )
   }
+})
+
+// An app that makes its own heatmap does not carry this one.
+export const Heatmap = /* @__PURE__ */ heatmapOf("effect-charts/Heatmap", {
+  legend: Draw.ramp,
+  yAxis: Draw.yAxis,
+  xAxis: (h, { scene }) => Draw.xAxis(h, scene),
+  cells: Draw.cells,
+  cursor: Draw.cell,
+  tooltip: Draw.cellReadout,
+  table: Draw.details
 })

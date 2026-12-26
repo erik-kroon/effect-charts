@@ -263,7 +263,7 @@
     /* The page has its own heading. This one is for those who cannot see how near it is. */
     .ec-names caption, .ec-ranking caption, .ec-told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .ec-ranking th, .ec-ranking td { padding: 0.25rem 0; font-weight: 400; text-align: start; overflow-wrap: anywhere; }
-    .ec-ranking td:nth-child(2) { width: 55%; padding-inline: 0.75rem; }
+    .ec-ranking td[aria-hidden] { width: 55%; padding-inline: 0.75rem; }
     .ec-ranking td:last-child { text-align: end; white-space: nowrap; }
     .ec-ranking tr[data-missing] td:last-child { color: var(--ec-quiet); }
     .ec-ranking svg { display: block; }
@@ -278,7 +278,7 @@
     @container ec-narrows (max-width: 26rem) {
       .ec-ranking tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-bottom: 0.75rem; }
       .ec-ranking th, .ec-ranking td { padding: 0; }
-      .ec-ranking td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; width: auto; padding: 0.25rem 0 0; }
+      .ec-ranking td[aria-hidden] { grid-row: 2; grid-column: 1 / -1; width: auto; padding: 0.25rem 0 0; }
     }
 
     /* A heatmap */

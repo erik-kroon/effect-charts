@@ -17,6 +17,7 @@ Read [the guide](../../docs/guide.md) for the part that you need. This page says
 | Limits, incidents and releases | `notes: Notes.make({ rules, periods, events })` in `Chart.make` |
 | Other colours, sizes, or words in the box | `Theme.make({ colors: ["#5b21b6"] })`, the `--chart-` variables, and `tooltip`: see [the look](../../docs/guide.md#the-look) |
 | Another legend, scale, grid, cursor, box or table, or something of your own over the marks | A prop of the `Figure`: `false` or a function. See [every part](../../docs/guide.md#every-part-is-yours) |
+| A thinner ring, other bars in a ranking, other colours of a heatmap, or parts of your own in them | Props and options of the same kind: see [the other kinds](../../docs/guide.md#the-other-kinds-are-yours-too) |
 | A colour for each row, points, values as words, a fade | `color: (row) => …` and `paint: [Paint.labels()]` on the mark |
 | A chart put together in another way | `Plot` with the pieces in `Draw`, and `effect-charts/layout.css` for `Draw.beside` and `Draw.centred` |
 | Values by row and column | `Grid.make`, then `Heatmap` |
