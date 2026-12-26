@@ -161,16 +161,18 @@
       z-index: 3;
       margin: 0;
       padding: 0.125rem 0.625rem;
-      border: 1px solid var(--ec-quiet);
+      border: 1px solid color-mix(in srgb, var(--ec-quiet) 35%, var(--ec-surface));
       border-radius: 1rem;
       background: var(--ec-surface);
       color: var(--ec-ink);
       font: inherit;
       cursor: pointer;
     }
-    .ec-reset:hover { background: color-mix(in srgb, var(--ec-quiet) 14%, var(--ec-surface)); }
+    .ec-reset:hover { background: color-mix(in srgb, var(--ec-quiet) 10%, var(--ec-surface)); }
+    .ec-reset:active { transform: scale(0.97); }
     .ec-reset:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 1px; }
     /* In a group, one button is enough: on the chart that a person is at. A finger is at none, so it gets all of them. */
+      transition: transform 120ms ease-out;
     @media (hover: hover) {
       .ec-reset[data-linked] { opacity: 0; }
     }
@@ -199,14 +201,19 @@
     @media (pointer: coarse) { .ec-entry { min-height: 2.75rem; } }
     .ec-legend b { color: var(--ec-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
     .ec-nothing { margin: 0; padding-block: 2rem; color: var(--ec-quiet); text-align: center; }
-    .ec-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ec-quiet); pointer-events: none; }
+    .ec-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; border-block: 1px solid var(--ec-grid); color: var(--ec-quiet); pointer-events: none; }
 
-    .ec-details { margin-top: 0.5rem; color: var(--ec-quiet); }
+    .ec-details { margin-top: 0.25rem; color: var(--ec-quiet); }
     /* Hundreds of rows do not push the rest of the page away. */
     .ec-scroll { overflow: auto; max-height: 20rem; }
     .ec-scroll:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 1px; }
     .ec-fills > .ec-details > .ec-scroll { background: var(--ec-surface); }
-    .ec-details summary { width: fit-content; padding-block: 0.25rem; cursor: pointer; }
+    .ec-details summary { display: flex; align-items: center; gap: 0.5rem; width: fit-content; padding-block: 0.25rem; cursor: pointer; }
+    .ec-details summary::-webkit-details-marker { display: none; }
+    .ec-details summary::before { content: ""; width: 0.3em; height: 0.3em; border: solid; border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
+    .ec-details summary:dir(rtl)::before { rotate: 225deg; }
+    .ec-details[open] summary::before { rotate: 135deg; }
+    @media (hover: hover) { .ec-details summary:hover { color: var(--ec-ink); } }
     .ec-table { margin-top: 0.25rem; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
     .ec-table caption { padding-bottom: 0.25rem; color: var(--ec-quiet); text-align: start; }
     .ec-table th, .ec-table td { padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--ec-grid); text-align: end; font-weight: 400; }
@@ -263,7 +270,7 @@
     .ec-unknown { margin-inline-start: 0.625rem; }
     .ec-ramp { flex-wrap: wrap; margin: 0 0 0.375rem; color: var(--ec-quiet); font-variant-numeric: tabular-nums; }
 
-    @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice, .ec-reset { transition: none; } }
 
     @media print {
       .ec-beside, .ec-cursor, .ec-reset, .ec-details:not([open]) { display: none; }
