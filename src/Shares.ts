@@ -6,7 +6,6 @@
  * ```
  */
 import * as Equal from "effect/Equal"
-import * as Hash from "effect/Hash"
 import * as Schema from "effect/Schema"
 import type { Write } from "./Format.ts"
 import { numberFormat, numberText } from "./Scale.ts"
@@ -52,6 +51,7 @@ export class Shares {
   readonly words: Words
 
   constructor(all: ReadonlyArray<Share>, total: number, totalText: string, words: Words) {
+    Equal.byReferenceUnsafe(this)
     this.words = words
     this.all = all
     this.total = total
@@ -61,14 +61,6 @@ export class Shares {
   /** Whether nobody knows any amount. Amounts that are all zero are known, and are no reason to say that there is no data. */
   get isEmpty(): boolean {
     return this.all.every(({ value }) => value === null)
-  }
-
-  [Equal.symbol](that: Equal.Equal): boolean {
-    return this === that
-  }
-
-  [Hash.symbol](): number {
-    return Hash.string("effect-charts/Shares")
   }
 }
 

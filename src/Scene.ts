@@ -353,7 +353,7 @@ const lineHeight = 16
 
 /** The words for a limit, from one end to the other when it has two. */
 export const limitText = (chart: Chart, { text, to, y }: Rule): string =>
-  text ?? (to === undefined ? "" : `${chart.valueText(Math.min(y, to), 0)} – `) + chart.valueText(to === undefined ? y : Math.max(y, to), 0)
+  text ?? (to === undefined ? [y] : [Math.min(y, to), Math.max(y, to)]).map((value) => chart.valueText(value, 0)).join(" – ")
 
 const noSlots: ReadonlyMap<Series, Slot> = new Map()
 

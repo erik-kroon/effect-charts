@@ -38,8 +38,10 @@ const rulesOf = (chart: Chart, view: View, slots: ReadonlyMap<Series, Slot>, pla
   return chart.rules
     .map((rule) => {
       const { to, y } = rule
-      const [place, until] = [placeY(to === undefined ? y : Math.max(y, to)), to === undefined ? undefined : placeY(Math.min(y, to))]
-      return { rule, place: until === undefined ? place : Math.max(0, place), text: limitText(chart, rule), until: until === undefined ? undefined : Math.min(100, until) }
+      const text = limitText(chart, rule)
+      return to === undefined
+        ? { rule, text, place: placeY(y), until: undefined }
+        : { rule, text, place: Math.max(0, placeY(Math.max(y, to))), until: Math.min(100, placeY(Math.min(y, to))) }
     })
     .filter(({ place, until = 100 }) => place >= 0 && place <= 100 && until >= 0)
     .sort((one, other) => one.place - other.place)

@@ -335,11 +335,11 @@ export const numberText = (locale: string, fine = 1, isYears = false): (value: n
 }
 
 /**
- * How wide each letter from the space to the tilde is, in hundredths of the size of the letters: the code of the letter that
- * stands for it here, less 13. As numbers they would take twice the room. Measured in Chrome on a Mac on 25 December 2026: the
- * wider of the system font and Arial.
+ * How wide each letter from the space to the tilde is, in 25ths of the size of the letters: the code of the letter that stands for it here,
+ * less 90. Common letters take the least room in a file. Measured in Chrome on a Mac on 25 December 2026: the wider of the system font and
+ * Arial.
  */
-const widths = "))5IIfP&..5I)8))JEFHIGKEIK))IIIEsPPUUPJ[U)?PE`U[P[UPJUPkPPK-)-IE?EE?EE+EE##?#`EEEE.?+E?U???.'.I"
+const widths = "aadiipk`bbdiaeaaihhiihjhijaaiiihtkkllkinlafkholnknlkilkrkkjbabihfhhfhhbhh``f`ohhhhbfbhflfffb`bi"
 
 /** About how wide words are, in pixels, at the 12 pixels that labels have. It asks no browser, so a server gives the same. */
 export const widthOf = (text: string): number => {
@@ -348,7 +348,7 @@ export const widthOf = (text: string): number => {
   for (const each of text.includes("\u200d") ? text.replace(/\u200d./gu, "") : text) {
     const code = each.codePointAt(0)!
     // From the Korean letters on, the scripts of East Asia have letters as wide as they are high.
-    width += widths.charCodeAt(code - 32) - 13 || (code === 0xa0 ? 28 : code === 0x202f ? 12 : code === 0x2026 || code >= 0x1100 ? 100 : 60)
+    width += (widths.charCodeAt(code - 32) - 90) * 4 || (code === 0xa0 ? 28 : code === 0x202f ? 12 : code === 0x2026 || code >= 0x1100 ? 100 : 60)
   }
   return width * 0.12
 }

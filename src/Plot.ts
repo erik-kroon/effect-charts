@@ -32,9 +32,10 @@ import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
 import { ChartSchema } from "./Chart.ts"
 import type { Chart, Series } from "./Chart.ts"
-import { follow, Followed } from "./Follow.ts"
+import { follow } from "./Follow.ts"
+import type { Followed } from "./Followed.ts"
 import type { Report, Shared, Zoom } from "./internal/look.ts"
-import { GroupKey, GroupMessage, WindowSchema, ZoomProp } from "./internal/look.ts"
+import { GroupKey, GroupMessage, passed, WindowSchema, ZoomProp } from "./internal/look.ts"
 import { nearest } from "./internal/path.ts"
 import { isSame, partOf, spanOf, union } from "./internal/zoom.ts"
 import type { Reading, Scene, Window } from "./Scene.ts"
@@ -43,7 +44,7 @@ import { widthOf } from "./Scale.ts"
 import type { Words } from "./Words.ts"
 
 export const PlotMessage = UiSchema.TaggedEnum({
-  FollowedArea: { followed: Followed },
+  FollowedArea: { followed: passed<Followed>() },
   FocusedArea: {},
   BlurredArea: {},
   PressedKey: { key: Schema.String, shift: Schema.Boolean },
@@ -367,8 +368,8 @@ export const Plot = Html.component({
             // Its owner can end the zoom while a person drags.
             return zoom === undefined
               ? $.evolve({ drag: null, moving: null })
-              : zoom.heard<ReturnType<typeof choose> | PlotModel>(followed, {
-                model, scene, whole, window: state.window, stay: model, evolve: (more) => $.evolve(more), choose
+              : zoom.heard(followed, {
+                model, scene, whole, window: state.window, evolve: (more) => $.evolve(more), choose
               })
         }
       },

@@ -9,14 +9,16 @@
 import * as Schema from "effect/Schema"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
-import { follow, Followed } from "./Follow.ts"
+import { follow } from "./Follow.ts"
+import { passed } from "./internal/look.ts"
+import type { Followed } from "./Followed.ts"
 import { colored } from "./internal/style.ts"
 import { inHole, slicesOf, wide } from "./internal/slices.ts"
 import type { Share } from "./Shares.ts"
 import { SharesSchema } from "./Shares.ts"
 
 const PieMessage = UiSchema.TaggedEnum({
-  FollowedPie: { followed: Followed },
+  FollowedPie: { followed: passed<Followed>() },
   FocusedPie: {},
   BlurredPie: {},
   PressedKey: { key: Schema.String },

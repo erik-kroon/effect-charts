@@ -168,6 +168,10 @@ export const periods = <M>(h: Html.H<M>, scene: Scene) =>
     )
   )
 
+/** Words beside a line in the plot. */
+const note = <M>(h: Html.H<M>, place: Readonly<Record<string, string>>, words: string) =>
+  h.svgText.class("ec-note").attrs({ ...place, fill: "currentColor", "font-size": "12" }).children(words)
+
 /** A line at each limit, with its name and its value beside it. Draw it over the marks. A limit with a `to` is a field. */
 export const rules = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("rules").children(
@@ -176,9 +180,7 @@ export const rules = <M>(h: Html.H<M>, scene: Scene) =>
         until === undefined
           ? h.line.attrs({ ...level(place), stroke: "currentColor", "stroke-width": "1.5", "stroke-dasharray": "6 4" })
           : h.rect.attrs({ x: "0%", width: "100%", y: at(Math.min(place, until)), height: at(Math.abs(until - place)), fill: "currentColor", "fill-opacity": "0.12" }),
-        middle !== undefined && h.svgText.class("ec-note")
-          .attrs({ x: isLeft ? "0%" : "100%", y: at(middle), dy: "0.35em", "text-anchor": isLeft ? "start" : "end", fill: "currentColor", "font-size": "12" })
-          .children(words)
+        middle !== undefined && note(h, { x: isLeft ? "0%" : "100%", y: at(middle), dy: "0.35em", "text-anchor": isLeft ? "start" : "end" }, words)
       )
     )
   )
@@ -197,7 +199,7 @@ export const events = <M>(h: Html.H<M>, scene: Scene) =>
           events.length > 1 &&
             h.svgText.attrs({ x: at(place), y: "-0.45em", "text-anchor": "middle", fill: "Canvas", "font-size": "10" }).children(String(events.length)),
           words !== undefined &&
-            h.svgText.class("ec-note").attrs({ x: at(place), dx: isLeft ? "-8" : "8", y: "-0.3em", "text-anchor": isLeft ? "end" : "start", fill: "currentColor" }).children(words)
+            note(h, { x: at(place), dx: isLeft ? "-8" : "8", y: "-0.3em", "text-anchor": isLeft ? "end" : "start" }, words)
         )
     )
   )
@@ -401,9 +403,12 @@ export const centred = <M, C>(h: Html.H<M>, place: number, child: C) =>
 /** The limits, the periods and the events of a chart as a list, for those who would rather read it, or cannot see the chart. */
 export const notes = <M>(h: Html.H<M>, chart: Chart) =>
   h.ul.class("ec-notes").children(
-    ...chart.rules.map((rule, i) => h.li.key(`rule ${i}`).children(rule.name.includes(limitText(chart, rule)) ? rule.name : `${rule.name}: ${limitText(chart, rule)}`)),
-    ...chart.periods.map(({ from, period: { name }, to }, i) => h.li.key(`period ${i}`).children(`${name}: ${chart.rangeText(from, to)}`)),
-    ...chart.events.map(({ at, event: { name } }, i) => h.li.key(`event ${i}`).children(`${name}: ${chart.xText(at)}`))
+    [
+      ...chart.rules.map((rule) => [rule.name, limitText(chart, rule)] as const),
+      ...chart.periods.map(({ from, period: { name }, to }) => [name, chart.rangeText(from, to)] as const),
+      ...chart.events.map(({ at, event: { name } }) => [name, chart.xText(at)] as const)
+      // One that is named "Limit 1%" says its value already.
+    ].map(([name, text], i) => h.li.key(String(i)).children(name.includes(text) ? name : `${name}: ${text}`))
   )
 
 /** A table with a column for each mark. */
