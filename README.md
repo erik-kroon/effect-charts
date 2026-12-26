@@ -62,6 +62,18 @@ export const CashPage = Html.component({
 })
 ```
 
+To show it on a page, with the file above as `finished.ts`:
+
+```ts
+import { Effect, Layer } from "effect"
+import { BrowserHost } from "effect/ui/html"
+import { CashPage, cashOf } from "./finished.ts"
+
+const months = [210_000, 232_000, 245_000, 251_000].map((cash, i) => ({ start: new Date(Date.UTC(2026, i)), cash, isForecast: i === 3 }))
+
+BrowserHost.mount(CashPage, { cash: cashOf(months) }, document.body).pipe(Layer.launch, Effect.runFork)
+```
+
 Import the look once, in your CSS: `@import "effect-charts/charts.css";`. It follows the light or dark of the page, and takes the
 `--chart-1` to `--chart-5` of shadcn/ui as they are. To make it yours:
 
@@ -112,7 +124,7 @@ const text = `{
 }`
 
 /** Fails with a `SpecError` that says each mistake once, and where: `marks[0].field: No row has a field "p96". The first one has at, p95`. */
-export const drawing = Spec.decode(JSON.parse(text))
+export const drawing = Spec.decode(text)
 
 /** In a page. */
 export const view = <M>(h: Html.H<M>, drawing: Spec.Drawing) => {
@@ -146,7 +158,7 @@ export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { scheme: 
 | Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it, and its rows can be pressed | 0.9 |
 | Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.1 |
 | Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.8 |
-| A small chart beside a number | `Spark` | 0.1 |
+| A small chart beside a number | `Spark(h, chart, "Cash, the last twelve months")`. It is 96 by 24 pixels, unless you give another `{ width, height }` after its words | 0.1 |
 | A figure with only the parts that you choose | `figureOf(name, parts)` | |
 | Fades, points and words on a mark | `Paint.fade`, `Paint.points`, `Paint.labels`, or a paint of your own | 1.2 |
 | Bytes, money, percent, how long something took | `y: { format: Format.bytes("en") }` | 0.4 |

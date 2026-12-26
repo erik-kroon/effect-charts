@@ -24,7 +24,7 @@ result of a query, and keep it in the Model or give it as a prop. It is compared
 | --- | --- |
 | `every: "day"` or `every: 300_000` | How often a row should come. One that is not there is then shown as missing. A number is in milliseconds |
 | `until: askedAt` | With `every`: up to when rows should have come. What should be there after the last one is then missing too. Without it, a service that stopped looks as if the chart ended there |
-| `domain: [from, to]` | The ends of x, whatever the rows are. Charts under each other line up with the same one |
+| `domain: [from, to]` | The ends of x, whatever the rows are. A bar stands around its place, so give half a step more on each side, or the first and the last bar are cut in half |
 | `to: (row) => row.end` | For rows that are a part of x and not a place on it, such as the bins of a histogram. A bar fills the row, and a line goes through its middle |
 
 Rows may come in any order. `chart.skipped` counts the ones whose place is not a number. A `Float64Array` in place of a function is used
@@ -44,7 +44,8 @@ Each has a `name` that no other mark has, and `y`. Areas or bars with the same `
 others are compared with, such as a budget or last year. After eight marks the colours come again, with other dashes. More than about
 ten lines say little: `Shares.make` can add up the smallest.
 
-`color` is any CSS colour, or `"critical"`, `"warning"` or `"good"` for the ones of the theme that mean this. The colours that marks get by
+`color` is any CSS colour, or `"critical"`, `"warning"` or `"good"` for the ones of the theme that mean this. `var(--chart-1)` is the
+first colour of the look, for a line and the range around it that have the same. A name that is no colour is drawn black. The colours that marks get by
 themselves are told apart beside each other, also with a common colour blindness, and beside one of these three they are only the ones that
 cannot be taken for it. Some of your own have no such promise.
 
@@ -67,6 +68,8 @@ Chart.make(rows, {
 ```
 
 A chart has one `notes`. Where some charts share their events, keep those as a plain object, and give each chart `Notes.make({ ...shared, rules })`.
+
+A limit is a dashed line. A goal is one too, and no mark: it then takes no colour from the marks, and no line in the box.
 
 The value of a limit stands after its name, so the first one is "Limit 0.8". One with a name that has it already is left as it is. A limit is
 always on the scale, and an event or a period is where its time is, also between two rows. Their times are what a row can have:
@@ -97,8 +100,10 @@ over an image.
 | `Format.duration(locale)` | milliseconds | 1.5s |
 | `Format.bytes(locale)`, `Format.bytes(locale, "second")` | bytes. Each step is 1,024, as computers count, so 1,000,000,000 is 954 MB | 1.75 GB |
 
-A tick and a limit are written exactly, and what is read is as short as people like it: 1.75 GB, and not 1.8 beside a line at 1.75. For an
-amount that has to be exact, give the mark its own words: `text: (row) => row.amountText`.
+Nothing on a scale is rounded: a tick is 1.75 GB, and not 1.8 beside a line at 1.75. From 10,000 on, the ticks of numbers and money are short, such as 12.5K. A limit is written
+in full. What is read is as short as people like it. For an amount that has to be exact, give the mark its own words: `text: (row) => row.amountText`. For
+prices that all have two decimals, change only how a value is written, and keep the scale: `{ ...Format.money("en-GB", "EUR"), write: (value) => euros.format(value) }`, where
+`euros` is an `Intl.NumberFormat`.
 
 A `Format` is an object with `write`. `ticks` writes all the ticks of a scale in one unit, and `step` says which distances between them are round:
 
@@ -266,7 +271,8 @@ export const Dashboard = Html.component({
       onEmit: (event) => (event._tag === "Zoomed" ? Message.ChosePeriod({ window: event.window }) : undefined),
       view: ({ reset, window }) =>
         h.div.children(
-          window !== null && reset(h.button).children("The whole day"),
+          // Always there, so that nothing moves under the pointer after a drag.
+          reset(h.button).disabled(window === null).children("The whole day"),
           Figure(h, { key: "latency", props: { chart: charts.latency, label: "Latency" } }),
           Figure(h, { key: "errors", props: { chart: charts.errors, label: "Errors" } })
         )
@@ -549,7 +555,7 @@ export const Sales = Html.component({
 | --- | --- |
 | `area` | Makes an element the plot: `area(h.div.class("my-plot"))`. It has to be there, or the chart has no size and nobody can read it. Give it a height |
 | `scene` | What to draw. The same object until something changes, so give it to `h.lazy` |
-| `reading` | The row that is read: `text`, `place` in percent, and `items` with `name`, `value`, `text`, `place`, `isMissing`, `isEstimate`. `total` is the sum of a stack |
+| `reading` | The row that is read: `text`, `place` in percent, and `items` with `name`, `value`, `text`, `place`, `isMissing`, `isEstimate`. `total` is the sum of a stack, when the chart has that stack and nothing else |
 | `cursor` | Where the place that is read stands, also when this chart has no row there |
 | `near` | The mark that the pointer is on |
 | `marked` | The part that a drag has marked so far |
@@ -563,6 +569,8 @@ colours and lines are attributes that any rule of yours goes before.
   `@import "effect-charts/layout.css"`, which has no colour in it.
 - **A legend of your own:** `scene.chart.all` has every mark, with `name` and what `Draw.sample(h, series)` needs. Keep the names that are hidden, and
   give them to `Plot` as `hidden`. `hiddenAfter` says which they are after a press.
+- **In a test:** `Followed` has what a hand can do, such as `Followed.Moved({ across: 0.5, down: 0.5 })`. Fire it at the plot as the event `followed`. `follow` is the
+  element that hears a real pointer, for a plot that is not made with `Plot`.
 
 ## Size and place
 
@@ -571,7 +579,7 @@ colours and lines are attributes that any rule of yours goes before.
 | Another height | The CSS variable `--chart-height`, on any element around the chart. 15rem without it |
 | As high as a panel | `fills: true`. The plot takes what the names and the words leave, so plots in one row end at the same line. Its table opens over the plot |
 | Plots in one row that start at the same line too | `legend: true` for all of them, so that a chart with one mark has its name as well |
-| Charts under each other in line | The same `--chart-gutter` for all of them, such as `4rem`, and the same `domain` |
+| Charts under each other in line | The same `--chart-gutter` for all of them, such as `4rem`. In a `PlotGroup`, charts of the same rows then line up, also lines and bars. Without one, give them the same `domain` |
 | The last value beside each name | `values: true` |
 | No table under it | `table: false` |
 | Many charts that appear at once, a little sooner | `size: { width, height }` of the plot, when you know it. It saves a tenth of the time at most, since a chart is measured before it is painted |
@@ -606,8 +614,9 @@ Chart.make(Bins.of(durations, { isInTens: true }), {
 })
 ```
 
-`Shares.make(rows, { name, value })` is for a `Ranking` and a `Pie`. `most: 6` lists five and the sum of the rest, `inOrder: true` keeps the order of
-your rows, and `words: { other: "The rest" }` names the sum.
+`Shares.make(rows, { name, value })` is for a `Ranking` and a `Pie`. Of more than eight rows, it lists the seven largest and the sum of the rest. `most: 6` lists five and
+the sum. What cannot be added, such as response times, needs `most: rows.length`. `inOrder: true` keeps the order of your rows, and `words: { other: "The rest" }`
+names the sum.
 
 A cell that is not among the rows is one that nobody knows, and so is one of `null`: it has slanted lines, and is never taken for zero.
 `rows` and `columns` say which names there are and in which order, such as the hours of a day. Without them, it is the order of the data. As a

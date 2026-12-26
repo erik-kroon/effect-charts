@@ -599,6 +599,24 @@ await check("a page that goes from right to left still has a chart that can be r
   assert.ok((await reading.boundingBox()).x > box.x)
 })
 
+for (const isSet of [false, true]) await check(`a variable of the look is a colour, on a page that has ${isSet ? "set it" : "set none"}`, async (page) => {
+  await page.evaluate((isSet) => window.page.borrowed(isSet), isSet)
+  await page.locator(".ec-marks .ec-line").nth(2).waitFor()
+  const strokes = await page.locator(".ec-marks .ec-line").evaluateAll((all) => all.map((node) => getComputedStyle(node).stroke))
+  assert.equal(strokes[0], strokes[2])
+  assert.equal(strokes[0] === "rgb(1, 2, 3)", isSet, strokes[0])
+})
+
+for (const dir of ["ltr", "rtl"]) await check(`the colours of a heatmap go the same way as their numbers, on a page that is ${dir}`, async (page) => {
+  await page.evaluate((dir) => (document.documentElement.dir = dir), dir)
+  await kind(page, "Errors by service and hour")
+  const ramp = page.locator(".ec-ramp").first()
+  const leftOf = async (selector, which) => (await ramp.locator(selector)[which]().boundingBox()).x
+  const [low, first, last, high] = [await leftOf("> span:not(.ec-unknown)", "first"), await leftOf("> svg rect", "first"), await leftOf("> svg rect", "last"), await leftOf("> span:not(.ec-unknown)", "last")]
+  const isRight = dir === "ltr" ? low < first && first < last && last < high : low > first && first > last && last > high
+  assert.ok(isRight, JSON.stringify([low, first, last, high]))
+})
+
 // Effect 4.2.1 writes a style in a way that the policy of this page refuses. A rule of a style sheet works with every version.
 const { version } = JSON.parse(readFileSync(at("../../node_modules/effect/package.json"), "utf8"))
 for (const way of version === "4.2.1" ? ["a rule"] : ["a rule", "its style"]) await check(`a theme on one element by ${way} changes all that it says there, and nothing beside it`, async (page) => {

@@ -52,6 +52,18 @@
     line-height: 1.4;
   }
 
+  /* So that `color: "var(--chart-3)"` is the third colour, also where nobody has set it. */
+  .ec-figure > * {
+    --chart-1: var(--ec-1);
+    --chart-2: var(--ec-2);
+    --chart-3: var(--ec-3);
+    --chart-4: var(--ec-4);
+    --chart-5: var(--ec-5);
+    --chart-6: var(--ec-6);
+    --chart-7: var(--ec-7);
+    --chart-8: var(--ec-8);
+  }
+
   .ec-figure [data-tone="0"] { color: var(--ec-quiet); }
   .ec-figure [data-tone="1"] { color: var(--ec-1); }
   .ec-figure [data-tone="2"] { color: var(--ec-2); }
@@ -274,6 +286,8 @@
     .ec-ramp, .ec-unknown { display: flex; align-items: center; gap: 0.375rem; }
     .ec-unknown { margin-inline-start: 0.625rem; }
     .ec-ramp { flex-wrap: wrap; margin: 0 0 0.375rem; color: var(--ec-quiet); font-variant-numeric: tabular-nums; }
+    /* The numbers beside it change places there, and a drawing does not. */
+    .ec-ramp > svg:dir(rtl) { transform: scaleX(-1); }
 
     @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice, .ec-reset { transition: none; } }
 

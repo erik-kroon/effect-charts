@@ -18,7 +18,7 @@ const text = `{
 }`
 
 /** Fails with a `SpecError` that says each mistake once, and where: `marks[0].field: No row has a field "p96". The first one has at, p95`. */
-export const drawing = Spec.decode(JSON.parse(text))
+export const drawing = Spec.decode(text)
 
 /** In a page. */
 export const view = <M>(h: Html.H<M>, drawing: Spec.Drawing) => {

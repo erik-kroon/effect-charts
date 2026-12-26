@@ -149,7 +149,11 @@ const stateOf = (props: PlotProps, model: PlotModel, above: Shared | undefined):
   // A chart with nothing in this part says so. To show another part would look as if it was the same one.
   const shown = model.moving ?? passing?.moving ?? window ?? undefined
   const size = model.size ?? props.size
-  const scene = Scenes.make(chart, size ?? Scenes.usual, shown, size === undefined && model.isMeasured)
+  const whole = union(group?.whole ?? null, own)
+  // Bars have room beside the first and the last one, and lines do not. Under each other they still show the same part of x. A chart that is
+  // shorter than the others by more than a row shows all of its own.
+  const isNear = chart.domain === undefined && !isSame(whole, own) && own.from - whole.from < chart.step && whole.to - own.to < chart.step
+  const scene = Scenes.make(chart, size ?? Scenes.usual, shown ?? (isNear ? whole : undefined), size === undefined && model.isMeasured)
   // The group hears of it a moment later, so what is new here does not wait for that.
   const isHere = model.read !== null && model.read.turn >= (passing?.turn ?? 0)
   const x = props.reading !== undefined ? props.reading && chart.placeOf(props.reading) : (isHere ? model.read?.x : passing?.x) ?? null
@@ -159,7 +163,7 @@ const stateOf = (props: PlotProps, model: PlotModel, above: Shared | undefined):
     chart,
     group,
     zoom,
-    whole: union(group?.whole ?? null, own),
+    whole,
     window,
     drag: spanOf(model.drag) ?? passing?.drag ?? null,
     scene,

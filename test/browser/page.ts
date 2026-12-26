@@ -278,6 +278,12 @@ const page = {
     const both = (h: Html.H<never>, key: string) => [Figure(h, { key: `${key} a`, props: { chart, label: `${key} a` } }), Figure(h, { key: `${key} b`, props: { chart: many, label: `${key} b` } })]
     launch(still((h) => h.div.children(h.div.class("usual").children(...both(h as never, "usual")), h.div.class("own").style(isByStyle ? Theme.variables(theme) : {}).children(...both(h as never, "own")))))
   },
+  /** Three marks, and the first has the third colour of the look by its variable, on a page that has set it or not. */
+  borrowed: (isSet: boolean) => {
+    if (isSet) style(":root { --chart-3: rgb(1, 2, 3) }")
+    const chart = Chart.make([1, 2, 3], { x: Chart.number((at) => at), marks: ["var(--chart-3)", undefined, undefined].map((color, k) => Chart.line({ name: `${k}`, ...(color !== undefined && { color }), y: (at) => k + at })) })
+    Effect.runFork(Layer.launch(BrowserHost.mount(Figure, { chart, label: "borrowed" }, app())))
+  },
   live: () => void Effect.runFork(Layer.launch(BrowserHost.mount(Live, {}, app()))),
   next: () => app().querySelector<HTMLButtonElement>(".next")!.click(),
   longNames: () => {
