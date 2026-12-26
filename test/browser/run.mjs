@@ -666,6 +666,17 @@ for (const width of [320, 700]) {
   }, { width })
 }
 
+await check("a mouse that comes back to the very place that it left reads again", async (page, plot, reading) => {
+  await mount(page, "latency")
+  const box = await plot.boundingBox()
+  for (let i = 0; i < 2; i++) {
+    await page.mouse.move(box.x + 100, box.y + 60)
+    await reading.waitFor()
+    await page.mouse.move(box.x + 100, box.y + box.height + 200)
+    await soon(async () => assert.equal(await reading.count(), 0))
+  }
+})
+
 await check("Escape ends what a resting mouse reads, also when the focus is elsewhere", async (page, plot, reading) => {
   await mount(page, "latency")
   await plot.hover()

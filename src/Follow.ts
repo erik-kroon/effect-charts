@@ -144,6 +144,7 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
   })
   // A finger that is lifted leaves what it read, since nobody can read under a finger. A press elsewhere ends it.
   on(node, "pointerleave", ({ pointerType }) => {
+    place = ""
     if (pointerType !== "touch" && hands?.leave() !== true) leave()
   })
   on(node.ownerDocument, "pointerdown", ({ target }) => {
