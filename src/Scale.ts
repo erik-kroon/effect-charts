@@ -329,8 +329,9 @@ export const numberTexts = (all: ReadonlyArray<number>, locale: string, canBeYea
 export const numberText = (locale: string, fine = 1, isYears = false): (value: number) => string => {
   const decimals = Math.min(12, Math.max(2, -Math.floor(Math.log10(fine))))
   const large = numberFormat(locale, { maximumFractionDigits: decimals, ...(isYears && { useGrouping: false }) })
-  const small = numberFormat(locale, { maximumSignificantDigits: 3 })
-  return (value) => (value === 0 || Math.abs(value) >= 10 ** (1 - decimals) ? large : small).format(value)
+  // Nobody counts the zeros of a millionth of a millionth.
+  const small = (value: number) => numberFormat(locale, { maximumSignificantDigits: 3, ...(Math.abs(value) < 1e-6 && { notation: "scientific" }) })
+  return (value) => (value === 0 || Math.abs(value) >= 10 ** (1 - decimals) ? large : small(value)).format(value)
 }
 
 /**
