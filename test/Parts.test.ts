@@ -171,11 +171,12 @@ describe("a paint", () => {
 
   it.effect("leaves a value out that is wider than the plot", () =>
     Effect.gen(function*() {
-      const chart = Chart.make([1, 2, 3], { x, marks: [Chart.line({ ...a, paint: [Paint.labels({ text: ({ value }) => (value === 2 ? "a very long story about the second value" : "ok") })] })] })
+      // The first one, since any other could also be left out for standing on the one before it.
+      const chart = Chart.make([1, 2, 3], { x, marks: [Chart.line({ ...a, paint: [Paint.labels({ text: ({ value }) => (value === 1 ? "a very long story about the first value" : "ok") })] })] })
       const html = yield* htmlOf({ chart, size: { width: 150, height: 100 } })
       assert.include(html, ">ok</text>")
       assert.notInclude(html, "long story</text>")
-      assert.notInclude(html, "second value</text>")
+      assert.notInclude(html, "first value</text>")
     }))
 
   const Numbers = Schema.Array(Schema.Finite.check(Schema.isBetween({ minimum: -1e6, maximum: 1e6 }))).check(Schema.isMinLength(1), Schema.isMaxLength(60))
