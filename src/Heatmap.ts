@@ -13,13 +13,12 @@ import * as Struct from "effect/Struct"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
 import * as Draw from "./Draw.ts"
-import { FigureProps } from "./Figure.ts"
+import type { Tooltip } from "./Figure.ts"
 import type { Grid, GridScene } from "./Grid.ts"
 import { GridSchema, hasMissing, rampOf, sceneOf, strengthOf } from "./Grid.ts"
-import { detailsOf } from "./internal/details.ts"
 import { WindowSchema } from "./internal/look.ts"
 import { lightTones } from "./internal/style.ts"
-import { Plot, PlotEvents } from "./Plot.ts"
+import { Plot, PlotEvents, PlotProps } from "./Plot.ts"
 
 const CellSchema = Schema.Struct({
   /** The name of the row. */
@@ -74,7 +73,20 @@ const ramp = <M>(h: Html.H<M>, grid: Grid) => {
 
 export const Heatmap = Html.component({
   name: "effect-charts/Heatmap",
-  props: Schema.Struct({ grid: GridSchema, ...Struct.omit(FigureProps.fields, ["chart", "values"]) }),
+  props: Schema.Struct({
+    grid: GridSchema,
+    ...Struct.omit(PlotProps.fields, ["chart", "hidden"]),
+    /** Whether the values can be opened as a table under the plot. */
+    table: Schema.optionalKey(Schema.Boolean),
+    /** Whether a zoomed heatmap has a button that shows all of it. */
+    reset: Schema.optionalKey(Schema.Boolean),
+    /** Whether the colours and what they are stand over the plot. */
+    legend: Schema.optionalKey(Schema.Boolean),
+    /** What the box beside the cell says, or `false` for no box. */
+    tooltip: Schema.optionalKey(Schema.Union([Schema.Literal(false), Schema.declare((value): value is Tooltip => typeof value === "function")])),
+    /** Whether it is as high as the element around it, in place of the CSS variable `--chart-height`. */
+    fills: Schema.optionalKey(Schema.Boolean)
+  }),
   model: Schema.Struct({ isTableOpen: Schema.Boolean }),
   message: HeatmapMessage,
   events: HeatmapEvents
@@ -125,18 +137,18 @@ export const Heatmap = Html.component({
               grid.isEmpty && h.p.key("empty").class("ec-empty").children(words.empty),
               marked !== undefined
                 ? isMarking && marked.text !== "" && Draw.centred(h, marked.from + marked.width / 2, h.p.class("ec-part").children(marked.text))
-                : reading !== undefined && item !== undefined &&
+                : reading !== undefined && item !== undefined && tooltip !== false &&
                   Draw.beside(
                     h,
                     reading.place,
-                    h.div.class("ec-reading").children(...[tooltip === undefined
+                    h.div.class("ec-reading").children(...Draw.listOf<typeof HeatmapMessage.Type>(tooltip === undefined
                       ? [
                         h.p.class("ec-row").children(reading.text),
                         h.p.class("ec-row ec-name").children(item.name),
                         h.p.class("ec-total").attr("data-missing", item.isMissing ? "" : undefined).children(h.span(grid.name ?? ""), h.b(item.text)),
                         ...[...reading.periods, ...reading.events].map(({ name }, i) => h.p.key(String(i)).class("ec-happened").children(name))
                       ]
-                      : tooltip(h as never, reading, words, near)].flat())
+                      : tooltip(h as unknown as Html.H<never>, reading, words, near)))
                   )
             ),
             hasReset && isZoomed && reset(h.button.class("ec-reset")).attr("data-linked", isLinked ? "" : undefined).children(words.all),
@@ -144,7 +156,7 @@ export const Heatmap = Html.component({
           )
         }
       }),
-      table && detailsOf(h, chart, props.label, isTableOpen, (isOpen) => HeatmapMessage.ToggledTable({ isOpen }))
+      table && Draw.details(h, { chart, label: props.label, isOpen: isTableOpen, onOpen: (isOpen) => HeatmapMessage.ToggledTable({ isOpen }) })
     )
   }
 })

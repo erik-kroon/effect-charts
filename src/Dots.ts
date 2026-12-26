@@ -8,7 +8,7 @@
  * })
  * ```
  */
-import type { DotKind, Mark, MarkOptions } from "./Chart.ts"
+import type { ColorOf, DotKind, Mark, MarkOptions } from "./Chart.ts"
 import { boxOf, isIn, margin, placeX, placeY, round } from "./internal/path.ts"
 import { inView } from "./Scene.ts"
 
@@ -66,4 +66,8 @@ export const nearest: DotKind["nearest"] = (scene, across, down) => {
 
 const dots: DotKind = { draw, nearest }
 
-export const dot = <A>(options: MarkOptions<A>): Mark<A> => ({ kind: "dot", options, dots })
+export interface DotOptions<in A> extends Omit<MarkOptions<A>, "color"> {
+  readonly color?: ColorOf<A>
+}
+
+export const dot = <A>(options: DotOptions<A>): Mark<A> => ({ kind: "dot", options, dots })

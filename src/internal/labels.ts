@@ -28,7 +28,7 @@ export interface Candidate {
 }
 
 /** Places the words of ticks. When two of them would stand on each other, it gives back `undefined`, or leaves out the second with `canSkip`. */
-const placed = ({ labels, values }: Candidate, { from, to }: Window, width: number, canSkip = false): ReadonlyArray<Tick> | undefined => {
+export const placed = ({ labels, values }: Candidate, { from, to }: Window, width: number, canSkip = false): ReadonlyArray<Tick> | undefined => {
   const all: Array<Tick> = []
   let end = -Infinity
   let endUnder = -Infinity

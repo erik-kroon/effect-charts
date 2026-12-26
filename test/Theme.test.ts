@@ -146,7 +146,7 @@ describe("the classes and marks for a style sheet", () => {
   it("are all in the table of `Draw`, and nothing is there that is not drawn", async () => {
     const table = readFileSync(new URL("../src/Draw.ts", import.meta.url), "utf8").split("*/")[0]!
     const source = readdirSync(new URL("../src", import.meta.url)).filter((file) => file.endsWith(".ts") && file !== "Draw.ts").map((file) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8")).join("\n") +
-      readFileSync(new URL("../src/Draw.ts", import.meta.url), "utf8").slice(table.length) + readFileSync(new URL("../src/internal/details.ts", import.meta.url), "utf8") + readFileSync(new URL("../src/internal/style.ts", import.meta.url), "utf8")
+      readFileSync(new URL("../src/Draw.ts", import.meta.url), "utf8").slice(table.length) + readFileSync(new URL("../src/internal/style.ts", import.meta.url), "utf8")
     const inTable = new Set([...table.matchAll(/`((?:ec|data)-[a-z-]+)`/g)].map(([, name]) => name!))
     const drawn = new Set([...source.matchAll(/"((?:ec-[a-z-]+ ?)+)"/g)].flatMap(([, names]) => names!.trim().split(" ")))
     for (const name of source.matchAll(/"(data-[a-z]+)"/g)) drawn.add(name[1]!)
