@@ -136,6 +136,24 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       yield* play.expect(tick("0")).toExist()
     }))
 
+  it.effect("a drag is forgotten when the zoom is taken away, also when it comes back", () =>
+    Effect.gen(function*() {
+      const chart = at(101)
+      const Flips = Html.component({ name: "Flips", model: Schema.Boolean, message: Schema.Literal("ClickedNext") }).make({
+        init: () => true,
+        update: ($) => !$.model,
+        view: (h, isOn) => h.div.children(h.button.class("next").on("click", "ClickedNext").children("Next"), Figure(h, { props: { chart, label: "one", zoom: isOn && zoom } }))
+      })
+      const play = yield* HtmlPlay.make(Flips, {})
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.6 }))
+      yield* play.expect(Locator.className("ec-marked")).toExist()
+      yield* play.click(Locator.className("next"))
+      yield* hear(play, Followed.Dropped())
+      yield* play.click(Locator.className("next"))
+      yield* play.expect(Locator.className("ec-marked")).toBeAbsent()
+      yield* play.expect(tick("100")).toExist()
+    }))
+
   it.effect("the keys go on from the row they read, after the pointer was on another chart", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { one: at(101), two: at(101) })
@@ -324,6 +342,11 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
         yield* play.keydown(plotOf("one"), key)
         assert.deepStrictEqual(play.root.emitted.map(({ _tag }) => _tag), ["Read", "Read"])
       }
+      // The latest row is a bar at the edge, of which only a part can be seen.
+      const bars = Chart.make(Array.from({ length: 101 }, (_, i) => i), { x: Chart.number((x) => x), marks: [Chart.bar({ name: "A", y: (x) => x + 1 })] })
+      const play = yield* HtmlPlay.make(Figure, { chart: bars, label: "one", zoom, window: { from: 0.5, to: 32.8 }, size: { width: 640, height: 240 } })
+      yield* play.focus(plotOf("one"))
+      assert.deepStrictEqual(play.root.emitted, [PlotEvents.Read({ row: 33, x: 33 })])
     }))
 
   it.effect("a key that goes to a row out of view takes the view with it", () =>
