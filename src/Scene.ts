@@ -12,6 +12,7 @@ import type { Format } from "./Format.ts"
 import { formatOf } from "./Format.ts"
 import type { Slot } from "./internal/bars.ts"
 import { thinnest } from "./internal/bars.ts"
+import { extent } from "./internal/blocks.ts"
 import type { Range, View } from "./internal/path.ts"
 import * as path from "./internal/path.ts"
 import type { Label } from "./Scale.ts"
@@ -138,7 +139,7 @@ const foundIn = (chart: Chart, window: Window, width: number): readonly [number,
       const isCut = chart.y.scale !== undefined && column === series.low
       const found = isWhole && isOnFloor
         ? series.extent
-        : path.extent(isCut ? column.subarray(...range).map((at) => (at > path.below ? at : NaN)) : column, isCut ? [0, range[1] - range[0]] : range)
+        : extent(isCut ? column.subarray(...range).map((at) => (at > path.below ? at : NaN)) : column, isCut ? [0, range[1] - range[0]] : range)
       if (found !== undefined) widen(...found)
       if (isWhole || !isLine) continue
       // A line goes on to the edge from a row outside. Without this, a window between two rows would be empty.

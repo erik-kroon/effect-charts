@@ -1,5 +1,6 @@
 // Marks that stand on zero or on each other. It comes with areas and bars, so that a chart of lines does not carry it.
 import type { Series } from "../Chart.ts"
+import { sameEverywhere } from "./blocks.ts"
 import type { Column } from "./path.ts"
 
 /** Where a mark starts and ends, where its line goes, and the rows where it is the outermost of its stack. */
@@ -17,7 +18,7 @@ interface Stack {
 
 /** Puts the marks of each stack on each other. What is above zero and what is below grow away from it on their own. */
 export const stacked = (marks: ReadonlyArray<Stacked>, values: ReadonlyArray<Column>, length: number, floor: number): ReadonlyArray<Span> => {
-  const zero = new Float64Array(marks.some(({ kind }) => kind === "area" || kind === "bar") ? length : 0).fill(floor)
+  const zero = sameEverywhere(new Float64Array(marks.some(({ kind }) => kind === "area" || kind === "bar") ? length : 0).fill(floor))
   const stacks = new Map<string | undefined, Stack>()
   const spans = marks.map((mark, index) => {
     const own = values[index]!
