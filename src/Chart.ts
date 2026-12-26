@@ -702,7 +702,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const all = read.flatMap(({ extent, low }) => [...(extent ?? []), ...(low?.extent ?? [])])
   const spread = Math.max(...all) - Math.min(...all)
   const fine = spread > 0 ? spread / 100 : undefined
-  const format: Format = y.format === undefined ? { write: (value, exactness) => numberText(locale, exactness?.fine === 0 ? 1e-12 : exactness?.fine)(value) } : formatOf(y.format)
+  const format: Format = formatOf(y.format ?? ((value, exactness) => numberText(locale, exactness?.fine === 0 ? 1e-12 : exactness?.fine)(value)))
 
   const tints = marks.map(({ code, options: { color } }) =>
     typeof color === "function" ? code!.tinted!(length, (position) => (rowOf(position) < 0 ? undefined : color(rows[rowOf(position)]!, rowOf(position)))) : undefined)
@@ -818,7 +818,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     y,
     locale,
     words,
-    step: Number.isFinite(step) ? step : x.kind === "time" ? day : 1,
+    step: step || (x.kind === "time" ? day : 1),
     skipped: rows.length - known.xs.length + told.skipped
   })
 }

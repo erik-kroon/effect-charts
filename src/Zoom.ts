@@ -222,7 +222,7 @@ export const zoom: Zoom = {
     switch (followed._tag) {
       // The start is kept as a place on x, since the chart can move while a person drags.
       case "Dragged":
-        return evolve({ drag: { start: model.drag?.start ?? at(followed.from), end: at(followed.to) } })
+        return evolve({ drag: { from: model.drag?.from ?? at(followed.from), to: at(followed.to) } })
       case "Dropped": {
         const span = spanOf(model.drag)
         return span === null ? model : choose(fit(scene.chart, whole, span) ?? window, { drag: null })
