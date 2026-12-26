@@ -361,19 +361,58 @@ of its own, and new charts are measured together.
 and the code before this gave the same there: WebKit smooths the edge of a line that goes over itself in its own way. Painted eight times as fine it says 0.6%
 and 2.2%, so its check does that now, and has a limit of 3% where it had 10%.
 
-*Ten times is not there for small charts, and cannot be.* 20 charts on a page that has started took 8.2 ms. The same elements with no code at all take
-3.3, and three bare lines for each chart 1.3. A new page takes 10 ms for its first chart, whatever is in it, mostly to compile. What is left to win is about
-half: fewer elements, and buttons, which cost a browser more than a whole path.
+*Ten times is not there for small charts, and cannot be.* Here is where the time goes when 20 charts of 3 x 145 values appear on a page that has started, by
+leaving out one thing after the other, in turns, on 26 December 2026. Six empty frames take 0.6 ms of each number.
 
-**Small.** What counts is what an app gets heavier by. Until now only our own files were counted, and that was wrong: following the pointer brought the
-streams, queues and channels of Effect with it.
+| Milliseconds | |
+| --- | --- |
+| The charts are made, and their paths and ticks worked out | 2.5 |
+| The same, drawn by `effect/ui` with nothing that listens | 8.4 |
+| In a `Plot` that has a size | 11.1 |
+| A `Figure`, which measures its size | 12.5 |
+| Only its elements, with no code at all | 5.1 |
+| The fewest elements that still have every feature, with no code: 26 in a chart, and it has 49 | 4.3 |
+| uPlot, all of it | 4.6 |
+
+So with no code of ours at all, a chart with words, names, buttons and a table that are elements takes about as long as uPlot with everything. uPlot paints its
+words on a canvas, where the keys, a screen reader, a search in the page and a server do not get at them. That is a price that we pay on purpose. The half of the elements that can go
+is still worth a millisecond, and is open.
+
+What was tried and did not help: a view with no builders, one listener for all charts, no `:has()`, no container, no tabular digits. Each of them was within what
+two runs of the same code differ.
+
+For the first chart on a page, the largest part is not ours. The browser loads what it knows of languages when anything is written in one for the first time: **3.6 to
+3.9 ms**, whether it is a number or a date. uPlot writes English by itself, and only that.
+
+| Milliseconds, 1 chart on a new page | |
+| --- | --- |
+| Six empty frames and the call | 4.1 |
+| `effect/ui` begins | 2.2 |
+| The language of the browser | about 4 |
+| The elements, with no code | 4.4 |
+| Our code | about 2 |
+
+**Small.** What counts is what an app gets heavier by, with what it needs of Effect: `node bench/app.mjs`.
 
 | KiB with gzip, in a small app of `effect/ui` | Before | Now |
 | --- | --- | --- |
-| A finished chart, with all that it needs | 40.9 | 28.9 |
-| Before the page shows, when the charts are [loaded on demand](docs/guide.md#server-security-and-speed) | 40.9 | 3.6 |
+| A chart of lines | 27.6 | 24.2 |
+| The same with zoom and notes | 27.7 | 27.7 |
+| A dashboard: a group, bars, areas, zoom, notes, money, a zone | 30.8 | 30.9 |
+| The dashboard before the page shows, when it is [loaded on demand](docs/guide.md#server-security-and-speed) | | 2.3 |
 
-Our own files grew from 24.0 to 26.4, for the parts, the paints and the index of values. **They are over the limits** of 23.5 and 25.5, further than before.
+And our own files alone. All four are limits now, and a test fails when one is passed:
+
+| KiB with gzip | Before | Now | At most |
+| --- | --- | --- | --- |
+| A chart of lines | 26.4 | 22.9 | 23.5 |
+| With every kind of mark | 28.5 | 25.0 | 25.5 |
+| A chart of lines, with zoom and notes | 26.4 | 26.4 | 26.4 |
+| With every kind of mark, zoom and notes | 28.5 | 28.4 | 28.5 |
+
+**Only an app that does not zoom, or has no limits and events, got lighter.** `zoom` and `Notes.make` are imports now, as `Log`, `Zone` and `Dots` were. With all of it
+on, nothing is won yet. A chart, its scales, its keys and its words are 23 KiB when nothing is left out, and each function weighs 0.4 bytes for each letter of it, so there is no
+one thing to take away. A tenth of the size cannot be had with these features. What can be had is that they come when they are needed.
 
 ## The scoreboard
 
@@ -394,8 +433,8 @@ means something. Until the evening of 25 December 2026 ours were too high: React
 | 20 linked charts, one move of the pointer | 3.7 | **2.7** | - | - |
 
 ECharts and Recharts are slower than all of these, by two to twenty times. This page said that uPlot is first because it draws on a
-canvas. That was wrong. Measured with nothing else around it, 20 charts as a few elements of SVG take 1.7 ms, and the same painted on a canvas 4.3. It is
-first because it has fewer elements around the lines. We can be faster than it with SVG, and are not yet. Second is TanStack Charts for 20 charts on a page that has
+canvas, then that it is not. Both were half of it: three bare lines are faster as SVG, 1.7 ms for 20 charts against 4.3 on a canvas. But a chart has words, names and
+a table around its lines, and as elements those alone take what uPlot takes for everything: see [a third pass](#a-third-pass-ten-times). Second is TanStack Charts for 20 charts on a page that has
 started nothing yet, by a little: that is open.
 
 **Size** of the same job with gzip, as Vite bundles it, without what the app has anyway: `node bench/rivals/sizes.mjs`. Our style sheet is 3.3
@@ -403,15 +442,15 @@ KiB more, and that of uPlot 0.7.
 
 | | KiB of JavaScript |
 | --- | --- |
-| uPlot | **21.1** |
-| effect-charts, a chart of lines | 26.4 |
-| effect-charts, with every mark | 28.5 |
+| uPlot, which has a drag that zooms in it | **21.1** |
+| effect-charts, a chart of lines and `zoom` | 24.5 |
+| effect-charts, with every mark, zoom, limits, periods and events | 28.4 |
 | TanStack Charts | 33.5 |
 | Chart.js | 58.3 |
 | Recharts, without React | 109.4 |
 | ECharts | 170.1 |
 
-uPlot is a fifth smaller. It has no keys, no words for a screen reader, no table, no box and no server, and those are what is left in ours. Each mark
+uPlot is a seventh smaller. It has no keys, no words for a screen reader, no table, no box and no server, and those are what is left in ours. Each mark
 brings its own code, so bars and stacks are only in an app that has them. esbuild keeps all of `Chart` when it comes from the index, and Vite
 does not.
 
@@ -448,7 +487,7 @@ Each one is an automatic check, and each has a planted mistake that must make it
 | One cursor on a page of 20 charts, 95th percentile | 2 ms |
 | One cursor on 20 charts that can all be seen, the work of the main thread | 3 ms |
 | 3 × 1,000,000 points: mount, and each zoom step | 16 ms |
-| A finished chart of lines with hover and keys, gzip, without Effect, as Vite builds it | 23.5 KiB, and 25.5 with every kind of mark |
+| A finished chart of lines with hover and keys, gzip, without Effect, as Vite builds it | 23.5 KiB, and 25.5 with every kind of mark. With zoom and notes too, 26.4 and 28.5 |
 | Line with reduced points against the full line | A pixel comparison, at 1x and 2x screens. Not tried yet |
 | Page from the server, then live | No layout shift |
 | Keyboard, screen reader words, contrast, forced colours, less motion, paper | All pass |

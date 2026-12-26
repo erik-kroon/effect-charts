@@ -176,9 +176,10 @@ describe("the rows", () => {
 
 describe("a chart", () => {
   it("is compared by reference, however many rows it has", () => {
-    const [one, other] = [0, 0].map(() => Chart.make([1], { x: Chart.number((row) => row), marks: [] }))
+    const one = Chart.make([1], { x: Chart.number((row) => row), marks: [] })
     assert.isTrue(Equal.equals(one, one))
-    assert.isFalse(Equal.equals(one, other))
+    // All that is in it is the same. To find that out, a million numbers would have to be read.
+    assert.isFalse(Equal.equals(one, new Chart.Chart({ ...one })))
   })
 
   it("gives the same scene until something changes", () => {

@@ -1,9 +1,8 @@
 // The limits of PLAN.md for speed and size. Run it on a computer that does nothing else: `node bench/speed.mjs`.
 import { build } from "esbuild"
 import { mkdirSync, writeFileSync } from "node:fs"
-import { gzipSync } from "node:zlib"
-import { rolldown } from "rolldown"
 import { launch } from "../test/browser/chrome.mjs"
+import { limits, sizeOf } from "./size.mjs"
 
 const at = (file) => new URL(file, import.meta.url).pathname
 let failed = 0
@@ -18,15 +17,7 @@ await build({ entryPoints: [at("page.ts")], bundle: true, minify: true, format: 
 await build({ entryPoints: [at("../src/charts.css")], bundle: true, minify: true, outdir: at("out"), logLevel: "error" })
 writeFileSync(at("out/index.html"), `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="charts.css"><body style="width:640px"><script src="page.js"></script>`)
 
-/** As Vite builds it: with Rolldown, which comes with Vitest here. */
-const size = async (code) => {
-  writeFileSync(at("out/entry.ts"), code)
-  const bundle = await rolldown({ input: at("out/entry.ts"), external: [/^effect(\/|$)/], logLevel: "silent" })
-  const { output } = await bundle.generate({ format: "esm", minify: true })
-  return output.reduce((sum, { code = "" }) => sum + gzipSync(code).length, 0) / 1024
-}
-gate("a finished chart of lines, gzip, without Effect", await size(`import { Chart, Figure } from "../../src/index.ts"; export const make = Chart.make, time = Chart.time, line = Chart.line; export { Figure }`), 23.5, "KiB")
-gate("the same with every kind of mark", await size(`export { Chart, Figure } from "../../src/index.ts"`), 25.5, "KiB")
+for (const [what, names, most] of limits) gate(`${what}, gzip, without Effect`, await sizeOf(names), most, "KiB")
 
 const browser = await launch()
 const page = await browser.newPage()
