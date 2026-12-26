@@ -375,8 +375,12 @@ leaving out one thing after the other, in turns, on 26 December 2026. Six empty 
 | uPlot, all of it | 4.6 |
 
 So with no code of ours at all, a chart with words, names, buttons and a table that are elements takes about as long as uPlot with everything. uPlot paints its
-words on a canvas, where the keys, a screen reader, a search in the page and a server do not get at them. That is a price that we pay on purpose. The half of the elements that can go
-is still worth a millisecond, and is open.
+words on a canvas, where the keys, a screen reader, a search in the page and a server do not get at them. That is a price that we pay on purpose.
+
+This page said that half of the elements could go, and that this was worth a millisecond. It is not. With 757 of them in place of 977 for 20 charts, by a
+name with no element of its own, words that stand in their drawing, a mark that is one path and names that are no list, the charts came in 28.6 ms where
+they came in 27.1, on a new page, and in 17.4 where they came in 16.6 on one that had started. That is nothing, in 15 turns on a busy Mac. So the elements stay, with the list that a screen reader
+counts and the classes that a style sheet finds.
 
 What was tried and did not help: a view with no builders, one listener for all charts, no `:has()`, no container, no tabular digits. Each of them was within what
 two runs of the same code differ.
@@ -413,6 +417,25 @@ And our own files alone. All four are limits now, and a test fails when one is p
 **Only an app that does not zoom, or has no limits and events, got lighter.** `zoom` and `Notes.make` are imports now, as `Log`, `Zone` and `Dots` were. With all of it
 on, nothing is won yet. A chart, its scales, its keys and its words are 23 KiB when nothing is left out, and each function weighs 0.4 bytes for each letter of it, so there is no
 one thing to take away. A tenth of the size cannot be had with these features. What can be had is that they come when they are needed.
+
+This is what is in the 26.4 KiB of a chart of lines with everything on, and so what would go with it. Each is what the whole gets lighter by without it. Together
+they are 22.4 and not 26.4, since what two of them share stays when one goes.
+
+| KiB | What it is for |
+| --- | --- |
+| 3.4 | The words of the scales: which ticks, times and dates in every language, and that none stand on each other |
+| 2.7 | Reading the rows: any order, dates and moments, what is missing, and saying what is wrong with them, of which 0.4 for the words of the errors |
+| 2.3 | What a person does, in the Model: which row is read, by whom, and what the page is told |
+| 2.0 | Limits, periods and events, and where their names have room |
+| 1.6 | The pointer, a finger and the keys |
+| 1.6 | Zooming with a drag, the wheel, two fingers and the keys |
+| 1.5 | Paths: smooth ones, ones that are cut at the edge, and a million values |
+| 1.1 | The box, the cursor, the sum, and the small box on the charts beside it |
+| 1.0 | What is not known, and what is not settled |
+| 0.8 | The names, the table, and what is said aloud |
+| 4.3 | The rest: some hundred small functions that draw and measure, the largest of 0.6 |
+
+uPlot is 21.1. What it does not have is the keys, the table, what is said aloud, a server, periods, a forecast and languages, and that is about what we weigh more.
 
 ### Ready to be a package
 
