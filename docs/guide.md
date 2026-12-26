@@ -643,8 +643,8 @@ A server with no fonts draws no letters, so give it one with `font: { fontFiles:
   nothing moves when the page comes alive.
 - Nothing has a style in the HTML or in the page, so a policy with `style-src 'self'` works.
 - Text from your data is never read as HTML. A colour in `Chart.make` is used as you give it, and `Spec` takes only plain colours.
-- A chart adds 29 KiB with gzip to a small app of `effect/ui`, with everything in it. When a page can show itself first, load the charts on demand,
-  and it is 4:
+- A chart of lines adds 24 KiB with gzip to a small app of `effect/ui`, and a dashboard with groups, bars, zoom, limits, money and a time zone 31. When a page can show itself first, load the charts on demand,
+  and it is 2:
 
 ```ts
 import { Schema } from "effect"

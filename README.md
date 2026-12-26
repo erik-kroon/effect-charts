@@ -20,8 +20,9 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
   is a table too.
 - **No style in the HTML of a server,** and none in the page that a strict security policy refuses.
 - **For agents too.** The package has [a skill](skills/effect-charts/SKILL.md) that says which piece to use and what others got wrong.
-- 26 KiB with gzip for a finished chart of lines as Vite builds it, and 28 with every kind of mark. With what it needs of Effect, it adds 29 to a small
-  app, or 4 before the page shows when it is [loaded on demand](docs/guide.md#server-security-and-speed). The style sheet is 3. No other package.
+- 23 KiB with gzip for a finished chart of lines as Vite builds it, and 25 with every kind of mark. Zooming is 1.5 more, and limits with events 1.9. An app
+  carries what it imports: a small one gets 24 KiB heavier with a chart of lines, 31 with a whole dashboard, or 2 before the page shows when it is
+  [loaded on demand](docs/guide.md#server-security-and-speed). The style sheet is 3.6. No other package.
 
 ## A finished chart
 
@@ -137,19 +138,21 @@ export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { scheme: 
 | You want | Use | KiB more |
 | --- | --- | --- |
 | Lines, areas, ranges and bars, in stacks too | `Chart.line`, `Chart.area`, `Chart.band`, `Chart.bar` in a `Figure` | |
-| Charts that are read and zoomed together | `PlotGroup` | 0.5 |
+| Charts that are read and zoomed together | `PlotGroup` | 0.7 |
+| Zooming with a drag, two fingers, the wheel or the keys | `zoom`, as a prop of a figure or a group | 1.5 |
+| Limits, incidents, releases | `notes: Notes.make({ rules, periods, events })` | 1.9 |
 | Dots | `Dots.dot`, a mark like the others. The pointer reads the nearest one | 0.3 |
 | A histogram | `Bins.of(values)`, then bars with `Chart.number((bin) => bin.from, { to: (bin) => bin.to })` | 0.4 |
-| Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it, and its rows can be pressed | 1.0 |
+| Named amounts, the largest first | `Ranking` with `Shares.make`. It is a table with bars in it, and its rows can be pressed | 0.9 |
 | Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.1 |
-| Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.7 |
+| Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.8 |
 | A small chart beside a number | `Spark` | 0.1 |
 | A figure with only the parts that you choose | `figureOf(name, parts)` | |
-| Fades, points and words on a mark | `Paint.fade`, `Paint.points`, `Paint.labels`, or a paint of your own | 1.0 |
+| Fades, points and words on a mark | `Paint.fade`, `Paint.points`, `Paint.labels`, or a paint of your own | 1.2 |
 | Bytes, money, percent, how long something took | `y: { format: Format.bytes("en") }` | 0.4 |
 | A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.3, 0.6 |
-| A look of your own from one colour, and a check of it | `Theme.make`, `Theme.check`. As CSS from your build it adds nothing | 3.3 |
-| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 10.2 |
+| A look of your own from one colour, and a check of it | `Theme.make`, `Theme.check`. As CSS from your build it adds nothing | 4.1 |
+| Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 10.8 |
 | Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap` | 7.4 |
 
 [demo/kinds.ts](demo/kinds.ts) has 27 working examples, among them one for each kind of chart that a real dashboard draws. `npm run demo` shows
@@ -163,7 +166,8 @@ them.
 | `npm test` | Rules on random data, the component, and a page from a server |
 | `npm run browser` | What only a browser can show: how a line looks, touch, keys, sizes. `BROWSER=webkit` for Safari's engine, `SLOW=8` for a slow computer, `WIDE=1` for the wide letters that Linux has |
 | `npm run breaks` | Plants one mistake at a time. The tests must find each. `npm run breaks -- 1/2` runs the first half |
-| `npm run speed` | The limits for speed and size |
+| `npm run speed` | The limits for speed and size. The ones for size are tests too |
+| `node bench/app.mjs` | What a small app gets heavier by, with what it needs of Effect |
 | `npm run demo` | Builds `demo/index.html` |
 
 MIT. Ideas came from [uPlot](https://github.com/leeoniya/uPlot), [Observable Plot](https://github.com/observablehq/plot),

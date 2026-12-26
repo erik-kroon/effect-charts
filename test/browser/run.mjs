@@ -555,7 +555,9 @@ for (const width of [320, 390, 700]) {
     await kind(page, "Errors by service and hour")
     const box = await plot.boundingBox()
     const long = "a-service-with-a-name-that-is-far-too-long"
-    for (const [across, down, name, time] of [[0.015, 0.05, "checkout", "14 Dec 2026, 09:00"], [0.985, 0.05, "checkout", "16 Dec 2026, 08:00"], [0.495, 0.3, "search", "15 Dec 2026, 08:00"], [0.015, 0.7, "mail", "14 Dec 2026, 09:00"], [0.505, 0.95, long, "15 Dec 2026, 09:00"], [0.495, 0.95, long, "15 Dec 2026, 08:00"]]) {
+    // The two cells in the middle, each at its own. They are three pixels wide on a phone, and WebKit gives a pointer whole ones.
+    const [before, after] = [23.5 / 48, 24.5 / 48]
+    for (const [across, down, name, time] of [[0.015, 0.05, "checkout", "14 Dec 2026, 09:00"], [0.985, 0.05, "checkout", "16 Dec 2026, 08:00"], [before, 0.3, "search", "15 Dec 2026, 08:00"], [0.015, 0.7, "mail", "14 Dec 2026, 09:00"], [after, 0.95, long, "15 Dec 2026, 09:00"], [before, 0.95, long, "15 Dec 2026, 08:00"]]) {
       await page.mouse.move(box.x + box.width * across, box.y + box.height * down)
       // Each browser has its own words between a date and a clock.
       await soon(async () => assert.deepEqual((await reading.innerText()).replace(" at ", ", ").split(/\n+/).slice(0, 2), [time, name]))
