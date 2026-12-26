@@ -186,6 +186,7 @@
 
     .ec-rule:not([color]), .ec-period:not([color]) { color: var(--ec-quiet); }
     .ec-note { fill: var(--ec-quiet); font-size: 1em; stroke: var(--ec-surface); stroke-width: 3px; paint-order: stroke; }
+    .ec-event { font-size: 1em; }
     .ec-event:not([color]) { color: var(--ec-7); }
     .ec-event circle { stroke: var(--ec-surface); stroke-width: 1.5px; }
     .ec-event text:not(.ec-note) { fill: var(--ec-surface); font-size: 0.625rem; font-weight: 600; }
