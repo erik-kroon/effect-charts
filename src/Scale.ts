@@ -41,8 +41,8 @@ export const nice = (from: number, to: number, step: number): readonly [number, 
   Math.max(to, multiple(wholeSteps(to / step, Math.ceil), step))
 ]
 
-/** Another way to place values than side by side at the same distance. `Log.log` is one. */
-export interface YScale {
+/** Another way to place values than side by side at the same distance. `Log.log` is one, and `Log.make` makes one of yours. */
+export interface Placing {
   /** Where a value stands. NaN is a value with no place. */
   readonly place: (value: number) => number
   /** The value that stands at a place. */
@@ -53,6 +53,16 @@ export interface YScale {
     readonly to: number
     readonly ticks: ReadonlyArray<number>
   }
+}
+
+/** What a scale of values brings for a chart, so that one without it does not carry it. */
+export interface YScale extends Pick<Placing, "place" | "valueAt"> {
+  /** Where the values of a mark stand, from the lowest place to the highest, and how many have none. */
+  readonly placed: (values: Float64Array) => { readonly high: Float64Array; readonly extent: readonly [number, number] | undefined; readonly unplaced: number }
+  /** The lowest and the highest place of some rows, but for what goes on below every plot. */
+  readonly extentOf: (places: Float64Array, range: readonly [first: number, last: number]) => readonly [number, number] | undefined
+  /** The ends of the scale and its ticks. `isRound` says that the ends may be rounded. */
+  readonly rounded: (extent: readonly [number, number], count: number, isRound: boolean) => { readonly from: number; readonly to: number; readonly values: ReadonlyArray<number> }
 }
 
 const second = 1000

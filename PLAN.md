@@ -330,8 +330,20 @@ scoreboard). Their verdict was that single charts are fine, and that a dashboard
 New: [the look](docs/guide.md#the-look). A theme from one colour, a check of it, the same theme for images, variables for all that can be seen, a tooltip
 and a legend of your own, and bars as thick and as round as you say.
 
-Known, and not done: nobody has heard this with a screen reader. A zoom with the keys is not said aloud, and neither is what a press in the legend
-hides. Values under 1e-300 are drawn as nothing or not at all.
+Known, and not done: nobody has heard this with a screen reader. Values under 1e-300 are drawn as nothing or not at all.
+
+**A sixth person** used the charts on 26 December as hands do: a wheel and a trackpad in steps of some pixels, a finger that is lifted while another hand drags, a mouse that rests while the page moves,
+keys while the rows go and come. All the checks before it had moved in one large jump, and passed. It found twelve faults, and the first half of them is met by anyone with a dashboard:
+
+- In a group of hours and days, a small pinch closer over the chart of days showed two days again on all of them. Further away, it went past the end of the chart and jumped back when the hand rested.
+- A mouse that rests stayed on its row when the page scrolled, a panel opened or finer rows came, and a click opened another one than the box said.
+- The box was cut off by a dialog, a card or a box that scrolls. In a shadow root, the first tap of a finger pressed.
+- The button that shows all came under a hand that still turned, and the browser zoomed the page with the rest. A click with a hand that slipped 5 pixels showed 6 rows of 1,000.
+- A finger that was lifted while a pen dragged was never forgotten. The focus was lost when the rows were gone for a moment, and Tab and back began at the last row.
+- A part that the page gives back a moment later, as with an address, showed the old part in between. On paper there were points with nothing beside them.
+
+Each has a check that does what the person did, in small steps, and all fifteen of them fail on the version before. A random walk of 1,400 small steps, with laws after each one, holds now without a nudge.
+What it cost in size came back from the core: a scale of tens and dots now bring what only they need, and each kind of x its own ticks.
 
 ### A third pass: ten times
 

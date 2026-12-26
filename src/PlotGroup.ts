@@ -62,6 +62,7 @@ const togetherOf = (props: GroupProps, model: GroupModel, plots: Plots): Shared 
     zoom: props.zoom || undefined,
     brief,
     // When a chart over time comes into a group of numbers, what was chosen among the numbers is no time.
+    isOwned: props.window !== undefined,
     window: props.window !== undefined ? props.window : model.kind === kind ? partOf(model.window, whole) : null,
     x: latest?.x ?? null,
     turn: latest?.turn ?? 0,

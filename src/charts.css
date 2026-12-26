@@ -294,7 +294,7 @@
     @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice, .ec-reset { transition: none; } }
 
     @media print {
-      .ec-beside, .ec-cursor, .ec-reset, .ec-details:not([open]) { display: none; }
+      .ec-beside, .ec-cursor, .ec-dot, .ec-band, .ec-cell, .ec-reset, .ec-details:not([open]) { display: none; }
       .ec-scroll { max-height: none; }
     }
 

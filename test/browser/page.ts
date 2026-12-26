@@ -3,7 +3,7 @@ import { BrowserHost, HtmlHydrate } from "effect/ui/html"
 import * as data from "../../demo/data.ts"
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { Chart, Draw, Figure, Notes, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg, Theme, zoom } from "../../src/index.ts"
+import { Chart, Draw, Figure, Grid, Heatmap, Notes, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg, Theme, zoom } from "../../src/index.ts"
 import { extent } from "../../src/internal/blocks.ts"
 import * as path from "../../src/internal/path.ts"
 import { imageOf, wrongImages } from "./images.ts"
@@ -135,8 +135,81 @@ const style = (text: string) => {
   document.adoptedStyleSheets.push(sheet)
 }
 
+/** What a person has in front of them: charts by name, alone or in a group, that they or the page zoom. */
+interface Desk {
+  readonly charts: ReadonlyArray<string>
+  readonly isGroup?: boolean
+  /** How many milliseconds the page takes to give back the part that was chosen. Without it, the charts keep it themselves. */
+  readonly late?: number
+}
+const [aHour, aDay] = [3_600_000, 86_400_000]
+const desks: Record<string, (count: number) => Chart.Chart> = {
+  rows: (count) => Chart.make(Array.from({ length: count }, (_, i) => i), { x: Chart.number((i) => i), marks: ["A", "B"].map((name, k) => Chart.line({ name, y: (i) => 50 + 30 * Math.sin(i / 7 + k) })) }),
+  spaced: (gap) => Chart.make(Array.from({ length: 100 / gap + 1 }, (_, i) => i * gap), { x: Chart.number((i) => i, { domain: [0, 100] }), marks: [Chart.line({ name: "A", y: (i) => i })] }),
+  bars: (count) => Chart.make(Array.from({ length: count }, (_, i) => i), { x: Chart.number((i) => i), marks: [Chart.bar({ name: "A", y: (i) => i + 5 })] }),
+  hours: (count) => Chart.make(Array.from({ length: count }, (_, i) => i), { x: Chart.time((i) => Date.UTC(2026, 11, 10) + i * aHour, { every: "hour" }), marks: [Chart.line({ name: "A", y: (i) => i % 9 })] }),
+  days: (count) => Chart.make(Array.from({ length: count }, (_, i) => i), { x: Chart.time((i) => Date.UTC(2026, 11, 1) + i * aDay, { every: "day" }), marks: [Chart.bar({ name: "B", y: (i) => i % 7 })] }),
+  many: (count) => Chart.make([1, 2, 3, 4], { x: Chart.number((at) => at), marks: Array.from({ length: count }, (_, k) => Chart.line({ name: `Service ${k + 1}`, y: (at) => at * k })) })
+}
+const grid = Grid.make(Array.from({ length: 120 }, (_, i) => i), { column: Chart.number((i) => i % 20), row: (i) => `lane ${Math.floor(i / 20)}`, value: (i) => i % 13 })
+let desk: Desk = { charts: [] }
+let given: Scene.Window | null = null
+/** Says in the page which part of x is drawn. */
+const probe = (h: Html.H<never>, { chart, window }: Scene.Scene) => h.g.class("probe").attrs({ "data-from": String(window.from), "data-to": String(window.to), "data-step": String(chart.step) })
+const Desk = Html.component({ name: "Desk", model: Schema.Struct({ desk: Schema.Any, window: Schema.Any }), message: Schema.Struct({ event: Schema.optionalKey(Schema.Any), isChange: Schema.optionalKey(Schema.Boolean) }) }).make({
+  init: () => ({ desk, window: null }),
+  update: ($, { event, isChange }) => {
+    if (isChange === true) return $.set({ desk, window: given })
+    told.push(event)
+    if (event._tag === "Zoomed" && desk.late !== undefined) {
+      setTimeout(() => {
+        given = event.window
+        page.change({})
+      }, desk.late)
+    }
+    return $.model
+  },
+  view: (h, { desk, window }) => {
+    const props = { zoom, ...(desk.late !== undefined && { window }) }
+    const all = desk.charts.map((each: string, i: number) => {
+      const [name, count] = each.split(" ")
+      const own = { label: String(i), ...(desk.isGroup !== true && props) }
+      return h.div.key(String(i)).class("card").children(
+        name === "grid"
+          ? Heatmap(h, { key: String(i), props: { grid, ...own }, onEmit: (event) => ({ event }) })
+          : Figure(h, { key: String(i), props: { chart: desks[name!]!(Number(count ?? 0)), over: probe, table: false, legend: false, ...own }, onEmit: (event) => ({ event }) })
+      )
+    })
+    return h.div.class("board").children(
+      h.button.class("change").attr("hidden", "").on("click", { isChange: true }).children("Change"),
+      desk.isGroup === true ? PlotGroup(h, { props, onEmit: (event) => ({ event }), view: () => h.div.children(all) }) : all
+    )
+  }
+})
+
 const page = {
   style,
+  /** Puts charts in front of a person, in the page or in an element of it. */
+  desk: (next: Desk, at: HTMLElement = app()) => {
+    desk = next
+    Effect.runFork(Layer.launch(BrowserHost.mount(Desk, {}, at)) as Effect.Effect<never>)
+  },
+  /** Other charts, or another part of x. */
+  change: (next: Partial<Desk>) => {
+    desk = { ...desk, ...next }
+    document.querySelector<HTMLButtonElement>(".change")!.click()
+  },
+  /** What a chart shows: the part in view, where the line of the pointer is on the screen, how wide a row is, its box, and what it says aloud. */
+  seen: (index = 0, root: ParentNode = document) => {
+    const plot = root.querySelectorAll<HTMLElement>(".ec-plot")[index]!
+    const { from, step, to } = plot.querySelector<SVGElement>(".probe")?.dataset ?? {}
+    const line = plot.querySelector(".ec-cursor")?.getBoundingClientRect()
+    return {
+      from: Number(from), to: Number(to), wide: Number(to) - Number(from),
+      line: line?.left, row: (plot.clientWidth * Number(step)) / (Number(to) - Number(from)),
+      box: plot.querySelector<HTMLElement>(".ec-reading")?.innerText, says: plot.getAttribute("aria-valuetext"), hasFocus: document.activeElement === plot
+    }
+  },
   lastPressed: () => pressed,
   wall: () => {
     style(".wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px } .ec-figure { --chart-height: 5rem } body { margin: 0; font-family: Verdana, 'DejaVu Sans' }")

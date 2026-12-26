@@ -497,7 +497,7 @@ A mark can be changed too:
 | Anything else | A `Paint` of your own, as `glow` above. It gets what is drawn already, and gives back what to draw |
 
 And so can the scales: `ticks` says about how many places have words, which ones, or gives them from what is in view, for x and for y. `y: { side: "right" }`
-moves the scale of y, and a `YScale` of your own places values in another way, as `Log.log` does.
+moves the scale of y, and `Log.make` takes a way of your own to place values, as `Log.log` is one.
 
 `figureOf(name, parts)` makes a figure of the parts that you give it. An app that uses only that one does not carry the others.
 

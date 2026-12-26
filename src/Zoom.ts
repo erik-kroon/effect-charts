@@ -17,7 +17,6 @@
  * | The keys + and - | Closer and further away |
  * | The key 0 | All of the chart again |
  */
-import type { Chart } from "./Chart.ts"
 import * as Draw from "./Draw.ts"
 import type { Hands, Zoom } from "./internal/look.ts"
 import { spanOf } from "./internal/zoom.ts"
@@ -26,8 +25,11 @@ import * as Scenes from "./Scene.ts"
 
 export type { Zoom }
 
-/** A press that moves less than this many pixels is no drag. */
-const leastDrag = 5
+/** A press that moves less than this many pixels is no drag: a hand slips. Nor is one that comes back to where it began. */
+const leastDrag = 10
+
+/** How long an owner has to give back the part that was chosen, in milliseconds. A page with an address needs some time for it. */
+const patience = 500
 
 /** How long the wheel is still before the zoom is told as final, in milliseconds. */
 const rest = 150
@@ -53,25 +55,27 @@ const hands: Zoom["hands"] = ({ is, node, now, on, part, point, soon, tell }) =>
   }
   /** The wheel turned, or two fingers moved. */
   const turn = (x: number, by: number, sideways: number) => {
-    wheel ??= { x, by: 1, sideways: 0 }
-    wheel.x = x
-    wheel.by *= by
-    wheel.sideways += sideways
+    clearTimeout(resting)
+    wheel = { x, by: by * (wheel?.by ?? 1), sideways: sideways + (wheel?.sideways ?? 0) }
     soon()
   }
   const settle = () => {
     now()
     tell({ _tag: "Rested" })
+    resting = setTimeout(tell, patience, { _tag: "Settled" })
   }
   /** Another finger or hand, while one drags. Two of them would pull the drag to and fro. */
   const isOther = (event: PointerEvent) => drag?.isDrag === true && event.pointerId !== drag.id
+  /** Another one that is gone. It ends nothing, and is no finger on the element any more. */
+  const isOtherGone = (event: PointerEvent) => isOther(event) && (fingers.delete(event.pointerId), true)
   const lift = (event: PointerEvent) => {
     if (fingers.delete(event.pointerId) && fingers.size === 1) settle()
   }
 
   on(node, "pointerup", (event) => {
-    if (isOther(event)) return
+    if (isOtherGone(event)) return
     lift(event)
+    if (drag !== undefined && Math.abs(event.clientX - drag.from) < leastDrag) giveUp()
     if (drag?.isDrag !== true) {
       drag = undefined
       // The button of a drag that Escape ended is let go only now, and that is no click either.
@@ -106,7 +110,6 @@ const hands: Zoom["hands"] = ({ is, node, now, on, part, point, soon, tell }) =>
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 240 : 1
     turn(event.clientX, isPinch ? 2 ** ((event.deltaY * unit) / 240) : 1, isPinch ? 0 : event.deltaX * unit)
     // A plot that is gone by then is told, and nobody hears it.
-    clearTimeout(resting)
     resting = setTimeout(settle, rest)
   }, { passive: false })
 
@@ -132,7 +135,7 @@ const hands: Zoom["hands"] = ({ is, node, now, on, part, point, soon, tell }) =>
         return true
       }
       // The button was let go where the page could not see it.
-      if (drag !== undefined && event.buttons === 0) giveUp()
+      if (event.buttons === 0) giveUp()
       if (drag !== undefined && !drag.isDrag && Math.abs(event.clientX - drag.from) >= leastDrag) {
         drag.isDrag = true
         try {
@@ -144,6 +147,7 @@ const hands: Zoom["hands"] = ({ is, node, now, on, part, point, soon, tell }) =>
       return false
     },
     cancel: (event) => {
+      if (isOtherGone(event)) return
       lift(event)
       giveUp()
     },
@@ -179,9 +183,12 @@ export const kept = ({ from, to }: Window, whole: Window, least: number): Window
   return { from: inside, to: inside + wide }
 }
 
-/** A part of x that can be shown: inside all of it, and not finer than two rows. `null` is all of it. */
-const fit = ({ kind, step }: Chart, whole: Window, next: Window): Window | null => {
-  const found = kept(next, whole, 2 * step)
+/**
+ * A part of x that can be shown: inside all of it, and not finer than two rows. `null` is all of it. In a group, another chart can have shown less than two rows
+ * of this one already, and then it is not finer than that. Else a person who wants to see less would see more.
+ */
+const fit = ({ chart: { kind, step }, window }: Scene, whole: Window, next: Window): Window | null => {
+  const found = kept(next, whole, Math.min(2 * step, window.to - window.from))
   // Nobody can say a part of a millisecond, and an address with one is hard to read. Only the spans of a trace are shorter than that.
   return found === null || kind !== "time" || step < 1 ? found : { from: Math.round(found.from), to: Math.round(found.to) }
 }
@@ -213,10 +220,10 @@ export const zoom: Zoom = {
   keys,
   pressed: (key, scene, whole, around) => {
     const by = keys[key]!
-    return by > 2 ? null : fit(scene.chart, whole, scaled(scene.window, around, by))
+    return by > 2 ? null : fit(scene, whole, scaled(scene.window, around, by))
   },
-  along: (scene, whole, position) => (isShown(scene, position) ? undefined : fit(scene.chart, whole, moved(scene.window, scene.chart.xs[position]!))),
-  heard: (followed, { choose, evolve, model, scene, whole, window }) => {
+  along: (scene, whole, position) => (isShown(scene, position) ? undefined : fit(scene, whole, moved(scene.window, scene.chart.xs[position]!))),
+  heard: (followed, { all, choose, evolve, model, scene, whole, window }) => {
     const { from, to } = scene.window
     const at = (across: number) => from + across * (to - from)
     switch (followed._tag) {
@@ -225,16 +232,19 @@ export const zoom: Zoom = {
         return evolve({ drag: { from: model.drag?.from ?? at(followed.from), to: at(followed.to) } })
       case "Dropped": {
         const span = spanOf(model.drag)
-        return span === null ? model : choose(fit(scene.chart, whole, span) ?? window, { drag: null })
+        // All of a short chart is a part of the group.
+        return span === null ? model : choose(fit(scene, all, span) ?? window, { drag: null })
       }
       case "Wheeled": {
         const aside = followed.sideways * (to - from)
-        const next = fit(scene.chart, whole, scaled({ from: from + aside, to: to + aside }, at(followed.across), followed.by))
+        const next = fit(scene, whole, scaled({ from: from + aside, to: to + aside }, at(followed.across), followed.by))
         // All of it is a window too while the wheel turns, so that the end of the turn can tell it.
         return window === null && next === null ? model : evolve({ moving: next ?? whole })
       }
       case "Rested":
-        return model.moving === null ? model : choose(fit(scene.chart, whole, model.moving))
+        return model.moving === null ? model : choose(fit(scene, whole, model.moving), { moving: model.moving })
+      case "Settled":
+        return evolve({ moving: null })
       case "PressedTwice":
         return choose(null)
       default:

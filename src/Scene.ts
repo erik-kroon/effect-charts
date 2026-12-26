@@ -7,8 +7,8 @@
  */
 import type { Chart, Event, Period, Rule, Series, Ticks } from "./Chart.ts"
 import type { Candidate, Tick } from "./internal/labels.ts"
-import { chosen, estimateTextOf, percent, placed, shortened } from "./internal/labels.ts"
-import type { Format } from "./Format.ts"
+import { chosen, estimateTextOf, percent, placed } from "./internal/labels.ts"
+import { plain, tickTexts } from "./internal/ticks.ts"
 import { formatOf } from "./Format.ts"
 import type { Slot } from "./internal/bars.ts"
 import { thinnest } from "./internal/bars.ts"
@@ -17,7 +17,7 @@ import { extent } from "./internal/blocks.ts"
 import type { Range, View } from "./internal/path.ts"
 import * as path from "./internal/path.ts"
 import type { Label } from "./Scale.ts"
-import { finestOf, nice, numberTexts, stepOf, ticks, timeLabels, timeSteps, timeTicks, widthOf } from "./Scale.ts"
+import { nice, stepOf, ticks } from "./Scale.ts"
 
 /** The part of x that is in view. */
 export interface Window {
@@ -137,11 +137,7 @@ const foundIn = (chart: Chart, window: Window, width: number): readonly [number,
     const range = isLine ? linesIn : barsIn
     const isWhole = range[0] === 0 && range[1] === chart.length
     for (const column of isOnFloor ? [series.high] : [series.low, series.high]) {
-      // What goes on below every plot does not say where one of them ends.
-      const isCut = chart.y.scale !== undefined && column === series.low
-      const found = isWhole && isOnFloor
-        ? series.extent
-        : extent(isCut ? column.subarray(...range).map((at) => (at > path.below ? at : NaN)) : column, isCut ? [0, range[1] - range[0]] : range)
+      const found = isWhole && isOnFloor ? series.extent : (chart.y.scale?.extentOf ?? extent)(column, range)
       if (found !== undefined) widen(...found)
       if (isWhole || !isLine) continue
       // A line goes on to the edge from a row outside. Without this, a window between two rows would be empty.
@@ -192,10 +188,7 @@ const layerOf = (chart: Chart, series: Series, range: Range, view: View, slots: 
     const draw = (isEstimate: boolean) => code!.bars!.draw(low, high, view, slots.get(series)!, isEnd, isDrawn(isEstimate), radius)
     return { ...rest, area: draw(false), estimate: { ...none, area: estimated === undefined ? "" : draw(true) } }
   }
-  if (dots !== undefined) {
-    const draw = (isEstimate: boolean) => dots.draw(chart.middles, high, range, view, isDrawn(isEstimate))
-    return { ...rest, isDense: range[1] - range[0] > 1000, points: draw(false), estimate: { ...none, points: estimated === undefined ? "" : draw(true) } }
-  }
+  if (dots !== undefined) return { ...rest, ...dots.layerOf(chart, high, range, view, isDrawn) }
   const drawn = [false, true].map((isEstimate) => {
     const all = { ...none }
     for (const part of parts) {
@@ -266,62 +259,12 @@ const missingOf = (chart: Chart, range: Range, view: View, slots: ReadonlyMap<Se
   }
 }
 
-const plain = (text: string): Label => ({ text, under: "" })
-
 /** The places that were given for the ticks of a scale, and their words. */
 const givenTicks = (ticks: Exclude<Ticks, number>, { from, to }: Window, write: (all: ReadonlyArray<number>) => ReadonlyArray<Label>): Candidate => {
   const all = (typeof ticks === "function" ? ticks(from, to) : ticks).map((tick): { readonly at: number; readonly text?: string; readonly under?: string } => (typeof tick === "number" ? { at: tick } : tick))
     .filter(({ at }) => at >= from && at <= to).sort((one, other) => one.at - other.at)
   const labels = write(all.map(({ at }) => at))
   return { values: all.map(({ at }) => at), labels: all.map(({ text, under = "" }, i) => (text === undefined ? labels[i]! : { text, under })) }
-}
-
-/** The ticks that a scale of x could have, from the most to the fewest. */
-function* candidatesOf(chart: Chart, { from, to }: Window, width: number, most: number, finest: number): Generator<Candidate> {
-  const wide = to - from
-  if (chart.kind === "time") {
-    for (const step of timeSteps) {
-      if (step[0] < Math.max(wide / most, finest)) continue
-      const all = timeTicks(from, to, step, chart.zone)
-      const labels = timeLabels(all.map(({ local }) => local), chart.locale, step[3])
-      let before = ""
-      yield {
-        values: all.map(({ at }) => at),
-        // On the night when summer time ends, an hour is there twice, and what is under it says which one it is.
-        labels: labels.map((label, i) => {
-          const note = chart.zone?.note?.(all[i]!.at) ?? ""
-          const isNew = note !== "" && note !== before
-          before = note
-          return isNew ? { ...label, under: `${label.under} ${note}`.trim() } : label
-        })
-      }
-    }
-    return
-  }
-  if (chart.kind === "number") {
-    for (let count = most; count >= 0.5; count /= 1.5) {
-      const step = Math.max(finest, chart.xFormat?.step?.(wide / count) ?? stepOf(0, wide, count))
-      const values = ticks(from, to, count, step)
-      yield { values, labels: tickTexts(chart.xFormat, values, chart.locale, true).map(plain) }
-    }
-    return
-  }
-  const [first, last] = rowsIn(chart, { from, to })
-  const count = Math.max(1, last - first)
-  const room = Math.max(72, width / count - 12)
-  let longest = 0
-  for (let i = first; i < last; i++) longest = Math.max(longest, widthOf(chart.nameAt?.(i) ?? ""))
-  // As many as their words have room for, so short names all stand there on a phone too.
-  for (let every = Math.max(1, Math.ceil((count * (Math.min(longest, room) + 12)) / width)); every <= count; every++) {
-    const values = Array.from({ length: Math.ceil(count / every) }, (_, i) => first + i * every)
-    yield { values, labels: values.map((i) => ({ text: shortened(chart.nameAt?.(i) ?? "", room), under: "" })) }
-  }
-}
-
-/** The words of the ticks of a scale. A format that writes two of them the same is not fine enough for it, so they are plain numbers then. */
-const tickTexts = (format: Format | undefined, values: ReadonlyArray<number>, locale: string, canBeYears = false): ReadonlyArray<string> => {
-  const own = format === undefined ? [] : format.ticks?.(values) ?? values.map((value) => format.write(value, { fine: 0 }))
-  return new Set(own).size === values.length ? own : numberTexts(values, locale, canBeYears)
 }
 
 /** The ends of the y scale and its ticks. */
@@ -335,16 +278,13 @@ const yOf = (chart: Chart, extent: readonly [number, number], count: number) => 
     return { values, texts: labels.map(({ text }) => text) }
   }
   const isRound = isNice && domain === undefined
-  if (scale !== undefined) {
-    const found = scale.scaleOf(...extent, count)
-    const [from, to] = isRound ? [found.from, found.to] : extent
-    const values = found.ticks.filter((value) => scale.place(value) >= from - 1e-9 && scale.place(value) <= to + 1e-9)
-    return { from, to, ...(own(from, to) ?? { values, texts: tickTexts(format, values, chart.locale) }) }
-  }
   // One step for the ends and the ticks, so that a tick stands on each end.
-  const step = Math.max(least, format?.step?.((extent[1] - extent[0]) / count) ?? stepOf(...extent, count))
-  const [from, to] = isRound ? nice(...extent, step) : extent
-  const values = ticks(from, to, count, step)
+  const even = () => {
+    const step = Math.max(least, format?.step?.((extent[1] - extent[0]) / count) ?? stepOf(...extent, count))
+    const [from, to] = isRound ? nice(...extent, step) : extent
+    return { from, to, values: ticks(from, to, count, step) }
+  }
+  const { from, to, values } = scale?.rounded(extent, count, isRound) ?? even()
   return { from, to, ...(own(from, to) ?? { values, texts: tickTexts(format, values, chart.locale) }) }
 }
 
@@ -359,7 +299,7 @@ const noSlots: ReadonlyMap<Series, Slot> = new Map()
 
 const noNotes = { rules: [], periods: [], events: [] }
 
-const nothing = { ...noNotes, xTicks: [], slots: noSlots, layers: [], missing: { fields: [], outline: "", hatching: "" } }
+const nothing = { ...noNotes, xTicks: [], slots: noSlots, layers: [], missing: { fields: [], ...path.fields([], 0) } }
 
 const make_ = (chart: Chart, { height, letters, width }: Required<Size>, window: Window | undefined, isDraft: boolean): Scene => {
   const { from, to } = window ?? wholeOf(chart)
@@ -402,12 +342,8 @@ const make_ = (chart: Chart, { height, letters, width }: Required<Size>, window:
   const { xTicks: given } = chart
   const xTicksOf = (finest: number) =>
     given === undefined || typeof given === "number"
-      ? chosen((most) => candidatesOf(chart, { from, to }, wide, Math.min(most, given ?? most), finest), { from, to }, wide)
-      : placed(givenTicks(given, { from, to }, (all) => {
-        if (chart.kind !== "time") return tickTexts(chart.xFormat, all, chart.locale, true).map(plain)
-        const local = Float64Array.from(all, chart.zone?.toLocal ?? ((at) => at))
-        return timeLabels([...local], chart.locale, finestOf(local))
-      }), { from, to }, wide, true)!
+      ? chosen((most) => chart.scale.candidates(chart, { from, to }, wide, Math.min(most, given ?? most), finest), { from, to }, wide)
+      : placed(givenTicks(given, { from, to }, (all) => chart.scale.words(chart, all)), { from, to }, wide, true)!
   const xTicks = chart.length === 0 && chart.domain === undefined ? [] : xTicksOf(chart.finest)
   return {
     ...scale,
