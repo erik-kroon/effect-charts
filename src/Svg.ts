@@ -5,7 +5,17 @@
  * ```ts
  * const image = Svg.chart(chart, { title: "Response time", scheme: "dark" })
  * ```
+ *
+ * A look that is made of parts for a page holds in an image too. `Svg.parts` takes the same functions, and brings what turns them into text:
+ *
+ * ```ts
+ * Svg.chart(chart, { title: "Response time", parts: Svg.parts({ grid: Draw.columns, over: average, yAxis: false }) })
+ * ```
  */
+import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import type * as View from "effect/ui/View"
+import { Html, HtmlServer } from "effect/ui/html"
 import type { Chart, Series } from "./Chart.ts"
 import type { Grid } from "./Grid.ts"
 import { hasMissing, rampOf, sceneOf } from "./Grid.ts"
@@ -20,6 +30,10 @@ import { dashOf, dotOf, hasEdge, hatchingOpacity, isMeaning, sampleDashOf, sampl
 import { widthOf as usualWidthOf } from "./Scale.ts"
 import * as Scenes from "./Scene.ts"
 import type { Share, Shares } from "./Shares.ts"
+import type { GridPart } from "./Heatmap.ts"
+import type { Middle } from "./Pie.ts"
+import type { RowPart } from "./Ranking.ts"
+import type { Still } from "./Figure.ts"
 import type { Drawing } from "./Spec.ts"
 import type { Color, Scheme, Theme } from "./Theme.ts"
 import { standard } from "./Theme.ts"
@@ -73,6 +87,42 @@ export interface Options {
   /** Whether bars and cells have their value on them, where all of them have room. They do, unless this is `false`: nobody can point at an image. */
   readonly values?: boolean
   readonly font?: string
+  /** Parts of your own in place of the usual ones, as in a `Figure`, a `Heatmap`, a `Pie` or a `Ranking`: `Svg.parts({ grid: Draw.columns })`. */
+  readonly parts?: Drawn
+}
+
+/**
+ * The parts that an image can have from a page: those that are drawings. `false` leaves one out. Of a heatmap, `cells`, `yAxis`, `xAxis` and `over` get what
+ * those of a `Heatmap` get.
+ */
+export interface Parts {
+  readonly grid?: false | Still
+  readonly under?: false | Still
+  /** `Draw.marks` are the marks with their paints. */
+  readonly marks?: false | Still
+  readonly over?: false | Still | GridPart
+  readonly yAxis?: false | Still | GridPart
+  readonly xAxis?: false | Still | GridPart
+  readonly cells?: false | GridPart
+  readonly middle?: false | Middle
+  readonly bar?: false | RowPart
+}
+/** What draws a part as text. It gives back `undefined` for one that is not yours. */
+export type Drawn = (part: keyof Parts, ...given: ReadonlyArray<unknown>) => string | undefined
+
+/**
+ * Takes parts that were made for a page. A page has a style sheet, and an image has none: what a part says in attributes is there, and what a class
+ * would say is not. Its colours are those of the theme, where it takes them from `Draw`.
+ */
+export const parts = (own: Parts): Drawn => (name, ...given) => {
+  const part = own[name] as false | undefined | ((h: Html.H<never>, ...given: ReadonlyArray<unknown>) => View.Input<never> | ReadonlyArray<View.Input<never>>)
+  if (part === undefined || part === false) return part === false ? "" : undefined
+  const Part = Html.component({ name: "Part", model: Schema.Null, message: Schema.Never }).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => h.g.children(...([part(h, ...given)].flat() as ReadonlyArray<View.Input<never>>))
+  })
+  return Effect.runSync(HtmlServer.renderToHtml(Part, {}, { budget: 0 })).html.replace(/<!--.*?-->/g, "")
 }
 
 /** Letters that XML does not allow. One of them in a name would break the whole image. */
@@ -142,6 +192,45 @@ const wordsOn = (color: string, strength: number, { surface }: Look): string => 
   if (top === undefined || ground === undefined) return "#000000"
   const under = over(top, strength, ground)
   return contrast([0, 0, 0], under) >= contrast([1, 1, 1], under) ? "#000000" : "#ffffff"
+}
+
+/** A part of a page in a box of the image, with the colours of the theme in place of those that a style sheet would give. */
+const boxed = (part: string | undefined, theme: Look, box: Attributes, color = theme.ink): string | undefined =>
+  part === undefined || part === "" ? part : tag(
+    "svg",
+    { overflow: "visible", color, ...box },
+    part.replace(/ color="[^"]*" data-tone="(\w+)"/g, (_, tone: string) => ` color="${isMeaning(tone) ? theme.meanings[tone] : tone === "0" ? theme.quiet : theme.colors[Number(tone) - 1] ?? theme.ink}"`)
+  )
+/** How wide or high a part says that it is, in pixels. */
+const lengthOf = (part: string, name: "width" | "height", or: number): number => {
+  const [, count, unit] = new RegExp(`^<g><svg[^>]*? ${name}="([\\d.]+)(em)?"`).exec(part) ?? []
+  return count === undefined ? or : Number(count) * (unit === undefined ? 1 : 12)
+}
+
+/** The scales of an image, of your own or the usual ones: what room they take beside the plot and under it, and how they are drawn. */
+const scalesOf = (own: Drawn | undefined, theme: Look, chart: Chart, given: (scene: Scenes.Scene) => unknown) => {
+  const isRight = chart.y.side === "right"
+  const y = (scene: Scenes.Scene) => own?.("yAxis", given(scene))
+  const x = (scene: Scenes.Scene) => own?.("xAxis", given(scene))
+  return {
+    isRight,
+    /** From the edge of the image to the plot. `usual` is what the words of the usual scale need. */
+    beside: (scene: Scenes.Scene, usual: number): number => {
+      const part = y(scene)
+      return part === undefined ? pad + usual + 8 : part === "" ? pad : pad + lengthOf(part, "width", 0) + 8
+    },
+    under: (scene: Scenes.Scene): number => {
+      const part = x(scene)
+      return part === undefined ? underPlot(chart) : part === "" ? 0 : lengthOf(part, "height", underPlot(chart))
+    },
+    y: (scene: Scenes.Scene, usual: () => string): string => {
+      const part = y(scene)
+      const width = lengthOf(part ?? "", "width", 0)
+      return boxed(part, theme, { x: isRight ? scene.width + 8 : -width - 8, width, height: scene.height }, theme.quiet) ?? usual()
+    },
+    x: (scene: Scenes.Scene, top: number): string =>
+      boxed(x(scene), theme, { y: top, width: scene.width, height: underPlot(chart) }, theme.quiet) ?? xWords(scene.xTicks, theme, scene.width, top)
+  }
 }
 
 /** The names of the marks beside a sample, on as many lines as they need. */
@@ -267,13 +356,17 @@ const highEnough = (options: Options, usual: Scenes.Size, draw: (sheet: Sheet, n
 export const chart = (chart: Chart, options: Options): string =>
   highEnough(options, { width: 720, height: 340 }, ({ height, theme, top, width }, need) => {
     if (chart.isEmpty) return text(chart.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
-    const isRight = chart.y.side === "right"
+    const own = options.parts
+    const scales = scalesOf(own, theme, chart, (scene) => scene)
+    const { isRight } = scales
+    const part = (name: "grid" | "under" | "marks" | "over", scene: Scenes.Scene) => boxed(own?.(name, scene), theme, { width: scene.width, height: scene.height })
     const legend = names(chart, theme, width, top)
     const unit = chart.y.name === undefined ? "" : text(shortened(chart.y.name, width - 2 * pad), { x: pad, y: top + legend.height + 8 })
     const above = top + legend.height + (unit === "" ? 4 : 20)
-    const roomFor = (tall: number) => pad + Scenes.make(chart, { width, height: tall, letters }).yTicks.reduce((most, { text }) => Math.max(most, widthOf(text)), 0) + 8
-    const all = Math.max(40, height - above - pad - underPlot(chart))
-    const left = roomFor(all)
+    const draft = (tall: number) => Scenes.make(chart, { width, height: tall, letters })
+    const words = scales.under(draft(height))
+    const all = Math.max(40, height - above - pad - words)
+    const left = scales.beside(draft(all), draft(all).yTicks.reduce((most, { text }) => Math.max(most, widthOf(text)), 0))
     // The names over the plot take some of its height, and how many lines they need depends on its width. So do the values of the bars that
     // go up to its edge, and down to it.
     const sceneOf = (tall: number) => Scenes.make(chart, { width: Math.max(40, width - left - pad), height: Math.max(40, tall), letters })
@@ -282,7 +375,7 @@ export const chart = (chart: Chart, options: Options): string =>
     const wanted = valuesIn(sceneOf(all - over))
     const head = wanted.some(({ y }) => y < 10) ? 14 : 0
     const foot = wanted.some(({ y }) => y > all - over - 2) ? 14 : 0
-    need(above + over + head + leastPlot + foot + underPlot(chart) + pad)
+    need(above + over + head + leastPlot + foot + words + pad)
     const start = above + over + head
     const scene = sceneOf(all - over - head - foot)
     const happened = happenedIn(scene, theme)
@@ -291,19 +384,20 @@ export const chart = (chart: Chart, options: Options): string =>
     const marks = scene.layers.map(({ area, estimate, isDense, line: solid, points, series }) => {
       const color = colorOf(series, theme)
       const isDots = series.kind === "dot"
-      const part = (d: string, attributes: Attributes) => (d === "" ? "" : tag("path", { d, ...attributes }))
+      const path = (d: string, attributes: Attributes) => (d === "" ? "" : tag("path", { d, ...attributes }))
       const half = (own: typeof estimate, isEstimate: boolean) =>
-        part(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate, theme.area), stroke: hasEdge(series, isEstimate) ? color : undefined }) +
-          part(own.line, { stroke: color, ...line, "stroke-width": thicknessOf(series, isDense, theme.stroke), "stroke-dasharray": dashOf(series, isEstimate) }) +
-          part(own.points, { stroke: color, ...line, "stroke-width": isDots ? dotOf(isEstimate, isDense) : 6 })
+        path(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate, theme.area), stroke: hasEdge(series, isEstimate) ? color : undefined }) +
+          path(own.line, { stroke: color, ...line, "stroke-width": thicknessOf(series, isDense, theme.stroke), "stroke-dasharray": dashOf(series, isEstimate) }) +
+          path(own.points, { stroke: color, ...line, "stroke-width": isDots ? dotOf(isEstimate, isDense) : 6 })
       return half({ area, line: solid, points }, false) + half(estimate, true)
     }).join("")
     const plot = [
       happened.fields,
-      ...scene.yTicks.map(({ place, value }) =>
-        tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: value === 0 ? theme.quiet : theme.grid, "stroke-opacity": value === 0 ? 0.6 : undefined })),
+      part("grid", scene) ?? scene.yTicks.map(({ place, value }) =>
+        tag("path", { d: `M0 ${y(place)}H${scene.width}`, stroke: value === 0 ? theme.quiet : theme.grid, "stroke-opacity": value === 0 ? 0.6 : undefined })).join(""),
+      part("under", scene) ?? "",
       // An image inside the image cuts what goes outside, with no id that another image on the same page could have too.
-      tag(
+      part("marks", scene) ?? tag(
         scene.isCut ? "svg" : "g",
         scene.isCut ? { width: scene.width, height: scene.height } : {},
         scene.missing.outline === "" ? "" : tag("path", { d: scene.missing.outline, fill: theme.quiet, "fill-opacity": 0.05 }),
@@ -318,10 +412,11 @@ export const chart = (chart: Chart, options: Options): string =>
           (middle === undefined ? "" : text(words, { x: isLeft ? 0 : scene.width, y: y(middle) + 4, "text-anchor": isLeft ? "start" : "end" }))
       }),
       happened.lines,
+      part("over", scene) ?? "",
       tag("g", { transform: `translate(0 ${-head})` }, happened.names),
       ...valuesIn(scene).map(({ left, right, text: words, y }) => text(words, { x: Math.round((left + right) / 2), y: Math.round(y), "text-anchor": "middle", fill: theme.ink })),
-      ...scene.yTicks.map(({ place, text: words }) => text(words, isRight ? { x: scene.width + 8, y: y(place) + 4 } : { x: -8, y: y(place) + 4, "text-anchor": "end" })),
-      xWords(scene.xTicks, theme, scene.width, scene.height + foot)
+      scales.y(scene, () => scene.yTicks.map(({ place, text: words }) => text(words, isRight ? { x: scene.width + 8, y: y(place) + 4 } : { x: -8, y: y(place) + 4, "text-anchor": "end" })).join("")),
+      scales.x(scene, scene.height + foot)
     ]
     return legend.drawn + unit + tag("g", { transform: `translate(${isRight ? pad : Math.round(left)} ${start})` }, ...plot)
   })
@@ -347,7 +442,7 @@ export const pie = (shares: Shares, options: Options & { readonly hole?: boolean
       tag("path", { d, fill: colorOf(share, theme), stroke: theme.surface, "stroke-width": 1.5 }))
     const inside = inHole(hole, shares.totalText, shares.words.total)
     const middle = hole > 0
-      ? text(shares.totalText, { x: wide / 2, y: wide / 2 + 3, "text-anchor": "middle", fill: theme.ink, "font-size": inside.size, "font-weight": 600 }) +
+      ? boxed(options.parts?.("middle", { name: shares.words.total, text: shares.totalText, share: undefined, hole }), theme, { width: wide, height: wide }) ?? text(shares.totalText, { x: wide / 2, y: wide / 2 + 3, "text-anchor": "middle", fill: theme.ink, "font-size": inside.size, "font-weight": 600 }) +
         text(inside.name, { x: wide / 2, y: wide / 2 + 22, "text-anchor": "middle" })
       : ""
     const left = isUnder ? pad : pad + size + 24
@@ -372,7 +467,8 @@ export const ranking = ({ all }: Shares, options: Options): string => {
     return all.map((share, i) => {
       const y = top + i * 26 + 14
       return text(shortened(share.name, name + 1), { x: pad, y, fill: theme.ink }) +
-        (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 8, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 8, rx: 3, fill: plain(share.color, theme, share.tone === 0 ? theme.quiet : theme.colors[0] ?? theme.quiet) })) +
+        (boxed(options.parts?.("bar", share, most > 0 ? (share.value ?? 0) / most : 0), theme, { x: left, y: y - 9, width: room, height: 10 }, plain(share.color, theme, share.tone === 0 ? theme.quiet : theme.colors[0] ?? theme.quiet)) ??
+          (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 8, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 8, rx: 3, fill: plain(share.color, theme, share.tone === 0 ? theme.quiet : theme.colors[0] ?? theme.quiet) }))) +
         text(share.text, { x: width - pad, y, "text-anchor": "end", fill: share.value === null ? theme.quiet : theme.ink })
     }).join("")
   }, Math.max(options.height ?? 0, usual.height))
@@ -436,11 +532,15 @@ export const heatmap = (grid: Grid, options: Options): string =>
       ])
     ]
     const above = top + 22
-    const left = pad + grid.rows.reduce((most, name) => Math.max(most, widthOf(shortened(name, 140))), 0) + 8
+    const scales = scalesOf(options.parts, theme, chart, (scene) => sceneOf(grid, scene))
+    const part = (name: "cells" | "over", scene: Scenes.Scene) => boxed(options.parts?.(name, sceneOf(grid, scene)), theme, { width: scene.width, height: scene.height })
+    const draft = Scenes.make(chart, { width, height, letters })
+    const left = scales.beside(draft, grid.rows.reduce((most, name) => Math.max(most, widthOf(shortened(name, 140))), 0))
+    const words = scales.under(draft)
     const sceneIn = (tall: number) => Scenes.make(chart, { width: Math.max(40, width - left - pad), height: Math.max(40, tall), letters })
-    const tall = height - above - pad - underPlot(chart)
+    const tall = height - above - pad - words
     const over = happenedIn(sceneIn(tall), theme).height
-    need(above + over + leastPlot + underPlot(chart) + pad)
+    need(above + over + leastPlot + words + pad)
     const start = above + over
     const scene = sceneIn(tall - over)
     const happened = happenedIn(scene, theme)
@@ -448,16 +548,19 @@ export const heatmap = (grid: Grid, options: Options): string =>
     return ramp.join("") + tag(
       "g",
       { transform: `translate(${Math.round(left)} ${start})` },
-      drawn.missing.outline === "" ? "" : tag("path", { d: drawn.missing.outline, fill: theme.quiet, "fill-opacity": 0.05 }),
-      drawn.missing.hatching === "" ? "" : tag("path", { d: drawn.missing.hatching, stroke: theme.quiet, "stroke-opacity": hatchingOpacity }),
-      ...drawn.layers.map(({ d, step }) => tag("path", { d, ...colored(step) })),
+      part("cells", scene) ?? [
+        drawn.missing.outline === "" ? "" : tag("path", { d: drawn.missing.outline, fill: theme.quiet, "fill-opacity": 0.05 }),
+        drawn.missing.hatching === "" ? "" : tag("path", { d: drawn.missing.hatching, stroke: theme.quiet, "stroke-opacity": hatchingOpacity }),
+        ...drawn.layers.map(({ d, step }) => tag("path", { d, ...colored(step) }))
+      ].join(""),
       options.values === false ? "" : cellsOf({ chart, stepOf: (value) => grid.stepOf(value) }, scene, onStep),
       // Over the cells, since they leave no room behind them.
       happened.fields,
       happened.lines,
+      part("over", scene) ?? "",
       happened.names,
-      ...drawn.yTicks.map(({ place, text: words }) => text(words, { x: -8, y: (place * scene.height) / 100 + 4, "text-anchor": "end" })),
-      xWords(scene.xTicks, theme, scene.width, scene.height)
+      scales.y(scene, () => drawn.yTicks.map(({ place, text: words }) => text(words, { x: -8, y: (place * scene.height) / 100 + 4, "text-anchor": "end" })).join("")),
+      scales.x(scene, scene.height)
     )
   })
 

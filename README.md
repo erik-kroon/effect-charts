@@ -166,7 +166,7 @@ export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { scheme: 
 | A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.3, 0.6 |
 | A look of your own from one colour, and a check of it | `Theme.make`, `Theme.check`. As CSS from your build it adds nothing | 4.1 |
 | Charts from JSON | `Spec.decode`. `Spec.Spec` is a Schema that says what each field means, so it can tell a language model what to write | 10.8 |
-| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap` | 7.4 |
+| Images | `Svg.of`, or `Svg.chart`, `Svg.pie`, `Svg.ranking`, `Svg.heatmap`. `parts: Svg.parts({ … })` for the parts of your look | 7.4 |
 
 [demo/kinds.ts](demo/kinds.ts) has 27 working examples, among them one for each kind of chart that a real dashboard draws. `npm run demo` shows
 them.

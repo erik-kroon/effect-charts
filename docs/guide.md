@@ -501,7 +501,7 @@ moves the scale of y, and `Log.make` takes a way of your own to place values, as
 
 `figureOf(name, parts)` makes a figure of the parts that you give it. An app that uses only that one does not carry the others.
 
-An image has the colours, the ticks and the patterns of a mark, and not its paints or your parts: those are elements of a page.
+An image has the colours, the ticks and the patterns of a mark by itself, and your parts when you [give them](#images).
 
 ## The other kinds are yours too
 
@@ -695,6 +695,16 @@ wide. Draw how many there are for each unit then: `y: (bin) => bin.count / (bin.
 `Svg.chart(chart, { title })` is a picture as text, with nothing else in it: also `Svg.pie`, `Svg.ranking` and `Svg.heatmap`. When its words
 need more room than the `height` that you give, it is higher. It has the names of
 incidents and releases over the plot, and the values on bars and cells where they fit, since nobody can point at an image.
+
+The parts of a look are functions, and an image takes the same ones. `Svg.parts` brings what turns them into text:
+
+```ts
+Svg.chart(chart, { title: "Sales", theme: brand, parts: Svg.parts({ grid: Draw.columns, marks: Draw.marks, over: average, yAxis: false }) })
+```
+
+These are the ones that are drawings: `grid`, `under`, `marks`, `over`, `yAxis` and `xAxis` of a figure, `cells` of a heatmap with its scales and `over`, `middle` of a pie, and
+`bar` of a ranking. `Draw.marks` are the marks with their paints, which an image does not have by itself. An image has no style sheet, so of your parts it has what their
+attributes say, in the colours of the `theme`, and not what a class of yours would say. The names, the box and the table are HTML, and stay on the page.
 
 Most chats and mail programs show no SVG. [resvg](https://github.com/thx/resvg-js) makes a PNG of it. This was tested with 2.6.2:
 

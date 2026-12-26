@@ -263,8 +263,9 @@ const missingOf = (chart: Chart, range: Range, view: View, slots: ReadonlyMap<Se
 const givenTicks = (ticks: Exclude<Ticks, number>, { from, to }: Window, write: (all: ReadonlyArray<number>) => ReadonlyArray<Label>): Candidate => {
   const all = (typeof ticks === "function" ? ticks(from, to) : ticks).map((tick): { readonly at: number; readonly text?: string; readonly under?: string } => (typeof tick === "number" ? { at: tick } : tick))
     .filter(({ at }) => at >= from && at <= to).sort((one, other) => one.at - other.at)
-  const labels = write(all.map(({ at }) => at))
-  return { values: all.map(({ at }) => at), labels: all.map(({ text, under = "" }, i) => (text === undefined ? labels[i]! : { text, under })) }
+  // A place with words of its own does not say how fine the others have to be: "Today" stands in the middle of a day.
+  const labels = [...write(all.flatMap(({ at, text }) => (text === undefined ? [at] : [])))]
+  return { values: all.map(({ at }) => at), labels: all.map(({ text, under = "" }) => (text === undefined ? labels.shift()! : { text, under })) }
 }
 
 /** The ends of the y scale and its ticks. */

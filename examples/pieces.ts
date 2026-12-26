@@ -2,7 +2,8 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { Bins, Chart, Figure, Format, Grid, Notes, Ranking, type Shares, Zone, zoom } from "effect-charts"
+import type { Still } from "effect-charts"
+import { Bins, Chart, Draw, Figure, Format, Grid, Notes, Ranking, type Shares, Svg, type Theme, Zone, zoom } from "effect-charts"
 
 interface Row {
   readonly at: Date
@@ -122,3 +123,7 @@ export const cashPerMonth = (rows: ReadonlyArray<Month>) => {
     notes: Notes.make({ rules: [{ name: "Least", y: 100_000, color: "critical" }] })
   })
 }
+
+/** An image with the parts of a look that was made for a page. */
+export const imageOf = (chart: Chart.Chart, brand: Theme.Theme, average: Still) =>
+  Svg.chart(chart, { title: "Sales", theme: brand, parts: Svg.parts({ grid: Draw.columns, marks: Draw.marks, over: average, yAxis: false }) })

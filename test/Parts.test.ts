@@ -21,6 +21,14 @@ const htmlOf = (props: Partial<Parameters<typeof Figure>[1]["props"]> & object =
   Effect.map(HtmlServer.renderToHtml(Figure, { chart, label: "T", ...props } as never, { budget: 0 }), ({ html }) => html)
 const mine: Still = (h) => h.g.class("mine")
 
+describe("ticks of your own on a chart of days", () => {
+  it("are written as fine as the ones with no words of their own need", () => {
+    const day = 86_400_000
+    const chart = Chart.make([0, 1, 2, 3], { x: Chart.time((i) => i * day, { every: "day", ticks: (_, to) => [0, day, { at: to, text: "Today" }] }), marks: [Chart.bar({ name: "A", y: (i) => i })] })
+    assert.deepStrictEqual(Scene.make(chart, { width: 640, height: 240 }).xTicks.map(({ text }) => text), ["Jan 1", "Jan 2", "Today"])
+  })
+})
+
 describe("the parts of a figure", () => {
   // Each part, and a class that only it has.
   const still = { yAxis: "ec-y", xAxis: "ec-x", grid: "ec-grid", rules: "ec-rule", periods: "ec-period", events: "ec-event", marks: "ec-marks" } as const

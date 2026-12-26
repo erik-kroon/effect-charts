@@ -376,7 +376,7 @@ const breaks = [
   ["an image has its scale at the left", "src/Svg.ts", `const isRight = chart.y.side === "right"`, "const isRight = false"],
   ["ticks of your own are not taken for x", "src/Scene.ts", `    given === undefined || typeof given === "number"\n`, "    true\n"],
   ["ticks outside of the view are drawn", "src/Scene.ts", ".filter(({ at }) => at >= from && at <= to).sort(", ".sort("],
-  ["words of your own for a tick are lost", "src/Scene.ts", "(text === undefined ? labels[i]! : { text, under })", "labels[i]!"],
+  ["words of your own for a tick are lost", "src/Scene.ts", "(text === undefined ? labels.shift()! : { text, under })", "labels.shift()!"],
   ["a row has the colour of all others", "src/Scene.ts", "series: tint > 0 ? tints!.series[tint - 1]! : series, isDense", "series, isDense"],
   ["a row is drawn in each of the colours", "src/Scene.ts", "&& (tint < 0 || tints!.of[index] === tint)", ""],
   ["a row is read in another colour than it has", "src/Scene.ts", "series: tint === 0 ? series : series.tints!.series[tint - 1]!", "series"],
@@ -424,6 +424,10 @@ const breaks = [
   ["steps of your own are faint", "src/Grid.ts", "color: own[Math.abs(step) - 1], strength: \"1\"", "color: own[Math.abs(step) - 1], strength: strengthOf(step)"],
   ["more steps than an app gave", "src/Grid.ts", "typeof own === \"object\" ? own.length : steps", "steps"],
   ["an image has the usual colours of a heatmap", "src/Svg.ts", "plain(grid.toneOf(step).color, theme,", "plain(undefined, theme,"],
+  ["a part of a page in an image has the colours of the usual theme", "src/Svg.ts", "theme.colors[Number(tone) - 1] ?? theme.ink}\"`)", "standard.colors[Number(tone) - 1]?.light ?? theme.ink}\"`)"],
+  ["a scale of your own in an image has no room", "src/Svg.ts", "pad + lengthOf(part, \"width\", 0) + 8", "pad + usual + 8"],
+  ["a scale that is left out of an image keeps its room", "src/Svg.ts", "part === \"\" ? pad :", "part === \"\" ? pad + usual :"],
+  ["a word beside a chart of days makes it one of hours", "src/Scene.ts", "(text === undefined ? [at] : [])", "[at]"],
   // What was left over from the look
   ["a ring in a card leaves a hole under it", "src/charts.css", "min-height: calc(var(--chart-height, 12rem) + 5.5rem); ", "", "leaves no hole"],
   // What nobody was told

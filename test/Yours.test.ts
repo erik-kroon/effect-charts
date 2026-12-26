@@ -3,8 +3,8 @@ import { Effect } from "effect"
 import { HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import type { CellPart, GridPart, Middle, Names, RampPart, ValuesPart } from "../src/index.ts"
-import { Draw, Grid, Heatmap, heatmapOf, Pie, pieOf, Ranking, Shares, Svg } from "../src/index.ts"
+import type { CellPart, GridPart, Middle, Names, RampPart, RowPart, Still, ValuesPart } from "../src/index.ts"
+import { Chart, Draw, Grid, Heatmap, heatmapOf, Pie, pieOf, Ranking, Shares, Svg } from "../src/index.ts"
 import { hear } from "./follow.ts"
 
 // The look of a pie, a ranking and a heatmap is anyone's to make. What a person reads and hears stays, whatever an app puts in place of a part.
@@ -141,5 +141,44 @@ describe("the colours of a grid", () => {
     assert.isTrue(drawn(own).includes("#123456") && !drawn(own).includes("#297ae3"))
     assert.strictEqual(Draw.stepColor(own, 12)["data-tone" as never], "critical")
     assert.strictEqual(Draw.stepColor(of({}), -1)["data-tone" as never], "2")
+  })
+})
+
+describe("parts of a page in an image", () => {
+  const chart = Chart.make([3, 1, 4], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value }), Chart.line({ name: "B", y: (value) => value + 1 })] })
+  const draw = (parts: Svg.Parts, options: Partial<Svg.Options> = {}) => Svg.chart(chart, { title: "T", ...options, parts: Svg.parts(parts) })
+  const mine: Still = (h, { yTicks }) => h.svg.class("mine").attrs({ width: "5em", height: "100%" }).children(yTicks.map(({ text }) => h.svgText.key(text).children(`<${text}>`)))
+
+  it("are what they are on the page, as text that every reader of SVG can read", () => {
+    const image = draw({ over: mine })
+    // What an app writes is words here too, and nothing of the machine is in it.
+    assert.isTrue(image.includes('class="mine"') && image.includes("&lt;4&gt;") && !image.includes("<!--"))
+    assert.deepStrictEqual(Svg.chart(chart, { title: "T", parts: Svg.parts({}) }), Svg.chart(chart, { title: "T" }))
+  })
+
+  it("take the place of the usual ones, and a scale the room that it needs", () => {
+    const plotAt = (image: string) => Number(/<g transform="translate\((\d+) /.exec(image)![1])
+    const bare = draw({ yAxis: false, xAxis: false, grid: false, marks: false })
+    // Only the samples of the names are left.
+    assert.strictEqual(bare.split("<path").length - 1, 2)
+    assert.strictEqual(plotAt(bare), 16)
+    // Five letters of 12 pixels, and the room at the edge and beside the plot.
+    assert.strictEqual(plotAt(draw({ yAxis: mine })), 16 + 60 + 8)
+    assert.isTrue(draw({ grid: Draw.columns }).includes("ec-column") && !Svg.chart(chart, { title: "T" }).includes("ec-column"))
+  })
+
+  it("have the colours of the theme, where a page has them from its style sheet", () => {
+    const image = draw({ marks: Draw.marks }, { theme: { colors: ["#010203", "#040506"] } })
+    assert.isTrue(image.includes('color="#010203"') && image.includes('color="#040506"') && !image.includes("data-tone"))
+  })
+
+  it("are there for a ring, a ranking and a heatmap too", () => {
+    const [middle, bar, over]: [Middle, RowPart, GridPart] = [
+      (h, { name, text }) => h.svgText.children(`${name} is ${text}`), (h, { name }, part) => h.circle.attrs({ "data-of": name, r: `${part * 4}` }), (h, { grid }) => h.g.attr("data-high", String(grid.high))
+    ]
+    assert.include(Svg.pie(shares, { title: "T", hole: true, parts: Svg.parts({ middle }) }), "Total is 100")
+    assert.include(Svg.ranking(shares, { title: "T", parts: Svg.parts({ bar }) }), 'data-of="Direct" r="2.4"')
+    const heat = Svg.heatmap(grid, { title: "T", parts: Svg.parts({ over, cells: Draw.cells, yAxis: false }) })
+    assert.isTrue(heat.includes('data-high="4"') && heat.includes('data-step="12"'))
   })
 })
