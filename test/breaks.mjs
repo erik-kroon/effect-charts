@@ -399,6 +399,8 @@ const breaks = [
   ["a number of a path loses its tenth", "src/internal/ink.ts", "if (tenth > 0) {", "if (false) {"],
   ["a number of a path loses its sign", "src/internal/ink.ts", "    page[at++] = 45\n", ""],
   ["a colour that few others go with gets some that nobody can tell apart", "src/Theme.ts", " ?? filled(own, usual, wide(true), named)", ""],
+  // What was left over from the look
+  ["a ring in a card leaves a hole under it", "src/charts.css", "min-height: calc(var(--chart-height, 12rem) + 5.5rem); ", "", "leaves no hole"],
   // What nobody was told
   ["a zoom with the keys is not said", "src/Plot.ts", "model.isTold && zoom ?", "false ?"],
   ["what a zoom has in view is said again with each row", "src/Plot.ts", "acted: turn, isTold: false }", "acted: turn }"],

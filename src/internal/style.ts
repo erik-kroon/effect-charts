@@ -3,8 +3,8 @@
 import type { Series } from "../Chart.ts"
 
 /** The colours of the marks, in order, on white and on black. The style sheet has the same. */
-export const lightTones = ["#297ae3", "#e76a38", "#17a188", "#c08406", "#dd5d95", "#2a9040", "#745dd6", "#e04c4f"] as const
-export const darkTones = ["#458fee", "#ea7545", "#2aac92", "#d79928", "#e1619e", "#4ca538", "#9a8bee", "#e96768"] as const
+export const lightTones = ["#297ae3", "#e76a38", "#17a188", "#a33391", "#dd5d95", "#2a9040", "#745dd6", "#e04c4f"] as const
+export const darkTones = ["#458fee", "#ea7545", "#2aac92", "#e58fdf", "#e1619e", "#4ca538", "#9a8bee", "#e96768"] as const
 
 /**
  * The colours that mean something, on white and on black. A person who does not see red or green tells them apart by how light they are, so

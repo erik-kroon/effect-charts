@@ -29,7 +29,7 @@
     --ec-1: var(--chart-1, light-dark(#297ae3, #458fee));
     --ec-2: var(--chart-2, light-dark(#e76a38, #ea7545));
     --ec-3: var(--chart-3, light-dark(#17a188, #2aac92));
-    --ec-4: var(--chart-4, light-dark(#c08406, #d79928));
+    --ec-4: var(--chart-4, light-dark(#a33391, #e58fdf));
     --ec-5: var(--chart-5, light-dark(#dd5d95, #e1619e));
     --ec-6: var(--chart-6, light-dark(#2a9040, #4ca538));
     --ec-7: var(--chart-7, light-dark(#745dd6, #9a8bee));
@@ -78,6 +78,8 @@
   .ec-figure [data-tone="good"] { color: var(--ec-good); }
 
   .ec-pie { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem 1.5rem; }
+  /* As high as a chart with its words, so that in a card beside one it leaves no hole under it. */
+  @media (min-width: 48rem) { .ec-pie { min-height: calc(var(--chart-height, 12rem) + 5.5rem); } }
   .ec-narrows { container: ec-narrows / inline-size; }
   .ec-spark { display: inline-block; vertical-align: middle; }
   @media (hover: hover) { .ec-figure:is(:hover, :focus-within) .ec-reset[data-linked] { opacity: 1; } }

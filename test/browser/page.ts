@@ -278,6 +278,16 @@ const page = {
     const both = (h: Html.H<never>, key: string) => [Figure(h, { key: `${key} a`, props: { chart, label: `${key} a` } }), Figure(h, { key: `${key} b`, props: { chart: many, label: `${key} b` } })]
     launch(still((h) => h.div.children(h.div.class("usual").children(...both(h as never, "usual")), h.div.class("own").style(isByStyle ? Theme.variables(theme) : {}).children(...both(h as never, "own")))))
   },
+  /** Two cards in a row: a chart with names, and a ring. */
+  cards: () => {
+    style(".row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; --chart-height: 10rem }")
+    const chart = Chart.make([1, 2, 3], { x: Chart.time((at: number) => at * 86_400_000), marks: ["A", "B"].map((name) => Chart.line({ name, y: (at) => at })) })
+    const shares = Shares.make([["Search", 5], ["Direct", 3], ["Email", 1]] as const, { name: ([name]) => name, value: ([, value]) => value })
+    launch(still((h) => h.div.class("row").children(
+      h.section.key("chart").children(Figure(h, { props: { chart, label: "chart" } })),
+      h.section.key("ring").children(Pie(h, { props: { shares, label: "ring", hole: true } }))
+    )))
+  },
   /** A look of somebody who has forgotten `area`, or has it, or has no rows and says so. */
   forgotten: (what: "forgotten" | "there" | "no rows") => {
     const chart = Chart.make(what === "no rows" ? [] : [1, 2, 3], { x: Chart.number((at: number) => at), marks: [Chart.line({ name: "A", y: (at) => at })] })
