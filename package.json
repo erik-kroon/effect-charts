@@ -1,8 +1,28 @@
 {
   "name": "effect-charts",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Charts for effect/ui: a typed array core, SVG that fits its room, and one headless component",
+  "description": "Charts for effect/ui: fast SVG that is read with a mouse, a finger, the keys or a screen reader",
+  "keywords": [
+    "effect",
+    "effect-ui",
+    "charts",
+    "chart",
+    "graph",
+    "dashboard",
+    "svg",
+    "accessible",
+    "sparkline",
+    "heatmap"
+  ],
+  "homepage": "https://github.com/erik-kroon/effect-charts#readme",
+  "bugs": "https://github.com/erik-kroon/effect-charts/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/erik-kroon/effect-charts.git"
+  },
+  "license": "MIT",
+  "author": "erik-kroon",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -21,7 +41,10 @@
     "breaks": "node test/breaks.mjs",
     "speed": "node bench/speed.mjs",
     "demo": "node demo/build.mjs",
-    "looks": "node demo/looks.mjs"
+    "looks": "node demo/looks.mjs",
+    "size": "node bench/size.mjs",
+    "package": "node tools/package.mjs",
+    "try": "node tools/try.mjs"
   },
   "peerDependencies": {
     "effect": "^4.2.1"
@@ -34,18 +57,5 @@
     "playwright-core": "1.66.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
-  },
-  "license": "MIT",
-  "files": [
-    "src",
-    "docs/*.md",
-    "skills",
-    "llms.txt",
-    "LICENSE",
-    "README.md"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/erik-kroon/effect-charts.git"
   }
 }
