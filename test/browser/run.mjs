@@ -78,7 +78,8 @@ const mount = async (page, name) => {
 }
 
 // Twenty thousand values are read one by one, and two hundred thousand block by block.
-for (const [kind, rows] of [["walk"], ["noise"], ["spikes"], ["gaps"], ["walk", 200_000], ["noise", 200_000], ["spikes", 200_000]]) {
+// The full line of noise is what takes a browser long: with 200,000 values, more than a minute on a slow computer. From 51,200 on, ours is drawn from blocks.
+for (const [kind, rows] of [["walk"], ["noise"], ["spikes"], ["gaps"], ["walk", 200_000], ["noise", 60_000], ["spikes", 200_000]]) {
   for (const ratio of [1, 2]) {
     await check(`a line of fewer points looks like the full one: ${kind}, ${ratio} screen pixels${rows ? ", very many" : ""}`, async (page, _, __, say) => {
       // WebKit smooths the edge of a line that goes over itself in its own way: a full line of 200,000 values then differs by 16%. Eight times as fine, it does not.
@@ -695,7 +696,8 @@ await check("a chart inside another one tells only itself how large it is, and i
   await page.evaluate(() => window.page.nested())
   await page.locator(".inner .ec-marks").waitFor()
   await page.waitForTimeout(150)
-  const sizes = await page.locator(".ec-marks").evaluateAll((all) => all.map((node) => [node.getAttribute("viewBox"), Math.round(node.getBoundingClientRect().width)]))
+  // The plot, and not the drawing in it: Firefox says of a drawing how wide it is with the lines in it.
+  const sizes = await page.locator(".ec-marks").evaluateAll((all) => all.map((node) => [node.getAttribute("viewBox"), Math.round(node.closest(".ec-plot").getBoundingClientRect().width)]))
   assert.equal(sizes.length, 2)
   for (const [box, width] of sizes) assert.equal(Number(box.split(" ")[2]), width, JSON.stringify(sizes))
 })
