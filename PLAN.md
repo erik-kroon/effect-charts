@@ -414,6 +414,20 @@ And our own files alone. All four are limits now, and a test fails when one is p
 on, nothing is won yet. A chart, its scales, its keys and its words are 23 KiB when nothing is left out, and each function weighs 0.4 bytes for each letter of it, so there is no
 one thing to take away. A tenth of the size cannot be had with these features. What can be had is that they come when they are needed.
 
+### Ready to be a package
+
+What an app gets is not this repository. `npm run package` puts JavaScript with types, the two style sheets, the documents and the skill in one folder, and only that can be
+published. `npm run try` uses it as a stranger does, in an empty app outside of here, and CI does so with both versions of Effect: it installs, every example compiles
+in the two ways that TypeScript finds modules, with the types of the package checked too, Node draws a chart as a page and as an image, and what Vite builds shows a chart in a browser and
+reads a row of it.
+
+`npm run site` makes pages of the README and the guide, where each example is alive. CI opens them at the width of a phone and of a desk, and an example that does not
+draw fails.
+
+On 26 December 2026 the charts of a real, private app ran on this version, in a copy that was thrown away. All 64 tests of its charts passed before and after, the 20 in
+a real Chrome and the 530 of its screens too. The one file between that app and this library did not change. It uses
+neither zoom nor notes, so it says nothing about those.
+
 ## The scoreboard
 
 This is to be better than every other library at everything that a person can measure or feel. Each row where it is not is work, unless what
@@ -488,7 +502,7 @@ Each one is an automatic check, and each has a planted mistake that must make it
 | One cursor on 20 charts that can all be seen, the work of the main thread | 3 ms |
 | 3 × 1,000,000 points: mount, and each zoom step | 16 ms |
 | A finished chart of lines with hover and keys, gzip, without Effect, as Vite builds it | 23.5 KiB, and 25.5 with every kind of mark. With zoom and notes too, 26.4 and 28.5 |
-| Line with reduced points against the full line | A pixel comparison, at 1x and 2x screens. Not tried yet |
+| Line with reduced points against the full line | Of 20,000 to 200,000 values, at most 2.5% of the pixels differ, and 6% on a sharp screen. In WebKit, painted eight times as fine, 3% and 6% |
 | Page from the server, then live | No layout shift |
 | Keyboard, screen reader words, contrast, forced colours, less motion, paper | All pass |
 | Chrome, Safari and Firefox, and a real phone | All pass |
