@@ -8,7 +8,8 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
 
 - **One path for each mark.** A million points become an SVG path with about eight corners for each pixel of width, and look the same. So it
   has your CSS, it works on a server, and a test can read it.
-- **Your look.** One brand colour makes a whole theme, in light and in dark, that everybody can read. Or set the CSS variables, or any class.
+- **Every part is yours.** The names, the scales, the lines, the marks, the cursor, the box and the table: leave one out, or give a function that
+  draws it. The keys, the zoom and the words for a screen reader stay. Colours come from a theme, CSS variables or any class.
 - **Its state is in the Model.** Reading and zooming with a mouse, a finger or the keys go through `update`, like the rest of your
   app. One cursor on a page of 20 charts takes about a millisecond of work for each move.
 - **Made for dashboards.** Charts in a `PlotGroup` are read and zoomed together. Limits, incidents and releases can stand in them.
@@ -19,8 +20,8 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
   is a table too.
 - **No style in the HTML of a server,** and none in the page that a strict security policy refuses.
 - **For agents too.** The package has [a skill](skills/effect-charts/SKILL.md) that says which piece to use and what others got wrong.
-- 24 KiB with gzip for a finished chart of lines as Vite builds it, beside Effect, and 26 with every kind of mark. The style sheet is 3. No
-  other package. What you do not import is not there.
+- 26 KiB with gzip for a finished chart of lines as Vite builds it, and 28 with every kind of mark. With what it needs of Effect, it adds 29 to a small
+  app, or 4 before the page shows when it is [loaded on demand](docs/guide.md#server-security-and-speed). The style sheet is 3. No other package.
 
 ## A finished chart
 
@@ -73,6 +74,12 @@ export const brand = Theme.make({ colors: ["#5b21b6"], radius: "2px", stroke: 2.
 `Theme.css(brand)` is text for your style sheet, and `Svg` takes the same theme for images. `Theme.check` says which colours are hard to see,
 and what would be right. If you would rather write CSS, set the same variables by hand: [the look](docs/guide.md#the-look) lists all of them,
 with the classes. Colours, letters, line widths, the box and the height cost a chart nothing when it draws.
+
+A theme changes how the parts look. To change the parts themselves, give your own: `Figure(h, { props: { chart, label, yAxis: false, grid: Draw.columns,
+tooltip: ourBox, over: averageLine } })`. Marks take paints, such as `Paint.fade()` and `Paint.labels()`, and a colour for each row. These are the same
+days in six designs, with [nothing that you do not have](docs/guide.md#every-part-is-yours):
+
+![The same days in six designs](docs/parts.png)
 
 Give it `zoom: true`, and a person can zoom with a drag, two fingers or the keys. Put charts in a `PlotGroup`, and they are read and zoomed
 together. **[The guide](docs/guide.md)** has the rest: live data, finer data after a zoom, your own tooltip, languages, and more.
@@ -137,6 +144,8 @@ export const image = Effect.map(drawing, (drawing) => Svg.of(drawing, { scheme: 
 | Parts of a whole | `Pie` with `Shares.make`. `hole: true` makes it a ring | 2.1 |
 | Values in rows and columns, over time too | `Heatmap` with `Grid.make` | 2.7 |
 | A small chart beside a number | `Spark` | 0.1 |
+| A figure with only the parts that you choose | `figureOf(name, parts)` | |
+| Fades, points and words on a mark | `Paint.fade`, `Paint.points`, `Paint.labels`, or a paint of your own | 1.0 |
 | Bytes, money, percent, how long something took | `y: { format: Format.bytes("en") }` | 0.4 |
 | A scale of tens, a time zone | `Log.log`, `Zone.make` | 0.3, 0.6 |
 | A look of your own from one colour, and a check of it | `Theme.make`, `Theme.check`. As CSS from your build it adds nothing | 3.3 |

@@ -14,6 +14,7 @@
 - Reading, pressing and zooming: the events of a `Figure`
 - Charts that belong together: `PlotGroup`, with a whole dashboard that loads finer rows
 - The look: `Theme`, the CSS variables, the classes, shadcn/ui, a tooltip of your own
+- Every part is yours: the props of `Figure`, `figureOf`, `Paint`, ticks, a colour for each row
 - A look of your own: `Plot`, `Draw`
 - Heatmaps, histograms and the rest: `Grid`, `Bins`, `Shares`
 - Images: `Svg`, and how to make a PNG
