@@ -2,7 +2,8 @@ import { assert, describe, it, layer } from "@effect/vitest"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Follow, Followed, Grid, Heatmap, HeatmapEvents, Log, Scene } from "../src/index.ts"
+import { Chart, Followed, Grid, Heatmap, HeatmapEvents, Log, Scene } from "../src/index.ts"
+import { hear } from "./follow.ts"
 
 type Row = readonly [row: string, column: string, value: number | null]
 const of = (rows: ReadonlyArray<Row>, more: Partial<Grid.Options<Row>> = {}) =>
@@ -110,12 +111,12 @@ layer(TestHost.layer(), { buildPerTest: true })("a heatmap", (it) => {
   it.effect("is read where the pointer is, tells each cell once, and hears a press", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Heatmap, { grid, label: "Errors" })
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.5, down: 0.2 }))
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.6, down: 0.3 }))
+      yield* hear(play, Followed.Moved({ across: 0.5, down: 0.2 }))
+      yield* hear(play, Followed.Moved({ across: 0.6, down: 0.3 }))
       yield* play.expect(cells).toHaveAttribute("aria-valuetext", "a, Tue: 100")
-      yield* play.mounted(Follow, Followed.Pressed({ across: 0.6, down: 0.3 }))
-      yield* play.mounted(Follow, Followed.Moved({ across: 1, down: 1 }))
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, Followed.Pressed({ across: 0.6, down: 0.3 }))
+      yield* hear(play, Followed.Moved({ across: 1, down: 1 }))
+      yield* hear(play, Followed.Left())
       assert.deepStrictEqual(play.root.emitted, [read(tuesday("a")), HeatmapEvents.Pressed({ cell: tuesday("a") }), read(wednesday("b")), read(null)])
     }))
 
@@ -129,7 +130,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a heatmap", (it) => {
         periods: [{ name: "Incident", from: 1, to: 1 }]
       })
       const play = yield* HtmlPlay.make(Heatmap, { grid: told, label: "Errors" })
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.9 }))
+      yield* hear(play, Followed.Moved({ across: 0.9, down: 0.9 }))
       yield* play.expect(Locator.className("ec-reading")).toHaveText("1bErrors9Incident")
       yield* play.fire(Locator.tag("details"), "toggle", { open: true, wasOpen: false })
       yield* play.expect(Locator.tag("table")).toHaveText("Errorsab07No data1No data9")

@@ -3,7 +3,8 @@ import { Effect, Schema } from "effect"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Follow, Followed, Pie, PieEvents, Ranking, Shares, Spark } from "../src/index.ts"
+import { Chart, Followed, Pie, PieEvents, Ranking, Shares, Spark } from "../src/index.ts"
+import { hear } from "./follow.ts"
 import { slicesOf } from "../src/internal/slices.ts"
 
 type Row = readonly [name: string, value: number | null]
@@ -82,14 +83,14 @@ layer(TestHost.layer(), { buildPerTest: true })("a pie", (it) => {
   it.effect("is read where the pointer is, but not in the hole or outside", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pie, { shares: visits, label: "Visits", hole: true })
-      yield* play.mounted(Follow, moved(0.95, 0.5))
+      yield* hear(play, moved(0.95, 0.5))
       yield* play.expect(pie).toHaveAttribute("aria-valuetext", "Chrome: 50, 50%")
-      yield* play.mounted(Follow, moved(0.5, 0.5))
-      yield* play.mounted(Follow, moved(0.4, 0.97))
+      yield* hear(play, moved(0.5, 0.5))
+      yield* hear(play, moved(0.4, 0.97))
       yield* play.expect(pie).toHaveAttribute("aria-valuetext", "Safari: 25, 25%")
-      yield* play.mounted(Follow, moved(0.02, 0.02))
-      yield* play.mounted(Follow, moved(0.4, 0.03))
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, moved(0.02, 0.02))
+      yield* hear(play, moved(0.4, 0.03))
+      yield* hear(play, Followed.Left())
       assert.deepStrictEqual(play.root.emitted, [read("Chrome", 1), read(null), read("Safari", 0), read(null), read("Firefox", 2), read(null)])
     }))
 
@@ -103,7 +104,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a pie", (it) => {
       yield* play.keydown(pie, "ArrowRight")
       yield* play.keydown(pie, "ArrowRight")
       yield* play.expect(pie).toHaveAttribute("aria-valuetext", "Safari: 25, 25%")
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, Followed.Left())
       yield* play.expect(pie).toHaveAttribute("aria-valuetext", "Safari: 25, 25%")
       yield* play.keydown(pie, "Escape")
       yield* play.expect(pie).toHaveAttribute("aria-valuenow", "1")
@@ -113,9 +114,9 @@ layer(TestHost.layer(), { buildPerTest: true })("a pie", (it) => {
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pie, { shares: visits, label: "Visits" })
       const name = HtmlLocator.role("row", { name: /Firefox/ })
-      yield* play.mounted(Follow, moved(0.95, 0.5))
+      yield* hear(play, moved(0.95, 0.5))
       yield* play.fire(name, "pointerenter")
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, Followed.Left())
       yield* play.expect(pie).toHaveAttribute("aria-valuetext", "Firefox: 25, 25%")
       yield* play.fire(name, "pointerleave")
       yield* play.expect(pie).toHaveAttribute("aria-valuenow", "1")

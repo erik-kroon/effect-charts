@@ -691,6 +691,15 @@ await check("the name of what happened stands beside its mark, and what is thin 
   assert.ok(name.x > mark.x + mark.width && Math.abs(name.y + name.height / 2 - mark.y - mark.height / 2) < 3, JSON.stringify([name, mark]))
 })
 
+await check("a chart inside another one tells only itself how large it is, and is drawn in its own size", async (page) => {
+  await page.evaluate(() => window.page.nested())
+  await page.locator(".inner .ec-marks").waitFor()
+  await page.waitForTimeout(150)
+  const sizes = await page.locator(".ec-marks").evaluateAll((all) => all.map((node) => [node.getAttribute("viewBox"), Math.round(node.getBoundingClientRect().width)]))
+  assert.equal(sizes.length, 2)
+  for (const [box, width] of sizes) assert.equal(Number(box.split(" ")[2]), width, JSON.stringify(sizes))
+})
+
 await check("any rule of the page goes before the look, by a class alone", async (page, plot, reading) => {
   await page.evaluate(() => window.page.style(`
     .ec-grid, .ec-y { display: none }

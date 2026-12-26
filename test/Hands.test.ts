@@ -4,7 +4,8 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Dots, Figure, Follow, Followed, GroupEvents, PlotEvents, PlotGroup, Zone } from "../src/index.ts"
+import { Chart, Dots, Figure, Followed, GroupEvents, PlotEvents, PlotGroup, Zone } from "../src/index.ts"
+import { hear } from "./follow.ts"
 
 // Many hands on two charts of a group: pointers, keys, wheels, new data, and a chart that comes and goes, in an order that nobody would
 // think of. The orders are always the same ones, so a failure can be run again.
@@ -69,7 +70,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
           let pressed = ""
           const hand = (who: string, followed: typeof Followed.Type) => {
             steps.push(`${who} ${JSON.stringify(followed)}`)
-            return play.mounted(plotOf(who), Follow, followed)
+            return hear(play, followed, plotOf(who))
           }
           /** A wheel comes to rest long before a hand is on the other chart. */
           let turning: string | undefined

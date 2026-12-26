@@ -5,7 +5,8 @@ import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { readdirSync, readFileSync } from "node:fs"
 import { withDifference } from "../examples/looks.ts"
-import { Chart, Figure, Follow, Followed, Grid, Heatmap, Scene, Svg, Theme } from "../src/index.ts"
+import { Chart, Figure, Followed, Grid, Heatmap, Scene, Svg, Theme } from "../src/index.ts"
+import { hear } from "./follow.ts"
 import { apart, contrast, hexOf, placesOf, read } from "../src/internal/palette.ts"
 
 const css = readFileSync(new URL("../src/charts.css", import.meta.url), "utf8")
@@ -198,11 +199,11 @@ layer(TestHost.layer(), { buildPerTest: true })("a figure", (it) => {
   it.effect("has a box of your own, with what is read and the usual parts", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart, label: "T", tooltip: withDifference })
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.5 }))
+      yield* hear(play, Followed.Moved({ across: 0.9, down: 0.5 }))
       yield* play.expect(box).toHaveText("1A5B6Difference: -1")
       // The example of the guide makes up nothing where a value is not known.
       const unknown = yield* HtmlPlay.make(Figure, { chart: Chart.make([1, 2], { x, marks: [Chart.line({ name: "A", y: (value) => (value === 2 ? null : value) }), Chart.line({ name: "B", y: () => 2 })] }), label: "T", tooltip: withDifference })
-      yield* unknown.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.5 }))
+      yield* hear(unknown, Followed.Moved({ across: 0.9, down: 0.5 }))
       yield* unknown.expect(box).toHaveText("1ANo dataB2")
     }))
 
@@ -211,7 +212,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a figure", (it) => {
       const grid = Grid.make([1, 12], { row: () => "r", column: (value) => `c${value}`, value: (value) => value })
       const play = yield* HtmlPlay.make(Heatmap, { grid, label: "T", legend: false, tooltip: (h, { text }, _, near) => h.p(`${near?.name} at ${text}`) })
       yield* play.expect(Locator.className("ec-ramp")).toHaveCount(0)
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.5 }))
+      yield* hear(play, Followed.Moved({ across: 0.9, down: 0.5 }))
       yield* play.expect(box).toHaveText("r at c12")
     }))
 })

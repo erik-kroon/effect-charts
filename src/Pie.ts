@@ -7,10 +7,9 @@
  * ```
  */
 import * as Schema from "effect/Schema"
-import * as Mount from "effect/ui/Mount"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
-import { Follow, Followed } from "./Follow.ts"
+import { follow, Followed } from "./Follow.ts"
 import { colored } from "./internal/style.ts"
 import { inHole, slicesOf, wide } from "./internal/slices.ts"
 import type { Share } from "./Shares.ts"
@@ -43,6 +42,8 @@ const PieProps = Schema.Struct({
 const By = Schema.Literals(["pie", "names", "keys"])
 
 const holeOf = (hole: boolean | undefined) => (hole === true ? 0.62 : 0)
+
+const still = { zoom: false }
 
 export const Pie = Html.component({
   name: "effect-charts/Pie",
@@ -107,7 +108,7 @@ export const Pie = Html.component({
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]
     const tone = ({ color, tone }: Share) => colored(color, color === undefined ? tone : undefined)
     return h.div.class("ec-figure ec-pie").children(
-      h.div.class("ec-round").attrs({
+      follow(h.div.class("ec-round"), still, (followed) => PieMessage.FollowedPie({ followed })).attrs({
         role: "slider",
         // Amounts that are all zero have no slices to go through.
         tabindex: said === undefined ? undefined : "0",
@@ -117,7 +118,6 @@ export const Pie = Html.component({
         "aria-valuenow": said === undefined ? "0" : String(position + 1),
         "aria-valuetext": said === undefined ? `${all.name}: ${all.text}` : `${said.name}: ${said.text}, ${said.partText}`
       })
-        .onMount(Follow({ zoom: false }).pipe(Mount.map((followed) => PieMessage.FollowedPie({ followed }))))
         .on("focus", PieMessage.FocusedPie())
         .on("blur", PieMessage.BlurredPie())
         .on(

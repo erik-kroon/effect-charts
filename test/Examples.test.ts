@@ -6,7 +6,8 @@ import { existsSync, readFileSync } from "node:fs"
 import { Dashboard } from "../examples/dashboard.ts"
 import { Sales } from "../examples/own-look.ts"
 import * as library from "../src/index.ts"
-import { Chart, Follow, Followed } from "../src/index.ts"
+import { hear } from "./follow.ts"
+import { Chart, Followed } from "../src/index.ts"
 
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
 
@@ -49,8 +50,8 @@ layer(TestHost.layer(), { buildPerTest: true })("the examples", (it) => {
       const latency = HtmlLocator.role("slider", { name: "Latency" })
       const play = yield* HtmlPlay.make(Dashboard, { day, period: null })
       yield* play.expect(latency).toExist()
-      yield* play.mounted(latency, Follow, Followed.Dragged({ from: 0.25, to: 0.5 }))
-      yield* play.mounted(latency, Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.25, to: 0.5 }), latency)
+      yield* hear(play, Followed.Dropped(), latency)
       const window = { from: Date.UTC(2026, 11, 24, 6), to: Date.UTC(2026, 11, 24, 12) }
       assert.deepStrictEqual(asked, [[day.from, day.to, 144_000], [window.from, window.to, 36_000]])
       assert.deepStrictEqual(play.root.emitted, [{ _tag: "ChosePeriod", window }])
@@ -60,7 +61,7 @@ layer(TestHost.layer(), { buildPerTest: true })("the examples", (it) => {
     Effect.gen(function*() {
       const sales = Chart.make([[3, 4], [5, 6]] as const, { x: Chart.category((_, i) => `Day ${i + 1}`), marks: ["North", "South"].map((name, k) => Chart.bar<readonly [number, number]>({ name, y: (row) => row[k]! })) })
       const play = yield* HtmlPlay.make(Sales, { sales })
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.5 }))
+      yield* hear(play, Followed.Moved({ across: 0.9, down: 0.5 }))
       yield* play.expect(HtmlLocator.role("slider", { name: "Sales by shop" })).toHaveAttribute("aria-valuetext", "Day 2, North: 5, South: 6")
       yield* play.expect(Locator.tag("p")).toHaveText("Day 2: North 5, South 6. Together 11")
     }))

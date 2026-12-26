@@ -24,6 +24,7 @@
  * | --- | --- |
  * | `ec-figure`, `ec-fills` | The whole chart, and one that is as high as the element around it. `data-legend` says where the names stand, when that is not over it |
  * | `ec-frame`, `ec-plot` | The plot with its scales, and the plot. `data-y` says at which side the scale of y is. `data-zoom` is one that can be zoomed, `data-here` one that is read. `data-high` and `data-edge` say where its box has no room |
+ * | `ec-follow` | An element that nobody sees, which hears the pointer for the plot that it stands in |
  * | `ec-axis`, `ec-y`, `ec-x` | The words of a scale: any, the one at the side, and the one under the plot |
  * | `ec-words`, `ec-tick`, `ec-under`, `ec-notch`, `ec-unit` | In it: all words, one of them, the day or the year under it, the small lines, and what the numbers are |
  * | `ec-legend`, `ec-entry`, `ec-sample` | The names, one that can be pressed, and the sample beside it |

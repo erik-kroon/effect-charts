@@ -2,12 +2,9 @@
  * What the element of a plot tells: its size, the pointer over it, a drag across it, and the wheel. All of it is told once for
  * each frame at most.
  */
-import * as Effect from "effect/Effect"
-import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
-import * as Stream from "effect/Stream"
-import * as Mount from "effect/ui/Mount"
 import * as UiSchema from "effect/ui/UiSchema"
+import { Html } from "effect/ui/html"
 
 const onPage = { isRight: Schema.optionalKey(Schema.Boolean), above: Schema.optionalKey(Schema.Number) }
 
@@ -52,6 +49,41 @@ const leastDrag = 5
 /** How long the wheel is still before the zoom is told as final, in milliseconds. */
 const rest = 150
 
+interface Watched {
+  readonly size: (size: DOMRectReadOnly, letters: number) => void
+  readonly sight: (isSeen: boolean) => void
+}
+
+/** How large the letters of an element are, against the usual 12 pixels. */
+const lettersOf = (node: Element): number => Math.round(parseFloat(getComputedStyle(node).fontSize) / 0.12) / 100
+
+/** What each element wants to hear. A page of a hundred charts has two observers, and not two hundred. */
+const watched = new WeakMap<Element, Watched>()
+let observers: { readonly size: ResizeObserver | undefined; readonly sight: IntersectionObserver | undefined } | undefined
+
+/** Tells the size of an element whenever it is another, and whether it is on the screen or nearly. Gives back how to end that. */
+const watch = (node: Element, what: Watched): () => void => {
+  observers ??= {
+    size: typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver((all) => {
+      // All are read before any is told. What one of them draws then does not make the page work out its styles again for the next.
+      const letters = all.map(({ target }) => lettersOf(target))
+      all.forEach(({ contentRect, target }, i) => watched.get(target)?.size(contentRect, letters[i]!))
+    }),
+    sight: typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver((all) => {
+      for (const { isIntersecting, target } of all) watched.get(target)?.sight(isIntersecting)
+    }, { rootMargin: "100px" })
+  }
+  const { sight, size } = observers
+  watched.set(node, what)
+  size?.observe(node)
+  sight?.observe(node)
+  return () => {
+    watched.delete(node)
+    size?.unobserve(node)
+    sight?.unobserve(node)
+  }
+}
+
 const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => boolean, tell: (followed: Followed) => void) => {
   const page = node.ownerDocument.defaultView
   const stopping = new AbortController()
@@ -59,32 +91,20 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
 
   /** Its size, once for each new one. An element that is not shown has none. */
   let size = ""
-  const measure = (width: number, height: number) => {
-    const letters = Math.round(parseFloat(page!.getComputedStyle(node).fontSize) / 0.12) / 100
+  const measure = ({ height, width }: DOMRectReadOnly, letters: number) => {
     const next = `${width} ${height} ${letters}`
     if (width === 0 || height === 0 || next === size) return
     size = next
     tell(Followed.Resized({ width, height, ...(letters > 0 && letters !== 1 && { letters }) }))
   }
-  const observer = page?.ResizeObserver === undefined
-    ? undefined
-    : new page.ResizeObserver(([entry]) => measure(entry!.contentRect.width, entry!.contentRect.height))
-  if (page?.getComputedStyle !== undefined) {
-    // Before the first paint, so that a chart is never seen in another size than its own.
-    const { height, width } = node.getBoundingClientRect()
-    if (width === 0 || height === 0) tell(Followed.Unsized())
-    else measure(width, height)
-  }
-  observer?.observe(node)
-  const seeing = page?.IntersectionObserver === undefined
-    ? undefined
-    : new page.IntersectionObserver((entries) => {
-      const isSeen = entries[entries.length - 1]!.isIntersecting
+  let wasSeen = true
+  const stopWatching = watch(node, {
+    size: measure,
+    sight: (isSeen) => {
       if (isSeen !== wasSeen) tell(Followed.Seen({ isSeen }))
       wasSeen = isSeen
-    }, { rootMargin: "100px" })
-  let wasSeen = true
-  seeing?.observe(node)
+    }
+  })
 
   let frame: number | undefined
   /** Where the pointer is, until the frame tells it. */
@@ -291,6 +311,11 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
   }, { passive: false })
 
   return {
+    /** Its size when it comes into the page. It is read for all that come at once before any of them is told, or each would lay out the page. */
+    sized: (box: DOMRect, letters: number) => {
+      if (box.width === 0 || box.height === 0) tell(Followed.Unsized())
+      else measure(box, letters)
+    },
     unzoomed: () => tell(Followed.Unzoomed()),
     /** What is under the pointer has moved, and the pointer has not. */
     again: () => {
@@ -303,44 +328,100 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     },
     stop: () => {
       stopping.abort()
-      observer?.disconnect()
-      seeing?.disconnect()
+      stopWatching()
       page?.clearTimeout(resting)
       if (frame !== undefined) page?.cancelAnimationFrame(frame)
     }
   }
 }
 
+/** What the element that follows is told. */
+export interface Following {
+  readonly zoom: boolean
+  readonly isZoomed?: boolean
+  /** What is in view. When it changes, a pointer that stands still is told again, since it is now at another place. */
+  readonly from?: number
+  readonly to?: number
+  /** When this grows, the followed element takes the focus: a button that showed all again is gone, and the focus would go with it. */
+  readonly focus?: number
+}
+
+const tag = "ec-follow"
+
 /**
- * Follows an element. A finger reads while it moves sideways, and the page still scrolls when it moves up or down. With `zoom`,
- * a drag with the mouse, two fingers, and the wheel with Control or Command are told as well.
- *
- * `resets` counts how often a button of a group showed all again. The one that a person was at last then takes the focus.
- *
- * `from` and `to` say what is in view. When they change, a pointer that stands still is told again, since it is now at another place.
+ * An element with nothing in it, that follows the one it stands in. A browser tells an element when it comes and goes, so this needs no machine
+ * beside it, and what it hears is an event like any other. A finger reads while it moves sideways, and the page still scrolls when it moves up
+ * or down. With `zoom`, a drag with the mouse, two fingers, and the wheel with Control or Command are told as well.
  */
-export const Follow = Mount.makeStream(
-  "effect-charts/Follow",
-  {
-    args: { zoom: Schema.Boolean, isZoomed: Schema.optionalKey(Schema.Boolean), from: Schema.optionalKey(Schema.Number), to: Schema.optionalKey(Schema.Number), resets: Schema.optionalKey(Schema.Number), isLast: Schema.optionalKey(Schema.Boolean) },
-    beforeCommit: true
-  },
-  (element, first, args) =>
-    Stream.callback<Followed>((queue) =>
-      Effect.gen(function*() {
-        let { isZoomed = false, resets = 0, zoom } = first
-        const { again, unzoomed } = yield* Effect.acquireRelease(
-          Effect.sync(() => listen(element as HTMLElement, () => zoom, () => isZoomed, (followed) => Queue.offerUnsafe(queue, followed))),
-          ({ stop }) => Effect.sync(stop)
-        )
-        again()
-        yield* Stream.runForEach(args, (next) =>
-          Effect.sync(() => {
-            if (isZoomed && next.isZoomed !== true) unzoomed()
-            if ((next.resets ?? 0) > resets && next.isLast === true) (element as HTMLElement).focus({ preventScroll: true })
-            ;({ isZoomed = false, resets = 0, zoom } = next)
-            again()
-          })).pipe(Effect.forkScoped)
+const define = () => {
+  // On a server there are none, and a page can hold two copies of this library.
+  if (typeof customElements === "undefined" || customElements.get(tag) !== undefined) return
+  /** The ones that came into the page and do not follow yet. */
+  let coming: Array<{ readonly begin: () => (() => void) | undefined }> = []
+  // After what is being drawn is there, and before anyone sees it.
+  const arrive = () => {
+    const all = coming.map((each) => each.begin())
+    coming = []
+    for (const tell of all) tell?.()
+  }
+  customElements.define(tag, class extends HTMLElement {
+    #is: Following = { zoom: false }
+    #listening: ReturnType<typeof listen> | undefined
+
+    /** Effect UI writes this at each render. */
+    set following(next: Following) {
+      const before = this.#is
+      this.#is = next
+      const parent = this.parentElement
+      if (this.#listening === undefined || parent === null) return
+      if (before.isZoomed === true && next.isZoomed !== true) this.#listening.unzoomed()
+      if ((next.focus ?? 0) > (before.focus ?? 0)) parent.focus({ preventScroll: true })
+      if (before.from !== next.from || before.to !== next.to || before.zoom !== next.zoom) this.#listening.again()
+    }
+
+    connectedCallback() {
+      if (coming.push(this) === 1) queueMicrotask(arrive)
+    }
+
+    /** Begins to follow, and gives back how to tell the size that the element has now. */
+    begin(): (() => void) | undefined {
+      const parent = this.parentElement
+      if (!this.isConnected || this.#listening !== undefined || parent === null) return undefined
+      const listening = listen(parent, () => this.#is.zoom, () => this.#is.isZoomed === true, (detail) => this.dispatchEvent(new CustomEvent("followed", { detail, bubbles: true })))
+      this.#listening = listening
+      const [box, letters] = [parent.getBoundingClientRect(), lettersOf(parent)]
+      return () => {
+        listening.sized(box, letters)
+        listening.again()
+      }
+    }
+
+    disconnectedCallback() {
+      queueMicrotask(() => {
+        if (this.isConnected) return
+        this.#listening?.stop()
+        this.#listening = undefined
       })
-    )
-)
+    }
+  })
+}
+
+const Follower = Html.customElement({ tag, properties: { following: Schema.declare((value): value is Following => typeof value === "object") } })
+
+/** What an element of `effect/ui` has, whatever tells it what it hears. */
+interface Followable {
+  on(event: never, handler: (payload: { readonly detail: Followed }) => unknown): Followable
+  children(...children: ReadonlyArray<unknown>): unknown
+}
+
+/**
+ * Follows an element of a view: `follow(h.div.class("area"), { zoom: false }, (followed) => Message.Followed({ followed }))`. It gets one more
+ * child, which nobody sees.
+ */
+export const follow = <E extends { readonly tag?: unknown }>(element: E, following: Following, tell: (followed: Followed) => unknown): E => {
+  define()
+  // Which messages the page has does not matter to an element that sends none.
+  const child = Follower(undefined as never).key("follow").attrs({ hidden: "" }).following(following)
+  return (element as unknown as Followable)// Only the innermost element with a handler hears an event, so a chart in the box of another one does not disturb it.
+    .on("followed" as never, ({ detail }) => tell(detail)).children(child) as E
+}

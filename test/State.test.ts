@@ -4,7 +4,8 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Figure, Follow, Followed, GroupEvents, Pie, Plot, PlotEvents, PlotGroup, Shares } from "../src/index.ts"
+import { Chart, Figure, Followed, GroupEvents, Pie, Plot, PlotEvents, PlotGroup, Shares } from "../src/index.ts"
+import { hear } from "./follow.ts"
 
 // What happens when data, props and charts change while a person is using them.
 
@@ -42,7 +43,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
   it.effect("a chart that goes away while it is read leaves nothing in the group", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Goes, {})
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.4, down: 0 }), plotOf("two"))
       yield* play.click(Locator.className("next"))
       yield* play.expect(plotOf("two")).toBeAbsent()
       yield* play.expect(reading).toBeAbsent()
@@ -51,7 +52,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
   it.effect("a chart that goes away during a drag leaves no mark in the group", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Goes, {})
-      yield* play.mounted(plotOf("two"), Follow, Followed.Dragged({ from: 0.2, to: 0.6 }))
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.6 }), plotOf("two"))
       yield* play.click(Locator.className("next"))
       yield* play.expect(Locator.className("ec-marked")).toBeAbsent()
     }))
@@ -59,7 +60,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
   it.effect("a chart that goes away while the wheel turns does not lock the zoom", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Goes, {})
-      yield* play.mounted(plotOf("two"), Follow, Followed.Wheeled({ across: 0.5, by: 0.5, sideways: 0 }))
+      yield* hear(play, Followed.Wheeled({ across: 0.5, by: 0.5, sideways: 0 }), plotOf("two"))
       yield* play.click(Locator.className("next"))
       yield* play.focus(plotOf("one"))
       yield* play.keydown(plotOf("one"), "0")
@@ -117,10 +118,10 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       const One = swap((h, isLater) => Figure(h, { props: { chart: isLater ? at(101, 50) : at(101), label: "one", zoom: true }, ...quiet }))
       const play = yield* HtmlPlay.make(One, {})
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.6, to: 0.8 }))
+      yield* hear(play, Followed.Dragged({ from: 0.6, to: 0.8 }))
       yield* play.expect(Locator.className("ec-part")).toHaveText("60 – 80")
       yield* play.click(Locator.className("next"))
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.6, to: 0.8 }))
+      yield* hear(play, Followed.Dragged({ from: 0.6, to: 0.8 }))
       yield* play.expect(Locator.className("ec-part")).toHaveText("60 – 130")
     }))
 
@@ -141,8 +142,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       yield* play.focus(plotOf("one"))
       yield* play.keydown(plotOf("one"), "Home")
       yield* play.keydown(plotOf("one"), "ArrowRight")
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
-      yield* play.mounted(plotOf("two"), Follow, Followed.Left())
+      yield* hear(play, Followed.Moved({ across: 0.4, down: 0 }), plotOf("two"))
+      yield* hear(play, Followed.Left(), plotOf("two"))
       yield* play.keydown(plotOf("one"), "ArrowRight")
       yield* play.expect(plotOf("one")).toHaveAttribute("aria-valuenow", "3")
     }))
@@ -151,7 +152,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { one: at(101), two: at(101) })
       yield* play.focus(plotOf("one"))
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.4, down: 0 }), plotOf("two"))
       yield* play.blur(plotOf("one"))
       yield* play.expect(inside("two", reading)).toExist()
     }))
@@ -159,19 +160,19 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
   it.effect("one row is told once when the owner reads nothing", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart: at(5), label: "one", reading: null })
-      for (const across of [0.01, 0.02, 0.03, 0.04]) yield* play.mounted(Follow, Followed.Moved({ across, down: 0.5 }))
+      for (const across of [0.01, 0.02, 0.03, 0.04]) yield* hear(play, Followed.Moved({ across, down: 0.5 }))
       assert.deepStrictEqual(play.root.emitted, [PlotEvents.Read({ row: 0, x: 0 })])
     }))
 
   it.effect("a drag over all of a short chart zooms the long one to it", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { one: at(31), two: at(101) })
-      yield* play.mounted(plotOf("one"), Follow, Followed.Dragged({ from: 0, to: 1 }))
+      yield* hear(play, Followed.Dragged({ from: 0, to: 1 }), plotOf("one"))
       yield* play.expect(inside("one", Locator.className("ec-part"))).toHaveText("0 – 30")
       // The dates stand once, on the chart that is dragged on. The other shows where.
       yield* play.expect(inside("two", Locator.className("ec-part"))).toBeAbsent()
       yield* play.expect(inside("two", Locator.className("ec-marked"))).toExist()
-      yield* play.mounted(plotOf("one"), Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dropped(), plotOf("one"))
       assert.deepStrictEqual(play.root.emitted, [{ told: GroupEvents.Zoomed({ window: { from: 0, to: 30 } }) }])
     }))
 
@@ -189,8 +190,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 1000]
       const chart = Chart.make(rows, { x: Chart.number((x) => x), marks: [Chart.line({ name: "A", y: (x) => x })] })
       const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom: true })
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0, to: 0.01 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0, to: 0.01 }))
+      yield* hear(play, Followed.Dropped())
       assert.deepStrictEqual(play.root.emitted, [PlotEvents.Zoomed({ window: { from: 0, to: 10 } })])
     }))
 
@@ -206,8 +207,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       const chart = Chart.make([0, 1, 2, 3, 4, 5], { x: Chart.number((x) => x), marks: [Chart.line({ name: "A", y: (x) => x })], periods: [{ name: "Incident", from: 0.5, to: 3 }, { name: "Incident", from: 1, to: 4 }] })
       const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom: true })
       yield* play.expect(plotOf("one")).toExist()
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.4, to: 1 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.4, to: 1 }))
+      yield* hear(play, Followed.Dropped())
       yield* play.expect(plotOf("one")).toExist()
     }))
 
@@ -217,7 +218,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       const [first, second] = [of(["Chrome", "Firefox"]), of(["Chrome", "Safari!"])]
       const One = swap((h, isLater) => Pie(h, { props: { shares: isLater ? second : first, label: "one", hole: true }, ...quiet }))
       const play = yield* HtmlPlay.make(One, {})
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.1, down: 0.5 }))
+      yield* hear(play, Followed.Moved({ across: 0.1, down: 0.5 }))
       yield* play.expect(Locator.className("ec-amount")).toHaveText("7")
       yield* play.click(Locator.className("next"))
       yield* play.expect(Locator.attr("data-faded", "")).toHaveCount(0)
@@ -228,8 +229,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { one: at(101), two: at(101) })
       yield* play.focus(plotOf("one"))
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
-      yield* play.mounted(plotOf("two"), Follow, Followed.Left())
+      yield* hear(play, Followed.Moved({ across: 0.4, down: 0 }), plotOf("two"))
+      yield* hear(play, Followed.Left(), plotOf("two"))
       assert.deepStrictEqual(play.root.emitted, [100, 40, 100].map((x) => ({ told: GroupEvents.Read({ x }) })))
     }))
 
@@ -237,15 +238,15 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
     Effect.gen(function*() {
       const times = Chart.make([0, 1, 2, 3].map((i) => Date.UTC(2026, i)), { x: Chart.time((each) => each), marks: [Chart.line({ name: "A", y: () => 1 })] })
       const play = yield* HtmlPlay.make(Pair, { one: times, two: at(101) })
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.4, down: 0 }), plotOf("two"))
       yield* play.expect(plotOf("two")).toHaveAttribute("aria-valuetext", "40, A: 40")
       yield* play.expect(inside("one", Locator.className("ec-cursor"))).toBeAbsent()
-      yield* play.mounted(plotOf("one"), Follow, Followed.Dragged({ from: 0.3, to: 0.7 }))
-      yield* play.mounted(plotOf("one"), Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.3, to: 0.7 }), plotOf("one"))
+      yield* hear(play, Followed.Dropped(), plotOf("one"))
       yield* play.expect(inside("two", tick("100"))).toExist()
       // An app that hears of a period from 30 to 70 would load the year 1970.
-      yield* play.mounted(plotOf("two"), Follow, Followed.Dragged({ from: 0.3, to: 0.7 }))
-      yield* play.mounted(plotOf("two"), Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.3, to: 0.7 }), plotOf("two"))
+      yield* hear(play, Followed.Dropped(), plotOf("two"))
       assert.strictEqual(play.root.emitted.length, 1)
     }))
 
@@ -254,7 +255,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
   const pressedOn = (chart: Chart.Chart, ...places: ReadonlyArray<readonly [across: number, down: number]>) =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart, label: "one" })
-      for (const [across, down] of places) yield* play.mounted(Follow, Followed.Pressed({ across, down }))
+      for (const [across, down] of places) yield* hear(play, Followed.Pressed({ across, down }))
       return play.root.emitted.map((event) => (event._tag === "Pressed" ? event.name : event._tag))
     })
 
@@ -305,8 +306,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       yield* play.focus(plotOf("one"))
       yield* play.keydown(plotOf("one"), "Home")
       yield* play.expect(reading).toHaveText("0A0")
-      yield* play.mounted(Follow, Followed.Wheeled({ across: 1, by: 0.2, sideways: 0 }))
-      yield* play.mounted(Follow, Followed.Rested())
+      yield* hear(play, Followed.Wheeled({ across: 1, by: 0.2, sideways: 0 }))
+      yield* hear(play, Followed.Rested())
       yield* play.expect(reading).toBeAbsent()
       yield* play.expect(Locator.className("ec-cursor")).toBeAbsent()
       yield* play.expect(tick("82")).toExist()
@@ -353,8 +354,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
         view: (h, isLater) => h.div.children(h.button.class("next").on("click", Told.Next()).children("Next"), Figure(h, { props: { chart: isLater ? two : one, label: "one", zoom: true }, onEmit: ({ _tag }) => Told.Heard({ tag: _tag }) }))
       })
       const play = yield* HtmlPlay.make(Later, {})
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.25 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.25 }))
+      yield* hear(play, Followed.Dropped())
       yield* play.click(Locator.className("next"))
       yield* play.expect(tick("1,100")).toExist()
       yield* play.focus(plotOf("one"))
@@ -373,9 +374,9 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
         view: (h, zoom) => h.div.children(h.button.class("next").on("click", Ends.Next()).children("Next"), Figure(h, { props: { chart, label: "one", zoom }, onEmit: ({ _tag }) => Ends.Heard({ tag: _tag }) }))
       })
       const play = yield* HtmlPlay.make(One, {})
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.4 }))
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.4 }))
       yield* play.click(Locator.className("next"))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dropped())
       yield* play.expect(Locator.className("ec-marked")).toBeAbsent()
       assert.deepStrictEqual(all, [])
     }))
@@ -396,30 +397,30 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
               } }))) })
       })
       const play = yield* HtmlPlay.make(Both, {})
-      yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.5, down: 0.1 }))
+      yield* hear(play, Followed.Moved({ across: 0.5, down: 0.1 }), plotOf("one"))
       yield* play.expect(plotOf("two")).toHaveText("2 undefined")
       const before = { ...drawn }
-      for (const across of [0.51, 0.52, 0.53]) yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across, down: 0.2 }))
+      for (const across of [0.51, 0.52, 0.53]) yield* hear(play, Followed.Moved({ across, down: 0.2 }), plotOf("one"))
       assert.strictEqual(drawn.two, before.two)
     }))
 
   it.effect("who did something last is the one who reads, also when a mouse lies on another chart", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { one: at(101), two: at(101) })
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.4, down: 0 }), plotOf("two"))
       yield* play.focus(plotOf("one"))
       yield* play.keydown(plotOf("one"), "Home")
       yield* play.keydown(plotOf("one"), "ArrowRight")
       yield* play.expect(inside("one", reading)).toHaveText("1A1")
       yield* play.expect(inside("two", Locator.className("ec-chip"))).toHaveText("1")
       // Then the mouse moves again. A screen reader still says the row of the keys.
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.5, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.5, down: 0 }), plotOf("two"))
       yield* play.expect(inside("two", reading)).toHaveText("50A50")
       yield* play.expect(inside("one", Locator.className("ec-chip"))).toHaveText("50")
       yield* play.expect(plotOf("one")).toHaveAttribute("aria-valuetext", "1, A: 1")
       // New data under a mouse that rests is not the mouse.
       yield* play.keydown(plotOf("one"), "ArrowRight")
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.6, down: 0, isAgain: true }))
+      yield* hear(play, Followed.Moved({ across: 0.6, down: 0, isAgain: true }), plotOf("two"))
       yield* play.expect(inside("one", reading)).toHaveText("2A2")
       yield* play.blur(plotOf("one"))
       yield* play.expect(inside("two", reading)).toHaveText("60A60")
@@ -432,8 +433,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       const later = (chart: Chart.Chart) => swap((h, isLater) => PlotGroup(h, { props: { zoom: true }, ...quiet, view: () => Figure(h, { key: "one", props: { chart: isLater ? chart : at(101), label: "one" }, ...quiet }) }))
       const One = later(times)
       const play = yield* HtmlPlay.make(One, {})
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.4 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.4 }))
+      yield* hear(play, Followed.Dropped())
       yield* play.expect(tick("40")).toExist()
       yield* play.expect(HtmlLocator.role("button", { name: "Show all" })).toExist()
       yield* play.click(Locator.className("next"))
@@ -441,8 +442,8 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart that changes", (it) => 
       yield* play.expect(tick("Feb")).toExist()
       // Names have places from 0 on, so there the old part would have shown some of them.
       const other = yield* HtmlPlay.make(later(names), {})
-      yield* other.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.4 }))
-      yield* other.mounted(Follow, Followed.Dropped())
+      yield* hear(other, Followed.Dragged({ from: 0.2, to: 0.4 }))
+      yield* hear(other, Followed.Dropped())
       yield* other.click(Locator.className("next"))
       yield* other.expect(HtmlLocator.role("button", { name: "Show all" })).toBeAbsent()
     }))
