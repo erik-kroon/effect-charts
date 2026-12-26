@@ -69,9 +69,9 @@ layer(TestHost.layer(), { buildPerTest: true })("the examples", (it) => {
     }))
 })
 
-it.live("a page whose charts are loaded on demand has them from a server", () =>
+it.live("a page whose charts are loaded on demand does not wait for them on a server", () =>
   Effect.gen(function*() {
     Object.assign(globalThis, { loadRows: () => Effect.succeed([]) })
     const { html } = yield* HtmlServer.renderToHtml(Overview, { day: { from: Date.UTC(2026, 11, 24), to: Date.UTC(2026, 11, 25) } })
-    assert.isTrue(html.includes("The last day") && html.includes("ec-plot"), html.slice(0, 400))
+    assert.isTrue(html.includes("The last day") && html.includes("<p>Loading</p>") && !html.includes("Loading the charts"), html.slice(0, 400))
   }))

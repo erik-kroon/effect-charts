@@ -643,8 +643,8 @@ import { Schema } from "effect"
 import { Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 
-// The dashboard and this library are in a file of their own, which the browser fetches when a page shows it. The page itself carries neither. A
-// server puts all of the charts in the page, and they stay as they are until the file is there.
+// The dashboard and this library are in a file of their own, which the browser fetches when a page shows it. The page itself carries neither. On a
+// server it is there at once, and what the server has drawn stays until the file has come.
 const Dashboard = Component.lazy("Dashboard", () => import("./dashboard.ts").then(({ Dashboard }) => Dashboard))
 
 const Period = Schema.Struct({ from: Schema.Number, to: Schema.Number })

@@ -81,11 +81,11 @@ const mount = async (page, name) => {
 for (const [kind, rows] of [["walk"], ["noise"], ["spikes"], ["gaps"], ["walk", 200_000], ["noise", 200_000], ["spikes", 200_000]]) {
   for (const ratio of [1, 2]) {
     await check(`a line of fewer points looks like the full one: ${kind}, ${ratio} screen pixels${rows ? ", very many" : ""}`, async (page, _, __, say) => {
-      const { different, furthest } = await page.evaluate(([kind, ratio, rows]) => window.page.difference(kind, ratio, rows), [kind, ratio, rows])
+      // WebKit smooths the edge of a line that goes over itself in its own way: a full line of 200,000 values then differs by 16%. Eight times as fine, it does not.
+      const finer = process.env.BROWSER === "webkit" ? 8 : 1
+      const { different, furthest } = await page.evaluate(([kind, ratio, rows, finer]) => window.page.difference(kind, ratio, rows, finer), [kind, ratio, rows, finer])
       say(`${(different * 100).toFixed(2)}% of its pixels differ, by ${furthest} of 255 at most`)
-      // WebKit smooths the edge of a line that goes over itself in another way, so there the two differ more.
-      const most = process.env.BROWSER === "webkit" ? 0.1 : ratio === 1 ? 0.025 : 0.06
-      assert.ok(different < most, `${different}`)
+      assert.ok(different < (ratio === 2 ? 0.06 : finer === 1 ? 0.025 : 0.03), `${different}`)
     })
   }
 }
