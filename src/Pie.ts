@@ -5,16 +5,19 @@
  * ```ts
  * Pie(h, { props: { shares, label: "Visits by browser", hole: true } })
  * ```
+ *
+ * What stands in the hole and beside the pie is a prop, as in a `Figure`: `false` leaves it out, and a function draws it in your way. `pieOf` makes a
+ * pie with only the parts that you give it.
  */
 import * as Schema from "effect/Schema"
 import * as UiSchema from "effect/ui/UiSchema"
+import type * as View from "effect/ui/View"
 import { Html } from "effect/ui/html"
+import * as Draw from "./Draw.ts"
 import { follow } from "./Follow.ts"
-import { passed } from "./internal/look.ts"
+import { chosen, partOf, passed } from "./internal/look.ts"
 import type { Followed } from "./Followed.ts"
-import { colored } from "./internal/style.ts"
-import { inHole, slicesOf, wide } from "./internal/slices.ts"
-import type { Share } from "./Shares.ts"
+import { holeOf, slicesOf, wide } from "./internal/slices.ts"
 import { SharesSchema } from "./Shares.ts"
 
 const PieMessage = UiSchema.TaggedEnum({
@@ -24,6 +27,7 @@ const PieMessage = UiSchema.TaggedEnum({
   PressedKey: { key: Schema.String },
   PointedAtName: { name: Schema.NullOr(Schema.String) }
 })
+type PieMessage = typeof PieMessage.Type
 
 export const PieEvents = UiSchema.TaggedEnum({
   /** A person reads another part, or none. `rows` are its indexes in the rows given to `Shares.make`. */
@@ -32,23 +36,46 @@ export const PieEvents = UiSchema.TaggedEnum({
   Pressed: { name: Schema.String, rows: Schema.Array(Schema.Number) }
 })
 
+/** What stands in the hole of a ring. */
+export type Middle = (h: Html.H<never>, read: Draw.PieRead) => View.Input<never> | ReadonlyArray<View.Input<never>>
+/** What stands beside a pie. Give each name what `onPoint` makes of it, so that pointing at one reads it. */
+export type Names = (h: Html.H<PieMessage>, named: Draw.Named<PieMessage>) => View.Input<PieMessage> | ReadonlyArray<View.Input<PieMessage>>
+
 const PieProps = Schema.Struct({
   shares: SharesSchema,
   /** What the pie shows, for a screen reader. */
   label: Schema.String,
-  /** Whether it is a ring. The whole then stands in the middle, or the part that is read. */
-  hole: Schema.optionalKey(Schema.Boolean)
+  /** Whether it is a ring, or how much of it the hole is, from 0 to 1. `true` is 0.7. */
+  hole: Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Number])),
+  /** What stands in the hole: the whole, or the part that is read. It is SVG, in a drawing of 200 by 200. */
+  middle: partOf<Middle>(),
+  /** What stands beside the pie. Leave it out only where your page has the names and the amounts in another way. */
+  names: partOf<Names>(),
+  /** The sample of a colour beside a name. */
+  sample: partOf<Draw.ShareSample>()
 })
 
 /** What the person reads with. Each ends only what it began, since word that the pointer left the pie can come after it is on a name. */
 const By = Schema.Literals(["pie", "names", "keys"])
 
-const holeOf = (hole: boolean | undefined) => (hole === true ? 0.7 : 0)
-
 const still = {}
 
-export const Pie = Html.component({
-  name: "effect-charts/Pie",
+/** The parts of a pie, beside its slices. */
+export interface PieParts {
+  readonly middle?: Middle
+  readonly names?: Names
+  readonly sample?: Draw.ShareSample
+}
+
+/**
+ * A pie with the parts that you give, under a name of its own. An app that uses only this one does not carry the others.
+ *
+ * ```ts
+ * export const Gauge = pieOf("Gauge", { middle: ourAmount })
+ * ```
+ */
+export const pieOf = <const Name extends string>(name: Name, own: PieParts) => Html.component({
+  name,
   props: PieProps,
   model: Schema.Struct({ read: Schema.NullOr(Schema.String), by: By }),
   message: PieMessage,
@@ -96,19 +123,19 @@ export const Pie = Html.component({
     })
   },
   view: (h, model) => {
-    const { hole, label, shares } = h.props
+    const { label, shares } = h.props
+    const [middle, names] = [chosen(h.props.middle, own.middle), chosen(h.props.names, own.names)]
+    const hole = holeOf(h.props.hole)
     const { words } = shares
     if (shares.isEmpty) return h.div.class("ec-figure").children(h.p.class("ec-nothing").children(words.empty))
-    const slices = slicesOf(shares, holeOf(hole))
+    const slices = slicesOf(shares, hole)
     // What was read can be gone from new data.
     const read = slices.some(({ share }) => share.name === model.read) ? model.read : null
     const position = Math.max(0, slices.findIndex(({ share }) => share.name === read))
     const said = slices[position]?.share
     const all = { name: words.total, text: shares.totalText }
-    const middle = read === null || said === undefined ? all : said
-    const inside = inHole(holeOf(true), middle.text, middle.name)
+    const share = read === null ? undefined : said
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]
-    const tone = ({ color, tone }: Share) => colored(color, color === undefined ? tone : undefined)
     return h.div.class("ec-figure ec-pie").children(
       follow(h.div.class("ec-round"), still, (followed) => PieMessage.FollowedPie({ followed })).attrs({
         role: "slider",
@@ -133,36 +160,15 @@ export const Pie = Html.component({
             said === undefined && h.circle.class("ec-nought").attrs({ cx: "50%", cy: "50%", r: String(wide / 2 - 5), fill: "none", stroke: "currentColor", "stroke-opacity": "0.3", "stroke-width": "2" }),
             ...slices.map(({ d, share }) =>
               h.path.key(share.name).class("ec-slice")
-                .attrs({ ...tone(share), d, "data-share": share.name, "data-faded": read !== null && read !== share.name ? "" : undefined })
+                .attrs({ ...Draw.shareColor(share), d, "data-share": share.name, "data-faded": read !== null && read !== share.name ? "" : undefined })
             ),
-            ...(hole === true
-              ? [
-                h.svgText.key("amount").class("ec-amount").attrs({ x: "50%", y: "50%", dy: "0.1em", "text-anchor": "middle", "font-size": String(inside.size) }).children(middle.text),
-                h.svgText.key("name").class("ec-tick").attrs({ x: "50%", y: "50%", dy: "1.6em", "text-anchor": "middle", "font-size": "12" }).children(inside.name)
-              ]
-              : [])
+            ...(hole > 0 && middle ? Draw.listOf(middle(h as unknown as Html.H<never>, { name: (share ?? all).name, text: (share ?? all).text, share, hole })) : [])
           )
         ),
-      h.table.class("ec-table ec-names").children(
-        h.caption(label),
-        h.tbody.children(
-          shares.all.map((share) =>
-            h.tr.key(share.name).attrs({ "data-near": read === share.name ? "" : undefined })
-              // A finger has left as soon as it is lifted, so what it read stays until it taps the same name again.
-              .on("pointerenter", ({ pointerType }) => PieMessage.PointedAtName({ name: pointerType === "touch" && read === share.name ? null : share.name }))
-              .on("pointerleave", ({ pointerType }) => (pointerType === "touch" ? undefined : PieMessage.PointedAtName({ name: null })))
-              .children(
-                h.th.attr("scope", "row").children(
-                  h.svg.class("ec-sample").attrs({ ...tone(share), width: "10", height: "10", "aria-hidden": "true" })
-                    .children(h.rect.attrs({ width: "10", height: "10", rx: "2.5", fill: "currentColor" })),
-                  share.name
-                ),
-                h.td(share.text),
-                h.td(share.partText)
-              )
-          )
-        )
-      )
+      ...(names ? Draw.listOf<PieMessage>(names(h as unknown as Html.H<PieMessage>, { shares, label, read, sample: chosen(h.props.sample, own.sample), onPoint: (name) => PieMessage.PointedAtName({ name }) })) : [])
     )
   }
 })
+
+// An app that makes its own pie does not carry this one.
+export const Pie = /* @__PURE__ */ pieOf("effect-charts/Pie", { middle: Draw.middle, names: Draw.names, sample: Draw.shareSample })

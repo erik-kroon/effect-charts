@@ -81,7 +81,7 @@ export const pageOf = (text, file, live) => {
 export const alive = {
   "README.md": ["a-finished-chart", "a-chart-as-json-and-as-an-image"],
   "docs/guide.md": [
-    "marks", "values-and-their-words", "language-clock-and-words", "reading-pressing-and-zooming", "charts-that-belong-together", "live-data", "the-look", "every-part-is-yours",
+    "marks", "values-and-their-words", "language-clock-and-words", "reading-pressing-and-zooming", "charts-that-belong-together", "live-data", "the-look", "every-part-is-yours", "the-other-kinds-are-yours-too",
     "a-look-of-your-own", "heatmaps-histograms-and-the-rest", "images"
   ]
 }

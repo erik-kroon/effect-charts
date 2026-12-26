@@ -8,11 +8,11 @@
  */
 import type { Chart, Series } from "./Chart.ts"
 import type { Grid } from "./Grid.ts"
-import { hasMissing, rampOf, sceneOf, strengthOf } from "./Grid.ts"
+import { hasMissing, rampOf, sceneOf } from "./Grid.ts"
 import { isPlainColor } from "./internal/color.ts"
 import type { Tick } from "./internal/labels.ts"
 import { entriesOf, shortened as shortenedTo } from "./internal/labels.ts"
-import { inHole, slicesOf, wide } from "./internal/slices.ts"
+import { holeOf, inHole, slicesOf, wide } from "./internal/slices.ts"
 import type { Rgb } from "./internal/palette.ts"
 import { contrast, hexOf, over, read, readOn } from "./internal/palette.ts"
 import type { Meaning } from "./internal/style.ts"
@@ -330,8 +330,9 @@ export const chart = (chart: Chart, options: Options): string =>
 const around = 58
 
 /** The parts of a whole, with their names, amounts and shares beside them, or under them where that is too narrow. It is as high as they need. */
-export const pie = (shares: Shares, options: Options & { readonly hole?: boolean }): string => {
+export const pie = (shares: Shares, options: Options & { readonly hole?: boolean | number }): string => {
   const { all } = shares
+  const hole = holeOf(options.hole)
   const width = options.width ?? 480
   // The amounts and the shares have the room that they need, and the names get what is left.
   const [amount, part] = [Math.max(0, ...all.map(({ text }) => widthOf(text))), Math.max(0, ...all.map(({ partText }) => widthOf(partText)))]
@@ -342,10 +343,10 @@ export const pie = (shares: Shares, options: Options & { readonly hole?: boolean
   return sheet({ ...options, width }, { width, height: tall }, ({ height, theme, top }) => {
     if (shares.isEmpty) return text(shares.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
     const size = isUnder ? Math.min(160, width - 2 * pad) : Math.min(height - top - pad, width * 0.4, across)
-    const slices = slicesOf(shares, options.hole === true ? 0.7 : 0).map(({ d, share }) =>
+    const slices = slicesOf(shares, hole).map(({ d, share }) =>
       tag("path", { d, fill: colorOf(share, theme), stroke: theme.surface, "stroke-width": 1.5 }))
-    const inside = inHole(0.7, shares.totalText, shares.words.total)
-    const middle = options.hole === true
+    const inside = inHole(hole, shares.totalText, shares.words.total)
+    const middle = hole > 0
       ? text(shares.totalText, { x: wide / 2, y: wide / 2 + 3, "text-anchor": "middle", fill: theme.ink, "font-size": inside.size, "font-weight": 600 }) +
         text(inside.name, { x: wide / 2, y: wide / 2 + 22, "text-anchor": "middle" })
       : ""
@@ -402,9 +403,9 @@ export const heatmap = (grid: Grid, options: Options): string =>
   highEnough(options, { width: 720, height: 118 + Math.min(400, Math.max(120, grid.rows.length * 22)) }, ({ height, theme, top, width }, need) => {
     const { chart } = grid
     if (grid.isEmpty) return text(chart.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
-    const toneOf = (step: number) => theme.colors[step < 0 ? 1 : 0] ?? theme.ink
-    const colored = (step: number) => ({ fill: toneOf(step), "fill-opacity": strengthOf(step) })
-    const onStep = (step: number) => (step === 0 ? theme.ink : wordsOn(toneOf(step), Number(strengthOf(step)), theme))
+    const toneOf = (step: number) => plain(grid.toneOf(step).color, theme, theme.colors[step < 0 ? 1 : 0] ?? theme.ink)
+    const colored = (step: number) => ({ fill: toneOf(step), "fill-opacity": grid.toneOf(step).strength })
+    const onStep = (step: number) => (step === 0 ? theme.ink : wordsOn(toneOf(step), Number(grid.toneOf(step).strength), theme))
     const [low, high] = [chart.valueText(grid.low), chart.valueText(grid.high)]
     const steps = rampOf(grid)
     // The colours are narrower, and then the name is shorter, when the ends of the scale need the room.

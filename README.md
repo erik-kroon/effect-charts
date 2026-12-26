@@ -89,7 +89,7 @@ export const brand = Theme.make({ colors: ["#5b21b6"], radius: "2px", stroke: 2.
 and what would be right. If you would rather write CSS, set the same variables by hand: [the look](docs/guide.md#the-look) lists all of them,
 with the classes. Colours, letters, line widths, the box and the height cost a chart nothing when it draws.
 
-A theme changes how the parts look. To change the parts themselves, give your own: `Figure(h, { props: { chart, label, yAxis: false, grid: Draw.columns,
+A theme changes how the parts look. To change the parts themselves, of a figure, a pie, a ranking or a heatmap, give your own: `Figure(h, { props: { chart, label, yAxis: false, grid: Draw.columns,
 tooltip: ourBox, over: averageLine } })`. Marks take paints, such as `Paint.fade()` and `Paint.labels()`, and a colour for each row. These are the same
 days in six designs, with [nothing that you do not have](docs/guide.md#every-part-is-yours):
 

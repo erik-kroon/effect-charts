@@ -15,6 +15,7 @@
 - Charts that belong together: `PlotGroup`, with a whole dashboard that loads finer rows
 - The look: `Theme`, the CSS variables, the classes, shadcn/ui, a tooltip of your own
 - Every part is yours: the props of `Figure`, `figureOf`, `Paint`, ticks, a colour for each row
+- The other kinds are yours too: the props of `Pie` and `Heatmap`, the options of `Ranking`, `pieOf`, `heatmapOf`, the colours of a `Grid`
 - A look of your own: `Plot`, `Draw`
 - Heatmaps, histograms and the rest: `Grid`, `Bins`, `Shares`
 - Images: `Svg`, and how to make a PNG

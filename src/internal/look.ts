@@ -112,6 +112,13 @@ export interface Shared extends Passing {
 /** What passes between the parts of this library and never leaves the page. It has a type, and needs no Schema that describes it. */
 export const passed = <A>(): Schema.declare<A> => Schema.declare((value): value is A => typeof value === "object")
 
+const part = /* @__PURE__ */ Schema.optionalKey(/* @__PURE__ */ Schema.Union([Schema.Boolean, /* @__PURE__ */ Schema.declare((value) => typeof value === "function")]))
+/** A part of a chart as a prop: a function that draws it, or whether it is there. */
+export const partOf = <A>() => part as unknown as Schema.optionalKey<Schema.Union<[typeof Schema.Boolean, Schema.declare<A>]>>
+
+/** What the page gives, what the chart has by itself, or nothing. */
+export const chosen = <A>(given: A | boolean | undefined, usual: A | undefined): A | undefined => (typeof given === "function" ? given : given === false ? undefined : usual)
+
 export const GroupMessage = UiSchema.TaggedEnum({
   ChoseWindow: { window: Schema.NullOr(WindowSchema) },
   HeardPlots: {},

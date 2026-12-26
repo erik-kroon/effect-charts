@@ -27,7 +27,7 @@ try {
   step(`it installs beside effect ${effect}, and its documents link to what is there`)
 
   mkdirSync(join(app, "src"))
-  for (const each of ["dashboard", "finished", "from-json", "looks", "on-demand", "own-look", "parts", "pieces", "start"]) cpSync(`${root}examples/${each}.ts`, join(app, `src/${each}.ts`))
+  for (const each of ["dashboard", "finished", "from-json", "looks", "on-demand", "other-kinds", "own-look", "parts", "pieces", "start"]) cpSync(`${root}examples/${each}.ts`, join(app, `src/${each}.ts`))
   writeFileSync(join(app, "src/main.ts"), `
 import { Effect, Layer, Schema } from "effect"
 import { BrowserHost, Html } from "effect/ui/html"
