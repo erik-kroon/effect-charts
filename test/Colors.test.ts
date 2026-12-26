@@ -1,7 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
-import { Chart, Theme } from "../src/index.ts"
-import { dotOf, hatchingOpacity } from "../src/internal/style.ts"
+import { Effect } from "effect"
+import { HtmlServer } from "effect/ui/html"
+import { Chart, Dots, Figure, Svg, Theme } from "../src/index.ts"
+import { hatchingOpacity } from "../src/internal/style.ts"
 
 const css = readFileSync(new URL("../src/charts.css", import.meta.url), "utf8")
 
@@ -31,12 +33,21 @@ describe("the colours", () => {
       const ground = surface[theme]!
       for (const [i, tone] of [...tones, ...meanings].entries()) {
         assert.isAtLeast(contrast(tone[theme]!, ground), 3, `tone ${i + 1}`)
-        assert.isAtLeast(contrast(over(tone[theme]!, dotOf(false, false).opacity, ground), ground), 3, `dots of tone ${i + 1}`)
       }
       assert.isAtLeast(contrast(over(quiet[theme]!, hatchingOpacity, ground), ground), 3, "what is missing")
       for (const words of [quiet, ink]) assert.isAtLeast(contrast(words[theme]!, ground), 4.5)
     })
   }
+
+  it.effect("are at their full strength in a dot, on a page and in an image, so what holds for a line holds for it too", () =>
+    Effect.gen(function*() {
+      const chart = Chart.make([1, 2, 3], { x: Chart.number((at) => at), marks: [Dots.dot({ name: "A", y: (at) => at })] })
+      const { html } = yield* HtmlServer.renderToHtml(Figure, { chart, label: "Dots", table: false }, { budget: 0 })
+      const [onPage, inImage] = [html.match(/<path[^>]*class="ec-dots"[^>]*>/g), Svg.chart(chart, { title: "Dots" }).match(/<path[^>]*stroke-width="6"[^>]*>/g)]
+      assert.lengthOf(onPage ?? [], 1)
+      assert.lengthOf(inImage ?? [], 1)
+      assert.notMatch(`${onPage}${inImage}`, /opacity/)
+    }))
 
   it("are the same with types as in the style sheet", () => {
     const { colors, critical, good, grid, ink: words, quiet: names, surface: ground, warning } = Theme.standard

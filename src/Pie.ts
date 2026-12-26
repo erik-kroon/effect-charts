@@ -41,7 +41,7 @@ const PieProps = Schema.Struct({
 /** What the person reads with. Each ends only what it began, since word that the pointer left the pie can come after it is on a name. */
 const By = Schema.Literals(["pie", "names", "keys"])
 
-const holeOf = (hole: boolean | undefined) => (hole === true ? 0.62 : 0)
+const holeOf = (hole: boolean | undefined) => (hole === true ? 0.7 : 0)
 
 const still = { zoom: false }
 

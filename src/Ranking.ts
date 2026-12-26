@@ -29,13 +29,13 @@ export const Ranking = <M>(h: Html.H<M>, { all }: Shares, label: string, { onPre
               onPress === undefined ? name : h.button.class("ec-open").attr("type", "button").on("click", onPress(share)).children(name)
             ),
             h.td.attr("aria-hidden", "true").children(
-              h.svg.attrs({ width: "100%", height: "12", ...(tone === 0 && color === undefined ? { "data-tone": "0" } : colored(color, color === undefined ? 1 : undefined)) })
+              h.svg.attrs({ width: "100%", height: "8", ...(tone === 0 && color === undefined ? { "data-tone": "0" } : colored(color, color === undefined ? 1 : undefined)) })
                 .children(
                   // Zero has no bar. What nobody knows says so in words.
                   value !== null && value > 0 &&
                     h.rect.attrs({
                       width: `${Math.max(0.4, Math.round((value / most) * 10_000) / 100)}%`,
-                      height: "12",
+                      height: "8",
                       rx: "3",
                       fill: "currentColor"
                     })

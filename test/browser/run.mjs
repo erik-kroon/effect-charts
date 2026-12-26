@@ -392,7 +392,7 @@ await check("a chart with no style sheet can still be read", async (page, plot) 
   assert.equal(seen[".ec-missing"].fillOpacity, "0.05")
   assert.equal(seen[".ec-line"].fill, "none")
   assert.notEqual(seen[".ec-grid"].stroke, "none")
-  assert.equal(seen[".ec-mark:nth-of-type(2)"].color, "rgb(222, 90, 28)")
+  assert.equal(seen[".ec-mark:nth-of-type(2)"].color, "rgb(231, 106, 56)")
 })
 
 await check("on paper there is a chart and no pointer, also when what is read was open", async (page, plot, reading) => {
@@ -616,7 +616,7 @@ for (const way of version === "4.2.1" ? ["a rule"] : ["a rule", "its style"]) aw
   }, where)
   // The settled and the estimated part of the first one, then the line with a width of its own, and the parts of the stack.
   assert.deepEqual(await of(".usual"), {
-    lines: [2, 2, 3, 2, 2, 1.5], areas: [0.12, 0.054, 0.35, 0.35], first: "rgb(37, 125, 224)", rule: "rgb(207, 40, 69)", letters: "12px", height: "240px", gutter: (await of(".usual")).gutter
+    lines: [2, 2, 3, 2, 2, 1.5], areas: [0.12, 0.054, 0.35, 0.35], first: "rgb(41, 122, 227)", rule: "rgb(207, 40, 69)", letters: "12px", height: "240px", gutter: (await of(".usual")).gutter
   })
   assert.deepEqual(await of(".own"), { lines: [5, 5, 3, 5, 5, 3.75], areas: [0.5, 0.225, 0.35, 0.35], first: "rgb(91, 33, 182)", rule: "rgb(1, 2, 3)", letters: "18px", height: "200px", gutter: 90 })
   const box = await page.locator(".own .ec-reading").evaluate((node) => [getComputedStyle(node).borderRadius, getComputedStyle(node).boxShadow])
@@ -866,7 +866,7 @@ for (const size of ["100%", "200%"]) {
     // The chart is the first thing on the page, so there is no room over it.
     const { y } = await page.locator(".ec-reading").boundingBox()
     assert.ok(y >= 0, `it starts ${y} over the screen`)
-    const hole = (await page.locator(".ec-round").boundingBox()).width * 0.92 * 0.62
+    const hole = (await page.locator(".ec-round").boundingBox()).width * 0.92 * 0.7
     const { width } = await page.locator(".ec-amount").boundingBox()
     assert.ok(width <= hole, `${width} in a hole of ${hole}`)
   }, { width: 375, touch: true })

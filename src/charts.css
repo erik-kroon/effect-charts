@@ -26,21 +26,21 @@
 
 @layer effect-charts {
   .ec-figure {
-    --ec-1: var(--chart-1, light-dark(#257de0, #338ced));
-    --ec-2: var(--chart-2, light-dark(#de5a1c, #e76624));
-    --ec-3: var(--chart-3, light-dark(#009a7d, #00a888));
-    --ec-4: var(--chart-4, light-dark(#b27a00, #d28e05));
-    --ec-5: var(--chart-5, light-dark(#dd5c92, #e24d8b));
-    --ec-6: var(--chart-6, light-dark(#008a17, #0aac23));
-    --ec-7: var(--chart-7, light-dark(#6a4ce2, #9887ef));
-    --ec-8: var(--chart-8, light-dark(#e23d3e, #eb6263));
+    --ec-1: var(--chart-1, light-dark(#297ae3, #458fee));
+    --ec-2: var(--chart-2, light-dark(#e76a38, #ea7545));
+    --ec-3: var(--chart-3, light-dark(#17a188, #2aac92));
+    --ec-4: var(--chart-4, light-dark(#c08406, #d79928));
+    --ec-5: var(--chart-5, light-dark(#dd5d95, #e1619e));
+    --ec-6: var(--chart-6, light-dark(#2a9040, #4ca538));
+    --ec-7: var(--chart-7, light-dark(#745dd6, #9a8bee));
+    --ec-8: var(--chart-8, light-dark(#e04c4f, #e96768));
     /* Not three of the eight: in a page with colours of its own, those can be anything. These are told apart by how light they are too. */
     --ec-critical: var(--chart-critical, light-dark(#cf2845, #f56b76));
     --ec-warning: var(--chart-warning, light-dark(#c37900, #dfa700));
     --ec-good: var(--chart-good, light-dark(#1e7100, #3e9727));
     --ec-ink: var(--chart-ink, light-dark(#191919, #efefef));
     --ec-quiet: var(--chart-quiet, light-dark(#666666, #9c9c9c));
-    --ec-grid: var(--chart-grid, light-dark(#e7e7e7, #303030));
+    --ec-grid: var(--chart-grid, light-dark(#ececec, #2b2b2b));
     --ec-surface: var(--chart-surface, light-dark(#ffffff, #191919));
     --ec-focus: var(--chart-focus, var(--ec-1));
     --ec-stroke: var(--chart-stroke, 2px);
@@ -65,7 +65,7 @@
   .ec-figure [data-tone="warning"] { color: var(--ec-warning); }
   .ec-figure [data-tone="good"] { color: var(--ec-good); }
 
-  .ec-pie { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
+  .ec-pie { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem 1.5rem; }
   .ec-narrows { container: ec-narrows / inline-size; }
   .ec-spark { display: inline-block; vertical-align: middle; }
   @media (hover: hover) { .ec-figure:is(:hover, :focus-within) .ec-reset[data-linked] { opacity: 1; } }
@@ -80,7 +80,7 @@
     .ec-plot { border-radius: 2px; outline: none; -webkit-tap-highlight-color: transparent; }
     .ec-plot:focus-visible {
       outline: 2px solid var(--ec-focus);
-      outline-offset: 6px;
+      outline-offset: 4px;
     }
 
     /* The marks. How strong and how thick they are stands in their attributes, which any rule here goes before. A line with a width of its
@@ -88,6 +88,8 @@
 
     .ec-line:not([data-width]) { stroke-width: var(--ec-stroke); }
     .ec-line[data-dense]:not([data-width]) { stroke-width: calc(var(--ec-stroke) * 0.75); }
+    /* The edges of a band. The line in it is read first. */
+    .ec-range ~ .ec-line:not([data-width]) { stroke-width: calc(var(--ec-stroke) * 0.5); }
     .ec-area:not([data-stack], [data-own]) { fill-opacity: var(--ec-area); }
     .ec-area[data-estimate]:not([data-stack], [data-own]) { fill-opacity: calc(var(--ec-area) * 0.45); }
     .ec-halo { stroke: var(--ec-surface); }
@@ -137,6 +139,8 @@
     .ec-total { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0.25rem 0 0; padding-top: 0.25rem; border-top: 1px solid var(--ec-grid); }
     .ec-happened { margin: 0.25rem 0 0; }
     .ec-name { color: var(--ec-ink); }
+    /* One value of a cell is no sum. */
+    .ec-name + .ec-total { margin-top: 0.125rem; padding-top: 0; border: 0; }
 
     /* A chart that is read together with another one says only what is new. */
     .ec-chip { display: flex; gap: 0.625rem; padding: 0.125rem 0.375rem; font-weight: 600; }
@@ -161,14 +165,16 @@
       z-index: 3;
       margin: 0;
       padding: 0.125rem 0.625rem;
-      border: 1px solid var(--ec-quiet);
+      border: 1px solid color-mix(in srgb, var(--ec-quiet) 35%, var(--ec-surface));
       border-radius: 1rem;
       background: var(--ec-surface);
       color: var(--ec-ink);
       font: inherit;
       cursor: pointer;
+      transition: transform 120ms ease-out;
     }
-    .ec-reset:hover { background: color-mix(in srgb, var(--ec-quiet) 14%, var(--ec-surface)); }
+    .ec-reset:hover { background: color-mix(in srgb, var(--ec-quiet) 10%, var(--ec-surface)); }
+    .ec-reset:active { transform: scale(0.97); }
     .ec-reset:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 1px; }
     /* In a group, one button is enough: on the chart that a person is at. A finger is at none, so it gets all of them. */
     @media (hover: hover) {
@@ -180,6 +186,7 @@
 
     .ec-rule:not([color]), .ec-period:not([color]) { color: var(--ec-quiet); }
     .ec-note { fill: var(--ec-quiet); font-size: 1em; stroke: var(--ec-surface); stroke-width: 3px; paint-order: stroke; }
+    .ec-event { font-size: 1em; }
     .ec-event:not([color]) { color: var(--ec-7); }
     .ec-event circle { stroke: var(--ec-surface); stroke-width: 1.5px; }
     .ec-event text:not(.ec-note) { fill: var(--ec-surface); font-size: 0.625rem; font-weight: 600; }
@@ -199,19 +206,26 @@
     @media (pointer: coarse) { .ec-entry { min-height: 2.75rem; } }
     .ec-legend b { color: var(--ec-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
     .ec-nothing { margin: 0; padding-block: 2rem; color: var(--ec-quiet); text-align: center; }
-    .ec-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ec-quiet); pointer-events: none; }
+    .ec-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; border-block: 1px solid var(--ec-grid); color: var(--ec-quiet); pointer-events: none; }
 
-    .ec-details { margin-top: 0.5rem; color: var(--ec-quiet); }
+    .ec-details { margin-top: 0.25rem; color: var(--ec-quiet); }
     /* Hundreds of rows do not push the rest of the page away. */
     .ec-scroll { overflow: auto; max-height: 20rem; }
     .ec-scroll:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 1px; }
     .ec-fills > .ec-details > .ec-scroll { background: var(--ec-surface); }
-    .ec-details summary { width: fit-content; padding-block: 0.25rem; cursor: pointer; }
+    .ec-details summary { display: flex; align-items: center; gap: 0.5rem; width: fit-content; padding-block: 0.25rem; cursor: pointer; }
+    .ec-details summary::-webkit-details-marker { display: none; }
+    .ec-details summary::before { content: ""; width: 0.3em; height: 0.3em; border: solid; border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
+    .ec-details summary:dir(rtl)::before { rotate: 225deg; }
+    .ec-details[open] summary::before { rotate: 135deg; }
+    @media (hover: hover) { .ec-details summary:hover { color: var(--ec-ink); } }
     .ec-table { margin-top: 0.25rem; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
     .ec-table caption { padding-bottom: 0.25rem; color: var(--ec-quiet); text-align: start; }
     .ec-table th, .ec-table td { padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--ec-grid); text-align: end; font-weight: 400; }
     .ec-table thead :is(td, th) { position: sticky; top: 0; background: var(--ec-surface); }
     .ec-table th[scope="row"] { color: var(--ec-quiet); text-align: start; }
+    .ec-table tr > :last-child { padding-inline-end: 0; }
+    .ec-table tbody tr:last-child > * { border: 0; }
 
     .ec-notes { margin: 0.5rem 0 0; padding: 0; list-style: none; }
 
@@ -227,8 +241,9 @@
     /* The words in a ring grow with it, and not with the letters of the page. They would else go out of the hole. */
     .ec-round svg { font-size: 12px; }
     .ec-amount { fill: var(--ec-ink); font-weight: 600; }
-    .ec-names { flex: 1 1 12rem; }
-    .ec-names .ec-sample { margin-inline-end: 0.5rem; }
+    .ec-names { flex: 1 1 10rem; }
+    .ec-names .ec-sample { margin-inline-end: 0.5rem; vertical-align: -1px; }
+    .ec-names td + td { color: var(--ec-quiet); }
     .ec-names tr[data-near] th { color: var(--ec-ink); }
     .ec-ranking { width: 100%; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
     /* The page has its own heading. This one is for those who cannot see how near it is. */
@@ -247,9 +262,9 @@
     .ec-open:focus-visible::after { outline: 2px solid var(--ec-focus); outline-offset: -1px; border-radius: 0.25rem; }
     /* On a phone: the name and the amount on one line, and the bar under them. */
     @container ec-narrows (max-width: 26rem) {
-      .ec-ranking tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-block: 0.25rem; }
+      .ec-ranking tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-bottom: 0.75rem; }
       .ec-ranking th, .ec-ranking td { padding: 0; }
-      .ec-ranking td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; width: auto; padding: 0.125rem 0 0; }
+      .ec-ranking td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; width: auto; padding: 0.25rem 0 0; }
     }
 
     /* A heatmap */
@@ -260,7 +275,7 @@
     .ec-unknown { margin-inline-start: 0.625rem; }
     .ec-ramp { flex-wrap: wrap; margin: 0 0 0.375rem; color: var(--ec-quiet); font-variant-numeric: tabular-nums; }
 
-    @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .ec-mark, .ec-slice, .ec-reset { transition: none; } }
 
     @media print {
       .ec-beside, .ec-cursor, .ec-reset, .ec-details:not([open]) { display: none; }

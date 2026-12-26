@@ -292,12 +292,10 @@ export const chart = (chart: Chart, options: Options): string =>
       const color = colorOf(series, theme)
       const isDots = series.kind === "dot"
       const part = (d: string, attributes: Attributes) => (d === "" ? "" : tag("path", { d, ...attributes }))
-      const half = (own: typeof estimate, isEstimate: boolean) => {
-        const dot = dotOf(isEstimate, isDense)
-        return part(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate, theme.area), stroke: hasEdge(series, isEstimate) ? color : undefined }) +
+      const half = (own: typeof estimate, isEstimate: boolean) =>
+        part(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate, theme.area), stroke: hasEdge(series, isEstimate) ? color : undefined }) +
           part(own.line, { stroke: color, ...line, "stroke-width": thicknessOf(series, isDense, theme.stroke), "stroke-dasharray": dashOf(series, isEstimate) }) +
-          part(own.points, { stroke: color, ...line, "stroke-width": isDots ? dot.width : 6, "stroke-opacity": isDots ? dot.opacity : undefined })
-      }
+          part(own.points, { stroke: color, ...line, "stroke-width": isDots ? dotOf(isEstimate, isDense) : 6 })
       return half({ area, line: solid, points }, false) + half(estimate, true)
     }).join("")
     const plot = [
@@ -344,9 +342,9 @@ export const pie = (shares: Shares, options: Options & { readonly hole?: boolean
   return sheet({ ...options, width }, { width, height: tall }, ({ height, theme, top }) => {
     if (shares.isEmpty) return text(shares.words.empty, { x: width / 2, y: height / 2, "text-anchor": "middle" })
     const size = isUnder ? Math.min(160, width - 2 * pad) : Math.min(height - top - pad, width * 0.4, across)
-    const slices = slicesOf(shares, options.hole === true ? 0.62 : 0).map(({ d, share }) =>
+    const slices = slicesOf(shares, options.hole === true ? 0.7 : 0).map(({ d, share }) =>
       tag("path", { d, fill: colorOf(share, theme), stroke: theme.surface, "stroke-width": 1.5 }))
-    const inside = inHole(0.62, shares.totalText, shares.words.total)
+    const inside = inHole(0.7, shares.totalText, shares.words.total)
     const middle = options.hole === true
       ? text(shares.totalText, { x: wide / 2, y: wide / 2 + 3, "text-anchor": "middle", fill: theme.ink, "font-size": inside.size, "font-weight": 600 }) +
         text(inside.name, { x: wide / 2, y: wide / 2 + 22, "text-anchor": "middle" })
@@ -373,7 +371,7 @@ export const ranking = ({ all }: Shares, options: Options): string => {
     return all.map((share, i) => {
       const y = top + i * 26 + 14
       return text(shortened(share.name, name + 1), { x: pad, y, fill: theme.ink }) +
-        (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 10, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 12, rx: 3, fill: plain(share.color, theme, share.tone === 0 ? theme.quiet : theme.colors[0] ?? theme.quiet) })) +
+        (share.value === null || share.value === 0 ? "" : tag("rect", { x: left, y: y - 8, width: Math.max(2, Math.round((share.value / most) * room * 10) / 10), height: 8, rx: 3, fill: plain(share.color, theme, share.tone === 0 ? theme.quiet : theme.colors[0] ?? theme.quiet) })) +
         text(share.text, { x: width - pad, y, "text-anchor": "end", fill: share.value === null ? theme.quiet : theme.ink })
     }).join("")
   }, Math.max(options.height ?? 0, usual.height))

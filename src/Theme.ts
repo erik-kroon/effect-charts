@@ -89,7 +89,7 @@ export const standard = {
   surface: { light: "#ffffff", dark: "#191919" },
   ink: { light: "#191919", dark: "#efefef" },
   quiet: { light: "#666666", dark: "#9c9c9c" },
-  grid: { light: "#e7e7e7", dark: "#303030" }
+  grid: { light: "#ececec", dark: "#2b2b2b" }
 } satisfies Theme
 
 export type Scheme = "light" | "dark"
