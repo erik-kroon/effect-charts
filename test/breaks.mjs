@@ -399,7 +399,8 @@ const breaks = [
   ["a number of a path loses its tenth", "src/internal/ink.ts", "if (tenth > 0) {", "if (false) {"],
   ["a number of a path loses its sign", "src/internal/ink.ts", "    page[at++] = 45\n", ""],
   ["a colour that few others go with gets some that nobody can tell apart", "src/Theme.ts", " ?? filled(own, usual, wide(true), named)", ""],
-  // What somebody new ran into
+  // What somebody new ran into, and a person who tried the page of the looks
+  ["a mouse that comes back to the same place reads nothing", "src/Follow.ts", "    place = \"\"\n    if (pointerType", "    if (pointerType", "very place"],
   ["a line and bars of the same days do not line up in a group", "src/Plot.ts", "shown ?? (isNear ? whole : undefined)", "shown"],
   ["the box says the parts under zero upside down", "src/Draw.ts", "(item.value! < 0 ? [...all, item] : [item, ...all])", "[item, ...all]"],
   ["the variable of a colour is nothing until a page sets it", "src/charts.css", "    --chart-3: var(--ec-3);\n", "", "that has set none"],
