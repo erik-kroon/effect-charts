@@ -4,7 +4,8 @@ import { UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Bins, Chart, Draw, Figure, Follow, Followed, Format, Grid, Heatmap, PlotEvents, PlotGroup, Scene, Zone } from "../src/index.ts"
+import { Bins, Chart, Draw, Figure, Followed, Format, Grid, Heatmap, PlotEvents, PlotGroup, Scene, Zone } from "../src/index.ts"
+import { hear } from "./follow.ts"
 import { placesOf } from "./places.ts"
 
 // What a third person who tried to break it found: most of it was not where things stand, but what the words say.
@@ -264,8 +265,8 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
   it.effect("a service that stopped does not show another part of its day when the group is zoomed", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(pairOf(of(0, 100), of(0, 40)), {})
-      yield* play.mounted(plotOf("one"), Follow, Followed.Dragged({ from: 0.6, to: 0.8 }))
-      yield* play.mounted(plotOf("one"), Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.6, to: 0.8 }), plotOf("one"))
+      yield* hear(play, Followed.Dropped(), plotOf("one"))
       yield* play.expect(inside("one", tick("80"))).toExist()
       yield* play.expect(inside("two", tick("80"))).toExist()
       yield* play.expect(inside("two", Locator.className("ec-empty"))).toHaveText("No data")
@@ -288,7 +289,7 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
   it.effect("a finger reads with its first tap on a row, and presses with the next one", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart: of(0, 10), label: "one" })
-      const tap = (across: number) => Effect.andThen(play.mounted(Follow, Followed.Moved({ across, down: 0.5 })), play.mounted(Follow, Followed.Pressed({ across, down: 0.5, isTouch: true })))
+      const tap = (across: number) => Effect.andThen(hear(play, Followed.Moved({ across, down: 0.5 })), hear(play, Followed.Pressed({ across, down: 0.5, isTouch: true })))
       yield* tap(0.3)
       yield* tap(0.6)
       yield* tap(0.6)
@@ -306,13 +307,13 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
         view: (h, from) => h.div.children(h.button.class("tick").on("click", Message.Ticked()).children("Tick"), Figure(h, { props: { chart: of(from, from + 100), label: "live", zoom: true }, onEmit: ({ _tag }) => Message.Heard({ tag: _tag }) }))
       })
       const play = yield* HtmlPlay.make(Live, {})
-      const tap = Effect.andThen(play.mounted(Follow, Followed.Moved({ across: 0.5, down: 0.5 })), play.mounted(Follow, Followed.Pressed({ across: 0.5, down: 0.5, isTouch: true })))
+      const tap = Effect.andThen(hear(play, Followed.Moved({ across: 0.5, down: 0.5 })), hear(play, Followed.Pressed({ across: 0.5, down: 0.5, isTouch: true })))
       yield* tap
       yield* play.click(Locator.className("tick"))
       yield* tap
       assert.deepStrictEqual(all, ["Read", "Read", "Pressed"])
       // The keys stay where they were when their row is gone, and do not go to the other end.
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, Followed.Left())
       yield* play.focus(plotOf("live"))
       yield* play.keydown(plotOf("live"), "Home")
       // Without a click, which would take the focus.
@@ -321,10 +322,10 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
       yield* play.expect(plotOf("live")).toHaveAttribute("aria-valuetext", "5, A: 5")
       // A zoom that the data has left is told, so an app that keeps it is not wrong.
       all.length = 0
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0, to: 0.03 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0, to: 0.03 }))
+      yield* hear(play, Followed.Dropped())
       for (let i = 0; i < 12; i++) yield* play.click(Locator.className("tick"))
-      yield* play.mounted(Follow, Followed.Unzoomed())
+      yield* hear(play, Followed.Unzoomed())
       assert.deepStrictEqual(all.filter((tag) => tag === "Zoomed"), ["Zoomed", "Zoomed"])
     }))
 
@@ -333,7 +334,7 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
       const cells = [0, 1, 2].flatMap((at) => ["a", "b"].map((row) => ({ at, row })))
       const grid = Grid.make(cells, { column: Chart.number(({ at }) => at), row: ({ row }) => row, value: () => 1 })
       const play = yield* HtmlPlay.make(Heatmap, { grid, label: "map" })
-      const tap = (down: number) => Effect.andThen(play.mounted(Follow, Followed.Moved({ across: 0.5, down })), play.mounted(Follow, Followed.Pressed({ across: 0.5, down, isTouch: true })))
+      const tap = (down: number) => Effect.andThen(hear(play, Followed.Moved({ across: 0.5, down })), hear(play, Followed.Pressed({ across: 0.5, down, isTouch: true })))
       yield* tap(0.2)
       yield* tap(0.8)
       yield* tap(0.8)
@@ -351,9 +352,9 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
   it.effect("the keys go on from the row that was clicked, after the mouse has left", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart: of(0, 10), label: "one" })
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.3, down: 0.5 }))
-      yield* play.mounted(Follow, Followed.Pressed({ across: 0.3, down: 0.5 }))
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, Followed.Moved({ across: 0.3, down: 0.5 }))
+      yield* hear(play, Followed.Pressed({ across: 0.3, down: 0.5 }))
+      yield* hear(play, Followed.Left())
       yield* play.keydown(plotOf("one"), "ArrowRight")
       yield* play.expect(plotOf("one")).toHaveAttribute("aria-valuetext", "4, A: 4")
     }))
@@ -377,7 +378,7 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
     Effect.gen(function*() {
       const many = Chart.make([0, 1, 2], { x: Chart.number((at) => at), marks: ["A", "B", "C", "D", "E", "F"].map((name, k) => Chart.line({ name, y: () => 10 * k })) })
       const play = yield* HtmlPlay.make(pairOf(of(0, 2), many), {})
-      yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.5, down: 0.5 }))
+      yield* hear(play, Followed.Moved({ across: 0.5, down: 0.5 }), plotOf("one"))
       yield* play.expect(inside("two", Locator.className("ec-chip"))).toHaveText("50403020+2")
     }))
 })

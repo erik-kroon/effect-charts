@@ -7,7 +7,8 @@ import { build } from "esbuild"
 import { gzipSync } from "node:zlib"
 import { average, names, Trend } from "../examples/parts.ts"
 import type { Still } from "../src/index.ts"
-import { Chart, Dots, Draw, Figure, figureOf, Follow, Followed, Log, Paint, Scene, Svg, Zone } from "../src/index.ts"
+import { hear } from "./follow.ts"
+import { Chart, Dots, Draw, Figure, figureOf, Followed, Log, Paint, Scene, Svg, Zone } from "../src/index.ts"
 import * as Scale from "../src/Scale.ts"
 
 const x = Chart.number<number>((_, i) => i)
@@ -221,7 +222,7 @@ layer(TestHost.layer(), { buildPerTest: true })("with parts of your own", (it) =
   it.effect("a figure of some parts has those, and takes others as props", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Trend, { chart, label: "T", grid: Draw.columns, cursor: (h, { place }) => h.circle.class("mine").attr("cx", `${place}%`) })
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.5 }))
+      yield* hear(play, Followed.Moved({ across: 0.9, down: 0.5 }))
       yield* play.expect(Locator.className("ec-reading")).toExist()
       yield* play.expect(Locator.className("mine")).toHaveAttribute("cx", "100%")
       yield* play.expect(Locator.className("ec-column")).toExist()
@@ -231,7 +232,7 @@ layer(TestHost.layer(), { buildPerTest: true })("with parts of your own", (it) =
   it.effect("a box can be left out, and what is read is still told", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart, label: "T", tooltip: false, cursor: false })
-      yield* play.mounted(Follow, Followed.Moved({ across: 0.9, down: 0.5 }))
+      yield* hear(play, Followed.Moved({ across: 0.9, down: 0.5 }))
       yield* play.expect(slider).toHaveAttribute("aria-valuetext", "2, A: 3, B: 4")
       for (const name of ["ec-reading", "ec-cursor"]) yield* play.expect(Locator.className(name)).toHaveCount(0)
     }))

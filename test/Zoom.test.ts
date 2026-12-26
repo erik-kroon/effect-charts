@@ -4,7 +4,8 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Html } from "effect/ui/html"
 import { Locator, TestHost } from "effect/ui/testing"
 import * as zoom from "../src/internal/zoom.ts"
-import { Chart, Figure, Follow, Followed, GroupEvents, hiddenAfter, Plot, PlotEvents, PlotGroup } from "../src/index.ts"
+import { Chart, Figure, Followed, GroupEvents, hiddenAfter, Plot, PlotEvents, PlotGroup } from "../src/index.ts"
+import { hear } from "./follow.ts"
 
 const Real = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
 
@@ -36,39 +37,39 @@ layer(TestHost.layer(), { buildPerTest: true })("zooming", (it) => {
   it.effect("shows what a drag marked, and tells it once, at the end", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, props)
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.6, to: 0.3 }))
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.6, to: 0.2 }))
+      yield* hear(play, Followed.Dragged({ from: 0.6, to: 0.3 }))
+      yield* hear(play, Followed.Dragged({ from: 0.6, to: 0.2 }))
       yield* play.expect(Locator.className("ec-part")).toHaveText("20 – 60")
       assert.deepStrictEqual(play.root.emitted, [])
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dropped())
       yield* play.expect(Locator.className("ec-part")).toBeAbsent()
       assert.deepStrictEqual(play.root.emitted, [zoomed(20, 60)])
-      yield* play.mounted(Follow, Followed.PressedTwice())
+      yield* hear(play, Followed.PressedTwice())
       assert.deepStrictEqual(play.root.emitted.slice(1), [PlotEvents.Zoomed({ window: null })])
     }))
 
   it.effect("forgets a drag that was given up", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, props)
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.6 }))
-      yield* play.mounted(Follow, Followed.GaveUp())
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.6 }))
+      yield* hear(play, Followed.GaveUp())
+      yield* hear(play, Followed.Dropped())
       assert.deepStrictEqual(play.root.emitted, [])
     }))
 
   it.effect("tells the wheel only when it has stopped", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, props)
-      yield* play.mounted(Follow, Followed.Wheeled({ across: 0.5, by: 0.5, sideways: 0 }))
-      yield* play.mounted(Follow, Followed.Wheeled({ across: 0.5, by: 0.8, sideways: 0 }))
+      yield* hear(play, Followed.Wheeled({ across: 0.5, by: 0.5, sideways: 0 }))
+      yield* hear(play, Followed.Wheeled({ across: 0.5, by: 0.8, sideways: 0 }))
       assert.deepStrictEqual(play.root.emitted, [])
-      yield* play.mounted(Follow, Followed.Rested())
+      yield* hear(play, Followed.Rested())
       assert.deepStrictEqual(play.root.emitted, [zoomed(30, 70)])
-      yield* play.mounted(Follow, Followed.Wheeled({ across: 0.5, by: 1, sideways: 0.25 }))
-      yield* play.mounted(Follow, Followed.Rested())
+      yield* hear(play, Followed.Wheeled({ across: 0.5, by: 1, sideways: 0.25 }))
+      yield* hear(play, Followed.Rested())
       assert.deepStrictEqual(play.root.emitted.slice(1), [zoomed(40, 80)])
-      yield* play.mounted(Follow, Followed.Wheeled({ across: 0.5, by: 100, sideways: 0 }))
-      yield* play.mounted(Follow, Followed.Rested())
+      yield* hear(play, Followed.Wheeled({ across: 0.5, by: 100, sideways: 0 }))
+      yield* hear(play, Followed.Rested())
       assert.deepStrictEqual(play.root.emitted.slice(2), [PlotEvents.Zoomed({ window: null })])
     }))
 
@@ -92,16 +93,17 @@ layer(TestHost.layer(), { buildPerTest: true })("zooming", (it) => {
       yield* play.focus(plot)
       yield* play.keydown(plot, "Home")
       const before = play.root.emitted.length
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.6 }))
+      yield* hear(play, Followed.Dropped())
       yield* play.expect(tickOf("100")).toExist()
       assert.strictEqual(play.root.emitted.length, before)
-      yield* play.expectMount(Follow({ zoom: false, isZoomed: false, from: 0, to: 100 }))
     }))
 
   it.effect("only tells it when the owner decides what is in view", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { ...props, window: { from: 0, to: 10 } })
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.2, to: 0.6 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.6 }))
+      yield* hear(play, Followed.Dropped())
       assert.deepStrictEqual(play.root.emitted, [zoomed(2, 6)])
       yield* play.expect(tickOf("10")).toExist()
     }))
@@ -135,10 +137,10 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
   it.effect("reads the same place in every chart, and tells it once", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { other: at(101) })
-      yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.4, down: 0 }), plotOf("one"))
       yield* play.expect(inside("two", reading)).toBeAbsent()
       yield* play.expect(inside("two", Locator.className("ec-chip"))).toHaveText("405")
-      yield* play.mounted(plotOf("one"), Follow, Followed.Left())
+      yield* hear(play, Followed.Left(), plotOf("one"))
       yield* play.expect(reading).toBeAbsent()
       assert.deepStrictEqual(play.root.emitted, [{ told: GroupEvents.Read({ x: 40 }) }, { told: GroupEvents.Read({ x: null }) }])
     }))
@@ -160,7 +162,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
           })
       })
       const play = yield* HtmlPlay.make(Here, {})
-      yield* play.mounted(plotOf("two"), Follow, Followed.Moved({ across: 0.4, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.4, down: 0 }), plotOf("two"))
       yield* play.expect(Locator.className("at")).toHaveText("40")
       yield* play.expect(Locator.className("one")).toHaveText("false 40")
       yield* play.expect(Locator.className("two")).toHaveText("true 40")
@@ -169,9 +171,9 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
   it.effect("says nothing for a chart that has no row there, and still shows the place", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { other: at(31) })
-      yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.31, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.31, down: 0 }), plotOf("one"))
       yield* play.expect(inside("two", Locator.className("ec-chip"))).toHaveText("305")
-      yield* play.mounted(plotOf("one"), Follow, Followed.Moved({ across: 0.6, down: 0 }))
+      yield* hear(play, Followed.Moved({ across: 0.6, down: 0 }), plotOf("one"))
       yield* play.expect(inside("two", Locator.className("ec-chip"))).toBeAbsent()
       yield* play.expect(inside("two", Locator.className("ec-cursor"))).toBeAbsent()
       yield* play.expect(inside("one", reading)).toExist()
@@ -180,9 +182,9 @@ layer(TestHost.layer(), { buildPerTest: true })("a group", (it) => {
   it.effect("zooms every chart with a drag on one, and tells it once", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Pair, { other: at(101) })
-      yield* play.mounted(plotOf("two"), Follow, Followed.Dragged({ from: 0.2, to: 0.6 }))
+      yield* hear(play, Followed.Dragged({ from: 0.2, to: 0.6 }), plotOf("two"))
       yield* play.expect(Locator.className("ec-marked")).toHaveCount(2)
-      yield* play.mounted(plotOf("two"), Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dropped(), plotOf("two"))
       yield* play.expect(inside("one", tickOf("60"))).toExist()
       yield* play.expect(inside("one", tickOf("100"))).toBeAbsent()
       assert.deepStrictEqual(play.root.emitted, [{ told: GroupEvents.Zoomed({ window: { from: 20, to: 60 } }) }])

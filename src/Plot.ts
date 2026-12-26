@@ -35,13 +35,11 @@
  * | Double click | All of the chart again |
  */
 import * as Schema from "effect/Schema"
-import * as Component from "effect/ui/Component"
-import * as Mount from "effect/ui/Mount"
 import * as UiSchema from "effect/ui/UiSchema"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import { ChartSchema } from "./Chart.ts"
 import type { Chart, Series } from "./Chart.ts"
-import { Follow, Followed } from "./Follow.ts"
+import { follow, Followed } from "./Follow.ts"
 import type { Report, Shared } from "./internal/look.ts"
 import { GroupKey, GroupMessage, WindowSchema } from "./internal/look.ts"
 import { nearest } from "./internal/path.ts"
@@ -117,6 +115,8 @@ export const PlotModel = Schema.Struct({
   pressed: Schema.NullOr(Schema.Number),
   /** The last turn that it had in its group. */
   acted: Schema.Number,
+  /** How often its own button showed all again. */
+  resets: Schema.Number,
   /** Where a finger tapped to read. The next tap there, or on the same row, is a press. */
   tapped: Schema.NullOr(Schema.Struct({ x: Schema.NullOr(Schema.Number), across: Schema.Number, down: Schema.Number }))
 })
@@ -277,7 +277,6 @@ export const hiddenAfter = (names: ReadonlyArray<string>, hidden: ReadonlyArray<
   return names.every((each) => next.includes(each)) ? [] : next
 }
 
-const PlotArea = Html.ref("PlotArea", "div")
 
 export const Plot = Html.component({
   name: "effect-charts/Plot",
@@ -287,7 +286,7 @@ export const Plot = Html.component({
   events: PlotEvents,
   reads: { group: { provider: GroupKey, optional: true, report: reportOf } }
 }).make({
-  init: () => ({ size: null, isMeasured: typeof ResizeObserver !== "undefined", isSeen: true, window: null, moving: null, drag: null, read: null, isRight: false, above: null, pressed: null, acted: 0, tapped: null }),
+  init: () => ({ size: null, isMeasured: typeof ResizeObserver !== "undefined", isSeen: true, window: null, moving: null, drag: null, read: null, isRight: false, above: null, pressed: null, acted: 0, resets: 0, tapped: null }),
   update: ($, message) => {
     const { model, props } = $
     const state = stateOf(props, model, $.reads.group)
@@ -396,7 +395,7 @@ export const Plot = Html.component({
       FocusedArea: () => (model.read === null ? go(now ?? latestOf(scene), { isByKeys: true, down: isOfCells(chart) ? 0 : null }) : model),
       BlurredArea: () => (model.read?.isByKeys === true ? stop() : model),
       // The button goes away, and the focus would go with it.
-      PressedReset: () => choose(null).run(HtmlCommand.focus(PlotArea, () => Component.noop)),
+      PressedReset: () => choose(null, { resets: model.resets + 1 }),
       PressedKey: ({ key, shift }) => {
         if (key === "Escape") return stop()
         if (key === "Enter") return press(ownOf(chart, model) ?? now, null, isOfCells(chart) ? model.read?.down ?? 0 : null)
@@ -454,8 +453,14 @@ export const Plot = Html.component({
       reset: p.part("button", (button) => button.attr("type", "button").on("click", PlotMessage.PressedReset())),
       /** The element that is as large as the plot. */
       area: p.part("div", (area) =>
-        area
-          .ref(PlotArea)
+        follow(area, {
+          zoom: canZoom,
+          isZoomed,
+          from: scene.window.from,
+          to: scene.window.to,
+          // Of a group, the plot that a person was at last takes the focus.
+          focus: model.resets + (group !== undefined && model.acted > 0 && model.acted === group.acted ? group.resets : 0)
+        }, (followed) => PlotMessage.FollowedArea({ followed }))
           .attrs({
             role: "slider",
             tabindex: chart.length === 0 ? undefined : "0",
@@ -476,16 +481,6 @@ export const Plot = Html.component({
             // A box over the plot would go out of the screen. It is about as high as its lines.
             "data-high": reading !== undefined && model.above !== null && model.above < heightOf(reading, scene) ? "" : undefined
           })
-          .onMount(
-            Follow({
-              zoom: canZoom,
-              isZoomed,
-              from: scene.window.from,
-              to: scene.window.to,
-              ...(group !== undefined && { resets: group.resets, isLast: model.acted > 0 && model.acted === group.acted })
-            })
-              .pipe(Mount.map((followed) => PlotMessage.FollowedArea({ followed })))
-          )
           // A press gives the focus too, and is no wish to read from the last row on. A browser knows which one it was.
           .on("focus", ({ focusVisible }) => (focusVisible ? PlotMessage.FocusedArea() : undefined))
           .on("blur", PlotMessage.BlurredArea())

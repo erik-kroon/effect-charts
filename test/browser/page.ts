@@ -215,6 +215,18 @@ const page = {
       h.div.class("panel").children(Figure(h, { key: "panel", props: { chart, label: "panel", fills: true } }))
     )))
   },
+  /** A chart inside the area of another one. */
+  nested: () => {
+    style(".inner { position: absolute; left: 200px; top: 40px; width: 240px; background: #fff }")
+    const of = (name: string) => Chart.make([1, 2, 3, 4], { x: Chart.number((at) => at), marks: [Chart.line({ name, y: (at) => at })] })
+    launch(still((h) =>
+      Plot(h, { key: "outer", props: { chart: of("Outer"), label: "outer" }, view: ({ area, scene }) =>
+        area(h.div.class("ec-plot")).children(
+          h.svg.attrs({ width: "100%", height: "100%" }).children(Draw.marks(h, scene)),
+          h.div.class("inner").children(Figure(h, { key: "inner", props: { chart: of("Inner"), label: "inner", table: false } }))
+        ) })
+    ))
+  },
   /** The same chart twice: once with the look of the page, and once with a theme of its own. */
   themed: (theme: Theme.Theme, isByStyle: boolean) => {
     if (!isByStyle) style(Theme.css(theme, ".own"))

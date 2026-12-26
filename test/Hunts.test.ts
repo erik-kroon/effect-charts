@@ -3,7 +3,8 @@ import { Effect, Schema } from "effect"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Bins, Chart, Draw, Figure, Follow, Followed, Format, Pie, PlotGroup, Scene, Shares, Spec, Zone } from "../src/index.ts"
+import { Bins, Chart, Draw, Figure, Followed, Format, Pie, PlotGroup, Scene, Shares, Spec, Zone } from "../src/index.ts"
+import { hear } from "./follow.ts"
 import { lightMeanings } from "../src/internal/style.ts"
 import * as Scale from "../src/Scale.ts"
 
@@ -186,7 +187,7 @@ layer(TestHost.layer(), { buildPerTest: true })("on a page", (it) => {
         view: (h) => PlotGroup(h, { props: {}, view: () => h.div.children(Figure(h, { key: "one", props: { chart: hourly, label: "latency" } }), Figure(h, { key: "two", props: { chart: daily, label: "cost" } })) })
       })
       const play = yield* HtmlPlay.make(Page, {})
-      yield* play.mounted(slider("latency"), Follow, Followed.Moved({ across: 15 / 96, down: 0.5 }))
+      yield* hear(play, Followed.Moved({ across: 15 / 96, down: 0.5 }), slider("latency"))
       yield* play.expect(Locator.className("ec-reading")).toHaveText("Dec 1, 2026, 4:00 PMLatency15")
       yield* play.expect(Locator.className("ec-chip")).toHaveText("100")
     }))
@@ -208,8 +209,8 @@ layer(TestHost.layer(), { buildPerTest: true })("on a page", (it) => {
       const start = Date.UTC(2026, 11, 24)
       const chart = Chart.make(Array.from({ length: 31 }, (_, i) => i), { x: Chart.time((i) => start + i / 10), marks: [Chart.line(a)] })
       const play = yield* HtmlPlay.make(Figure, { chart, label: "T", zoom: true })
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.4, to: 0.6 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.4, to: 0.6 }))
+      yield* hear(play, Followed.Dropped())
       const [zoomed] = play.root.emitted as ReadonlyArray<{ readonly window: { readonly from: number; readonly to: number } }>
       assert.closeTo(zoomed!.window.to - zoomed!.window.from, 0.6, 0.01)
     }))
@@ -217,7 +218,7 @@ layer(TestHost.layer(), { buildPerTest: true })("on a page", (it) => {
   it.effect("the box of what the keys read knows where it stands", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart: Chart.make([1, 2, 3], { x, marks: [Chart.line(a)] }), label: "T" })
-      yield* play.mounted(Follow, Followed.Placed({ isRight: true, above: 20 }))
+      yield* hear(play, Followed.Placed({ isRight: true, above: 20 }))
       yield* play.keydown(slider("T"), "Home")
       yield* play.expect(slider("T")).toHaveAttribute("data-edge", "right")
       yield* play.expect(slider("T")).toHaveAttribute("data-high", "")

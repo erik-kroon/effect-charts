@@ -4,7 +4,8 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Figure, Follow, Followed, PlotEvents, PlotGroup } from "../src/index.ts"
+import { Chart, Figure, Followed, PlotEvents, PlotGroup } from "../src/index.ts"
+import { hear } from "./follow.ts"
 
 const rows = [
   { month: "Jan", cash: 10, isForecast: false },
@@ -66,12 +67,12 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart", (it) => {
   it.effect("takes the row nearest to the pointer, tells it once, and stops when the pointer leaves", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, props)
-      yield* play.mounted(Follow, moved(0.05))
+      yield* hear(play, moved(0.05))
       yield* play.expect(reading).toHaveText("JanCash10 kr")
-      yield* play.mounted(Follow, moved(0.1))
-      yield* play.mounted(Follow, moved(0.95))
+      yield* hear(play, moved(0.1))
+      yield* hear(play, moved(0.95))
       yield* play.expect(reading).toHaveText("AprForecast40 kr")
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, Followed.Left())
       yield* play.expect(reading).toBeAbsent()
       assert.deepStrictEqual(play.root.emitted, [read(0), read(3), stopped])
     }))
@@ -79,12 +80,12 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart", (it) => {
   it.effect("does not leave a row behind after a press, but the keys keep theirs", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, props)
-      yield* play.mounted(Follow, moved(0))
+      yield* hear(play, moved(0))
       yield* play.focus(plot)
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, Followed.Left())
       yield* play.expect(reading).toBeAbsent()
       yield* play.keydown(plot, "Home")
-      yield* play.mounted(Follow, Followed.Left())
+      yield* hear(play, Followed.Left())
       yield* play.expect(reading).toExist()
     }))
 
@@ -92,7 +93,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart", (it) => {
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { ...props, reading: 2.2 })
       yield* play.expect(reading).toHaveText("MarCash30 kr")
-      yield* play.mounted(Follow, moved(0))
+      yield* hear(play, moved(0))
       yield* play.expect(reading).toHaveText("MarCash30 kr")
       assert.deepStrictEqual(play.root.emitted, [read(0)])
     }))
@@ -100,7 +101,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart", (it) => {
   it.effect("reads nothing when its owner says null", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { ...props, reading: null })
-      yield* play.mounted(Follow, moved(0))
+      yield* hear(play, moved(0))
       yield* play.expect(reading).toBeAbsent()
     }))
 
@@ -161,7 +162,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a chart", (it) => {
           )
       })
       const play = yield* HtmlPlay.make(Parent, {})
-      yield* play.mounted(Follow, moved(0.5))
+      yield* hear(play, moved(0.5))
       yield* play.expect(reading).toHaveText("20A40")
       yield* play.click("Next")
       yield* play.expect(reading).toHaveText("20A40")
@@ -177,11 +178,11 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
   it.effect("tells a press: on which row, and on which mark", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, props)
-      yield* play.mounted(Follow, Followed.Pressed({ across: 0.05, down: 0.75 }))
-      yield* play.mounted(Follow, Followed.Pressed({ across: 0.05, down: 0.1 }))
+      yield* hear(play, Followed.Pressed({ across: 0.05, down: 0.75 }))
+      yield* hear(play, Followed.Pressed({ across: 0.05, down: 0.1 }))
       assert.deepStrictEqual(play.root.emitted, ["Cash", null].map((name) => PlotEvents.Pressed({ row: 0, x: 0, name })))
       const many = yield* HtmlPlay.make(Figure, { chart: Times, label: "Many" })
-      yield* many.mounted(Follow, Followed.Pressed({ across: 0.5, down: 1 - 50 / 120 }))
+      yield* hear(many, Followed.Pressed({ across: 0.5, down: 1 - 50 / 120 }))
       assert.deepStrictEqual(many.root.emitted, [PlotEvents.Pressed({ row: 5, x: 5000, name: "m5" })])
       yield* many.focus(HtmlLocator.role("slider", { name: "Many" }))
       yield* many.keydown(HtmlLocator.role("slider", { name: "Many" }), "Enter")
@@ -191,7 +192,7 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
   it.effect("says the highest of very many marks, and the one that the pointer is on", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart: Times, label: "Many" })
-      yield* play.mounted(Follow, moved(0.5, 1))
+      yield* hear(play, moved(0.5, 1))
       yield* play.expect(Locator.className("ec-item")).toHaveCount(8)
       yield* play.expect(reading).toHaveText("1 Jan 1970, 12:00:05 AM UTCm11110m10100m990m880m770m660m550m004 more".replace("1 Jan 1970", "Jan 1, 1970"))
     }))
@@ -200,14 +201,14 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
     Effect.gen(function*() {
       const again = Followed.Moved({ across: 0.95, down: 0.5, isAgain: true })
       const play = yield* HtmlPlay.make(Figure, props)
-      yield* play.mounted(Follow, again)
+      yield* hear(play, again)
       yield* play.expect(reading).toBeAbsent()
-      yield* play.mounted(Follow, moved(0.05))
-      yield* play.mounted(Follow, again)
+      yield* hear(play, moved(0.05))
+      yield* hear(play, again)
       yield* play.expect(reading).toHaveText("AprForecast40 kr")
       yield* play.focus(plot)
       yield* play.keydown(plot, "Home")
-      yield* play.mounted(Follow, again)
+      yield* hear(play, again)
       yield* play.expect(plot).toHaveAttribute("aria-valuenow", "1")
     }))
 
@@ -216,8 +217,8 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
       const play = yield* HtmlPlay.make(Figure, { chart: Times, label: "Many", zoom: true })
       const button = HtmlLocator.role("button", { name: "Show all" })
       yield* play.expect(button).toBeAbsent()
-      yield* play.mounted(Follow, Followed.Dragged({ from: 1 / 3, to: 2 / 3 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 1 / 3, to: 2 / 3 }))
+      yield* hear(play, Followed.Dropped())
       yield* play.click(button)
       yield* play.expect(button).toBeAbsent()
       assert.deepStrictEqual(play.root.emitted, [PlotEvents.Zoomed({ window: { from: 3333, to: 6667 } }), PlotEvents.Zoomed({ window: null })])
@@ -227,8 +228,8 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
     Effect.gen(function*() {
       const chart = Chart.make([0, 1, 2, 50, 51, 52], { x: Chart.number((at) => at, { domain: [0, 100] }), marks: [Chart.bar({ name: "A", y: () => 1 })] })
       const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom: true })
-      yield* play.mounted(Follow, Followed.Dragged({ from: 0.1, to: 0.4 }))
-      yield* play.mounted(Follow, Followed.Dropped())
+      yield* hear(play, Followed.Dragged({ from: 0.1, to: 0.4 }))
+      yield* hear(play, Followed.Dropped())
       yield* play.expect(Locator.className("ec-empty")).toHaveText("No data")
       yield* play.expect(Locator.inside(Locator.className("ec-frame"), Locator.text("20"))).toExist()
       yield* play.expect(HtmlLocator.role("button", { name: "Show all" })).toExist()
@@ -244,10 +245,10 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
       const play = yield* HtmlPlay.make(Pair, {})
       const [one, two] = ["one", "two"].map((name) => HtmlLocator.role("slider", { name }))
       const chip = Locator.inside(Locator.className("two"), Locator.className("ec-chip"))
-      yield* play.mounted(two!, Follow, Followed.Seen({ isSeen: false }))
-      yield* play.mounted(one!, Follow, moved(0.5))
+      yield* hear(play, Followed.Seen({ isSeen: false }), two!)
+      yield* hear(play, moved(0.5), one!)
       yield* play.expect(chip).toBeAbsent()
-      yield* play.mounted(two!, Follow, Followed.Seen({ isSeen: true }))
+      yield* hear(play, Followed.Seen({ isSeen: true }), two!)
       yield* play.expect(chip).toExist()
     }))
 
@@ -255,9 +256,9 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
     Effect.gen(function*() {
       const chart = Chart.make([1, 2], { x: Chart.number((_, i) => i), marks: ["A", "B"].map((name, k) => Chart.bar<number>({ name, stack: "s", y: (value) => (value === 2 && k === 1 ? null : value) })) })
       const play = yield* HtmlPlay.make(Figure, { chart, label: "Sum" })
-      yield* play.mounted(Follow, moved(0.1))
+      yield* hear(play, moved(0.1))
       yield* play.expect(reading).toHaveText("0B1A1Total2")
-      yield* play.mounted(Follow, moved(0.9))
+      yield* hear(play, moved(0.9))
       yield* play.expect(reading).toHaveText("1BNo dataA2TotalNo data")
     }))
 })
