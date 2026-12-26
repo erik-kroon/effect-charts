@@ -14,6 +14,8 @@ Read [the guide](../../docs/guide.md) for the part that you need. This page says
 | A finished chart: names, scales, a box, keys, a table | `Figure(h, { props: { chart, label } })`, with `effect-charts/charts.css` on the page |
 | Charts that are read and zoomed together | `PlotGroup` around them. It has the zoom, so say `zoom: true` there and not on each |
 | Other colours, sizes, or words in the box | `Theme.make({ colors: ["#5b21b6"] })`, the `--chart-` variables, and `tooltip`: see [the look](../../docs/guide.md#the-look) |
+| Another legend, scale, grid, cursor, box or table, or something of your own over the marks | A prop of the `Figure`: `false` or a function. See [every part](../../docs/guide.md#every-part-is-yours) |
+| A colour for each row, points, values as words, a fade | `color: (row) => …` and `paint: [Paint.labels()]` on the mark |
 | A chart put together in another way | `Plot` with the pieces in `Draw`, and `effect-charts/layout.css` for `Draw.beside` and `Draw.centred` |
 | Values by row and column | `Grid.make`, then `Heatmap` |
 | Named amounts | `Shares.make`, then `Ranking`. A `Pie` is for a few parts of one whole |
@@ -53,7 +55,8 @@ As a prop, a chart has the schema `Chart.ChartSchema`, a grid `Grid.GridSchema`,
 - Do not write colours into marks to have a brand. Set the theme once, and all charts, images and the dark have it. `Theme.check(theme)` says
   what cannot be seen, and the colour to use `instead`. Put `expect(Theme.check(theme)).toEqual([])` in a test.
 - A page that is dark by a class, as with Tailwind, needs `.dark { color-scheme: dark }`, or its charts stay light.
-- `tooltip` is written once, outside of a view. A new function for each render draws the chart again.
+- A part such as `tooltip` or `over` is written once, outside of a view. A new function for each render draws it again.
+- Do not take `Plot` only to change one part. The `Figure` takes it as a prop.
 - `Format.short` is short in the box and the table too. Without a format, numbers are in full.
 - The value of a limit is added to its name: `{ name: "Limit", y: 0.01 }` says "Limit 1%".
 - Bins that are far apart have names from `Bins.text(bin, format)`: "100–200ms", and not "< 200ms", which says that all under it are there.

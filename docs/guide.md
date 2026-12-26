@@ -6,7 +6,7 @@ compiles. [demo/kinds.ts](../demo/kinds.ts) has many more.
 - [Rows](#rows) · [Marks](#marks) · [Values and their words](#values-and-their-words) · [Language, clock and words](#language-clock-and-words)
 - [What is not known, and what is not settled](#what-is-not-known-and-what-is-not-settled)
 - [Reading, pressing and zooming](#reading-pressing-and-zooming) · [Charts that belong together](#charts-that-belong-together) · [Live data](#live-data)
-- [The look](#the-look) · [A look of your own](#a-look-of-your-own) · [Size and place](#size-and-place) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest) · [Images](#images)
+- [The look](#the-look) · [Every part is yours](#every-part-is-yours) · [A look of your own](#a-look-of-your-own) · [Size and place](#size-and-place) · [Heatmaps, histograms and the rest](#heatmaps-histograms-and-the-rest) · [Images](#images)
 - [Server, security and speed](#server-security-and-speed) · [For everyone](#for-everyone)
 
 ## Rows
@@ -372,19 +372,126 @@ With **shadcn/ui** or another set of Tailwind variables, `--chart-1` to `--chart
 .dark { color-scheme: dark; }
 ```
 
-These are options, since they are more than a look:
+## Every part is yours
 
-| You want | Do this |
+A theme changes how the parts look. This changes the parts themselves. Each of them is a prop of the `Figure`: `false` leaves it out, and a function
+draws it in your way. The keys, the words for a screen reader, the zoom and the groups stay as they are, whatever you put there.
+
+![The same days in six designs: one with everything changed, a terminal, bars with a colour for each row, a newspaper, dots, and only a trend](parts.png)
+
+```ts
+import type { Html } from "effect/ui/html"
+import type { AroundPart, Still, Tooltip } from "effect-charts"
+import { Chart, Draw, Figure, figureOf, Format, Paint, Scene } from "effect-charts"
+
+interface Day {
+  readonly at: Date
+  readonly sales: number | null
+  readonly result: number
+}
+
+// What a mark can have: a colour for each row, a pattern of its own, and paints that change it or add to it.
+export const chartOf = (days: ReadonlyArray<Day>, goal: number) =>
+  Chart.make(days, {
+    // Only the places that you want to have words, with your words where you like.
+    x: Chart.time((day) => day.at, { every: "day", ticks: (_, to) => [days[0]!.at.getTime(), { at: to, text: "Today" }] }),
+    y: { side: "right", ticks: 3, format: Format.short("en", " kr") },
+    marks: [
+      Chart.bar({ name: "Result", y: (day) => day.result, color: (day) => (day.result < 0 ? "critical" : undefined), radius: 2 }),
+      Chart.area({ name: "Sales", y: (day) => day.sales, curve: "smooth", paint: [Paint.fade(), glow, Paint.points({ shape: "diamond" }), Paint.labels({ which: "highest" })] })
+    ],
+    rules: [{ name: "Goal", y: goal, color: "good" }]
+  })
+
+// A paint of your own gets what is drawn already, and gives back what to draw.
+const glow: Paint.Paint = {
+  mark: (h, usual, { line }) => [h.path.key("glow").attrs({ ...Paint.pen, d: line, "stroke-width": "10", "stroke-opacity": "0.15" }), ...usual]
+}
+
+/** The mean of what is in view, as a line of the app over all marks. Places are in percent of the plot. */
+export const average: Still = (h, scene) => {
+  const [first, last] = Scene.inView(scene)
+  const known = scene.chart.series.at(-1)!.values.slice(first, last).filter((value) => !Number.isNaN(value))
+  const mean = known.reduce((sum, value) => sum + value, 0) / known.length
+  const y = `${Scene.placeOf(scene, mean) ?? 0}%`
+  return h.g.class("average").children(
+    h.line.attrs({ x1: "0%", x2: "100%", y1: y, y2: y, stroke: "currentColor", "stroke-dasharray": "2 4" }),
+    h.svgText.attrs({ x: "0%", y, dy: "-0.4em", "font-size": "12", fill: "currentColor" }).children(`Mean ${scene.chart.valueText(mean)}`)
+  )
+}
+
+/** Names of your own, that still hide and light up their marks. */
+export const names: AroundPart = (h, { chart, hidden, onPoint, onPress }) =>
+  h.nav.class("names").attr("aria-label", "What is shown").children(
+    chart.all.map((series) =>
+      h.button.key(series.name).attrs({ type: "button", "aria-pressed": hidden.includes(series.name) ? "false" : "true" })
+        .on("click", onPress(series.name, true))
+        .on("pointerenter", onPoint(series.name))
+        .on("pointerleave", onPoint(null))
+        .children(Draw.sample(h, series), series.name)
+    )
+  )
+
+/** The box at the pointer, in one sentence. */
+const inShort: Tooltip = (h, { items, text }) => h.p(`${text}: ${items.map(({ text }) => text).join(" and ")}`)
+
+// Any part can be yours, and `false` leaves it out. The keys, the words for a screen reader, the zoom and the rest stay as they are.
+export const own = (h: Html.H<never>, chart: Chart.Chart) =>
+  Figure(h, {
+    props: {
+      chart,
+      label: "Sales",
+      legend: names,
+      table: false,
+      grid: Draw.columns,
+      over: average,
+      tooltip: inShort
+    }
+  })
+
+// A figure of only these parts. An app that uses no other one does not carry the rest.
+export const Trend = figureOf("Trend", { yAxis: Draw.yAxis, xAxis: Draw.xAxis, tooltip: Draw.readout })
+```
+
+| Part | What it is | Your function gets |
+| --- | --- | --- |
+| `legend` | The names. Also `"bottom"`, `"right"`, or `true` for a chart with one mark | `chart`, `hidden`, and what to tell: `onPress`, `onPoint` |
+| `yAxis`, `xAxis` | The words of the scales | The scene: `yTicks` and `xTicks`, with `place` and `text` |
+| `grid` | The lines of the scale. `Draw.columns` are the ones from top to foot | The scene |
+| `periods`, `rules`, `events` | What was true for a while, the limits, and what happened | The scene, which has them with their places |
+| `marks` | All of the marks | The scene: `layers`, with a path for each part of each mark |
+| `under`, `over` | Something of your own, under the marks and over them | The scene |
+| `cursor` | The line at the row that is read, and its points | What is read |
+| `tooltip` | The box beside that row | What is read, `words`, and `near`: the mark that the pointer is on |
+| `table` | The rows as a table | `chart`, `label`, `isOpen` and `onOpen` |
+
+What `Figure` has by itself are functions of `Draw`, so yours can call them and add to them. A part that gets the scene gives back one element: put
+several in an `h.g`. Places are in percent of the plot, `Scene.placeOf(scene, value)` and `Scene.placeOfX(scene, x)` say where a value and a time stand,
+and `Scene.placesOf(scene, series)` where each value of a mark does. Write a part once, outside of a view, and it is drawn again only when it has to be.
+
+A mark can be changed too:
+
+| You want | Give the mark |
 | --- | --- |
-| No names over the plot, or a name also where there is one mark | `legend: false`, or `legend: true` |
-| Your own words in the box | `tooltip`, as above. It gets what is read: `text`, and `items` with `name`, `value` and `text`. A screen reader does not say the box, so what a person has to know belongs in the `text` of a mark too |
-| Thicker or square bars | `Chart.bar({ width: 40, radius: 0 })` |
-| A thicker line for one mark | `Chart.line({ width: 4 })` |
-| Something else altogether | [A look of your own](#a-look-of-your-own) |
+| A colour for each row | `color: (row) => (row.result < 0 ? "critical" : undefined)`, for bars and dots |
+| The colour to go away towards the foot | `paint: [Paint.fade()]`, for an area |
+| Points on a line | `paint: [Paint.points({ shape: "square", isHollow: true })]`. They go away where they would be a thick line |
+| Its values as words | `paint: [Paint.labels()]`, or only one: `{ which: "last" }`, `"highest"`, `"lowest"`, or a function. `text` says other words |
+| Another line | `width: 4`, `dash: "2 6"`, `curve: "smooth"` or `"step"` |
+| Another area | `strength: 0.6` |
+| Thicker or square bars | `width: 40`, `radius: 0` |
+| Anything else | A `Paint` of your own, as `glow` above. It gets what is drawn already, and gives back what to draw |
+
+And so can the scales: `ticks` says about how many places have words, which ones, or gives them from what is in view, for x and for y. `y: { side: "right" }`
+moves the scale of y, and a `YScale` of your own places values in another way, as `Log.log` does.
+
+`figureOf(name, parts)` makes a figure of the parts that you give it. An app that uses only that one does not carry the others.
+
+An image has the colours, the ticks and the patterns of a mark, and not its paints or your parts: those are elements of a page.
 
 ## A look of your own
 
-For other colours, sizes or words in the box, keep the `Figure`: see [the look](#the-look). `Plot` is for a chart that is put together in
+For other colours or sizes, or other parts, keep the `Figure`: see [the look](#the-look) and [every part](#every-part-is-yours). `Plot` is for a chart that is put together in
 another way. It has the behaviour and no look. You get what to draw, and draw it with the parts in `Draw` or with your own elements.
 
 ```ts
@@ -528,6 +635,36 @@ A server with no fonts draws no letters, so give it one with `font: { fontFiles:
   nothing moves when the page comes alive.
 - Nothing has a style in the HTML or in the page, so a policy with `style-src 'self'` works.
 - Text from your data is never read as HTML. A colour in `Chart.make` is used as you give it, and `Spec` takes only plain colours.
+- A chart adds 29 KiB with gzip to a small app of `effect/ui`, with everything in it. When a page can show itself first, load the charts on demand,
+  and it is 4:
+
+```ts
+import { Schema } from "effect"
+import { Component } from "effect/ui"
+import { Html } from "effect/ui/html"
+
+// The dashboard and this library are in a file of their own, which the browser fetches when a page shows it. The page itself carries neither. A
+// server puts all of the charts in the page, and they stay as they are until the file is there.
+const Dashboard = Component.lazy("Dashboard", () => import("./dashboard.ts").then(({ Dashboard }) => Dashboard))
+
+const Period = Schema.Struct({ from: Schema.Number, to: Schema.Number })
+
+export const Overview = Html.component({
+  name: "Overview",
+  props: Schema.Struct({ day: Period }),
+  model: Schema.NullOr(Period),
+  message: Schema.Struct({ window: Schema.NullOr(Period) })
+}).make({
+  init: () => null,
+  update: (_, { window }) => window,
+  view: (h, period) =>
+    h.main.children(
+      h.h1("The last day"),
+      Dashboard(h, { props: { day: h.props.day, period }, onEmit: ({ window }) => ({ window }), fallback: () => h.p.children("Loading the charts") })
+    )
+})
+```
+
 - `npm run speed` checks the limits, and [bench/rivals](../bench/rivals) compares this library with others.
 
 ## For everyone
