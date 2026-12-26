@@ -342,9 +342,11 @@ export const legend = <M>(h: Html.H<M>, { chart, hidden, onPoint, onPress, value
     )
   )
 
-/** The items to list: as they stand on each other in a stack, and the highest first when there are more than fit. */
+/** The items to list: as they stand on each other in a stack, from the top, and the highest first when there are more than fit. */
 const listed = (items: ReadonlyArray<Item>, near: Series | undefined, most: number): ReadonlyArray<Item> =>
-  items.length <= most && items.every(({ series }) => series.stack !== undefined) ? [...items].reverse() : highest(items, most, near)
+  items.length <= most && items.every(({ series }) => series.stack !== undefined)
+    ? items.reduce<ReadonlyArray<Item>>((all, item) => (item.value! < 0 ? [...all, item] : [item, ...all]), [])
+    : highest(items, most, near)
 
 /**
  * What the chart says about a row: its time or name, then the name and the value of each mark, then what happened. Of very many

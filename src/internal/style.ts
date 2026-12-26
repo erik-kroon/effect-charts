@@ -22,13 +22,16 @@ export const isMeaning = (color: string | undefined): color is Meaning => color 
  */
 export const besideMeanings = [1, 3, 7, 5]
 
+const allTones = [1, 2, 3, 4, 5, 6, 7, 8]
+
 /** Which colour each mark has by itself, from 1 to 8, and how many times all of them were used before it. */
 export const tonesFor = (colors: ReadonlyArray<string | undefined>, isBeside = false): ReadonlyArray<{ readonly tone: number; readonly round: number }> => {
-  if (!isBeside && !colors.some(isMeaning)) return colors.map((_, i) => ({ tone: (i % 8) + 1, round: Math.floor(i / 8) }))
+  const isSome = isBeside || colors.some(isMeaning)
+  const all = isSome ? besideMeanings : allTones
   let own = 0
   return colors.map((color) => {
-    const at = color === undefined ? own++ : 0
-    return { tone: besideMeanings[at % besideMeanings.length]!, round: Math.floor(at / besideMeanings.length) }
+    const at = color === undefined || !isSome ? own++ : 0
+    return { tone: all[at % all.length]!, round: Math.floor(at / all.length) }
   })
 }
 

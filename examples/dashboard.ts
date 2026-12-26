@@ -59,7 +59,8 @@ export const Dashboard = Html.component({
       onEmit: (event) => (event._tag === "Zoomed" ? Message.ChosePeriod({ window: event.window }) : undefined),
       view: ({ reset, window }) =>
         h.div.children(
-          window !== null && reset(h.button).children("The whole day"),
+          // Always there, so that nothing moves under the pointer after a drag.
+          reset(h.button).disabled(window === null).children("The whole day"),
           Figure(h, { key: "latency", props: { chart: charts.latency, label: "Latency" } }),
           Figure(h, { key: "errors", props: { chart: charts.errors, label: "Errors" } })
         )

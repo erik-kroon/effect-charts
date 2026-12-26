@@ -15,11 +15,11 @@ const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.ur
 
 // `npm run check` compiles the examples, so what the documents show compiles too.
 it("the documents show the examples as they are", () => {
-  for (const file of ["finished", "from-json"]) assert.include(read("README.md"), read(`examples/${file}.ts`))
+  for (const file of ["finished", "start", "from-json"]) assert.include(read("README.md"), read(`examples/${file}.ts`))
   for (const file of ["own-look", "dashboard", "looks", "parts", "on-demand"]) assert.include(read("docs/guide.md"), read(`examples/${file}.ts`))
   // The short ones too, but for `export`, `return` and how far they stand from the edge.
   const plain = (text: string) => text.replace(/\b(export|return) /g, "").replace(/\s+/g, " ")
-  const all = plain(["finished", "own-look", "from-json", "dashboard", "looks", "parts", "on-demand", "pieces"].map((file) => read(`examples/${file}.ts`)).join("\n"))
+  const all = plain(["finished", "start", "own-look", "from-json", "dashboard", "looks", "parts", "on-demand", "pieces"].map((file) => read(`examples/${file}.ts`)).join("\n"))
   for (const [, code] of (read("README.md") + read("docs/guide.md") + read("skills/effect-charts/SKILL.md")).matchAll(/```ts\n([\s\S]*?)```/g)) {
     for (const part of code!.split("\n\n")) assert.include(all, plain(part).trim())
   }

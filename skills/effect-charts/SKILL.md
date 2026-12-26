@@ -47,7 +47,8 @@ As a prop, a chart has the schema `Chart.ChartSchema`, a grid `Grid.GridSchema`,
 - **What the others are compared with**, such as a budget, is `Chart.line({ dash: true })`.
 - **Dates and moments:** `new Date("2026-12-01")` is a date, the same in every zone. For moments, give a `zone`, the same for all charts of a
   group. What a chart tells is a moment.
-- **Colours:** leave them out, or say `"critical"`, `"warning"` or `"good"` for what means that. The rest then keep clear of those.
+- **A goal** is a limit in `Notes`, and no mark. It is dashed by itself, and takes no colour from the marks.
+- **Colours:** leave them out, give two marks the same one with `color: "var(--chart-1)"`, or say `"critical"`, `"warning"` or `"good"` for what means that. The rest then keep clear of those.
 - **A limit** is always on the scale. It needs no `include`.
 
 ## What others got wrong
@@ -59,7 +60,7 @@ As a prop, a chart has the schema `Chart.ChartSchema`, a grid `Grid.GridSchema`,
 - A page that is dark by a class, as with Tailwind, needs `.dark { color-scheme: dark }`, or its charts stay light.
 - A part such as `tooltip` or `over` is written once, outside of a view. A new function for each render draws it again.
 - Do not take `Plot` only to change one part. The `Figure` takes it as a prop.
-- `Format.short` is short in the box and the table too. Without a format, numbers are in full.
+- `Format.short` is short in the box and the table too. Without a format, numbers are in full there, and short on a scale from 10,000 on.
 - The value of a limit is added to its name: `{ name: "Limit", y: 0.01 }` says "Limit 1%".
 - Bins that are far apart have names from `Bins.text(bin, format)`: "100–200ms", and not "< 200ms", which says that all under it are there.
 - Another range that a person picks needs another `key` on the group, or the zoom of the old one stays.

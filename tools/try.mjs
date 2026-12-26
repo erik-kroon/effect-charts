@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process"
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { extname, join } from "node:path"
+import { dirname, extname, join } from "node:path"
 import assert from "node:assert/strict"
 import { launch } from "../test/browser/chrome.mjs"
 
@@ -21,10 +21,13 @@ try {
   run("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", `effect@${effect}`, `./${filename}`, "vite@8", "typescript@7.0.2"])
   const own = join(app, "node_modules/effect-charts")
   for (const each of ["dist/index.js", "dist/index.d.ts", "dist/charts.css", "docs/guide.md", "skills/effect-charts/SKILL.md", "llms.txt"]) assert.ok(existsSync(join(own, each)), each)
-  step(`it installs beside effect ${effect}`)
+  for (const each of ["README.md", "CHANGELOG.md", "llms.txt", "docs/guide.md", "skills/effect-charts/SKILL.md"]) {
+    for (const [, to] of readFileSync(join(own, each), "utf8").matchAll(/\]\((?!https?:|#)([^)#]+)/g)) assert.ok(existsSync(join(own, dirname(each), to)), `${each} links to ${to}, which is not in the package`)
+  }
+  step(`it installs beside effect ${effect}, and its documents link to what is there`)
 
   mkdirSync(join(app, "src"))
-  for (const each of ["dashboard", "finished", "from-json", "looks", "on-demand", "own-look", "parts", "pieces"]) cpSync(`${root}examples/${each}.ts`, join(app, `src/${each}.ts`))
+  for (const each of ["dashboard", "finished", "from-json", "looks", "on-demand", "own-look", "parts", "pieces", "start"]) cpSync(`${root}examples/${each}.ts`, join(app, `src/${each}.ts`))
   writeFileSync(join(app, "src/main.ts"), `
 import { Effect, Layer, Schema } from "effect"
 import { BrowserHost, Html } from "effect/ui/html"
