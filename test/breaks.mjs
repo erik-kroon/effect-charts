@@ -399,6 +399,7 @@ const breaks = [
   ["a search for what was written over never ends", "src/internal/blocks.ts", "while (i < start + size && ys[i] !== value) i++", "while (ys[i] !== value) i++"],
   ["a number of a path loses its tenth", "src/internal/ink.ts", "if (tenth > 0) {", "if (false) {"],
   ["a number of a path loses its sign", "src/internal/ink.ts", "    page[at++] = 45\n", ""],
+  ["a colour that few others go with gets some that nobody can tell apart", "src/Theme.ts", " ?? filled(own, usual, wide(true), named)", ""],
   // The pointer
   ["a plot does not take the focus back", "src/Follow.ts", "parent.focus({ preventScroll: true })", "", "gives the focus back"],
   ["what a hidden element hears does not reach its plot", "src/Follow.ts", `new CustomEvent("followed", { detail, bubbles: true })`, `new CustomEvent("followed", { detail })`, "a mouse reads the row"],
