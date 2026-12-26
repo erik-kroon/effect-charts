@@ -96,7 +96,7 @@ export const PlotModel = Schema.Struct({
   /** The part in view while the wheel still turns. */
   moving: Schema.NullOr(WindowSchema),
   /** Where a drag started, and where it is. */
-  drag: Schema.NullOr(Schema.Struct({ start: Schema.Number, end: Schema.Number })),
+  drag: Schema.NullOr(WindowSchema),
   /**
    * The row that is read on this plot, and not on another of the group. `across` and `down` are where the pointer is, from 0 to 1. The
    * keys read on when the mouse leaves, and the mouse does not. The highest `turn` in a group is the one that all of it shows.
@@ -460,7 +460,6 @@ export const Plot = Html.component({
             role: "slider",
             tabindex: chart.length === 0 ? undefined : "0",
             "aria-label": props.label,
-            "aria-orientation": "horizontal",
             "aria-valuemin": said === undefined ? "0" : "1",
             "aria-valuemax": String(chart.length),
             "aria-valuenow": said === undefined ? "0" : String(said.position + 1),

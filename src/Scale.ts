@@ -233,14 +233,11 @@ const units: ReadonlyArray<TimeUnit> = ["ms", "second", "minute", "day", "month"
 export const unitFor = (all: Float64Array, step: number, every: Every | undefined): TimeUnit => {
   // Rows that come each day are days, also when there is only one so far and it is the first of a month.
   if (typeof every === "string") return every === "week" ? "day" : every === "hour" ? "minute" : every
-  const least = (every ?? step) >= minute
-    ? "minute"
-    : (every ?? step) >= second
-    ? "second"
-    : "ms"
+  const often = every ?? step
+  const least = often >= minute ? "minute" : often >= second ? "second" : "ms"
   const found = units[Math.max(units.indexOf(finestOf(all)), units.indexOf(least))]!
   // Nor does one row alone say that it is a month.
-  return leastOf[found] > day && !((every ?? step) > 27 * day) ? "day" : found
+  return leastOf[found] > day && !(often > 27 * day) ? "day" : found
 }
 
 /** Whether the numbers are years, which are written with no sign between their digits. */

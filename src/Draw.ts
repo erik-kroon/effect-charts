@@ -300,8 +300,8 @@ export const sample = <M>(h: Html.H<M>, series: Series, isEstimate = false) =>
   )
 
 /** Whether a chart needs its names. With only one, the title of the chart says it. */
-export const hasLegend = ({ all }: Chart, hasValues = false): boolean =>
-  hasValues || all.length > 1 || all.some(({ estimated, estimateName }) => estimated !== undefined && estimateName !== undefined)
+export const hasLegend = (chart: Chart, hasValues = false): boolean =>
+  hasValues || entriesOf(chart, []).length > 1
 
 /** What a legend shows, and what it tells: the name under the pointer, and a press on one. */
 export interface LegendOf<M> {

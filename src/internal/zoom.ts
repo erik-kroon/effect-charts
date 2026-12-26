@@ -13,5 +13,5 @@ export const partOf = (window: Window | null, whole: Window | null): Window | nu
   window !== null && whole !== null && window.to > whole.from && window.from < whole.to ? window : null
 
 /** The part that a drag has marked so far. It can go to the left. */
-export const spanOf = (drag: { readonly start: number; readonly end: number } | null): Window | null =>
-  drag === null ? null : { from: Math.min(drag.start, drag.end), to: Math.max(drag.start, drag.end) }
+export const spanOf = (drag: Window | null): Window | null =>
+  drag === null ? null : { from: Math.min(drag.from, drag.to), to: Math.max(drag.from, drag.to) }
