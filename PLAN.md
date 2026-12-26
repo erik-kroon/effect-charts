@@ -509,6 +509,12 @@ race:** our documents were made better with these very tasks, and those of the o
 agent for each, so a small difference says nothing. The agent with Recharts got nothing from its documents, and wrote from what it had learned before.
 An agent has not learned this library, so its documents have to be enough.
 
+So on 26 December a new agent made **five charts that nobody had tuned anything on**: a price with its range over the volume, energy that is made and sent away on a day of 25 hours, a test of two
+variants with their ranges, response times by route with a small chart each, and 50,000 live values. All five compiled at the first run. **Two were wholly right at the first look**, and the
+others took a round each, with 532 lines and 54,500 letters of documents read. Four of five was a number of our own tasks. What misled it is mended: a variable of the look that was
+black, a line and bars that did not line up, the parts of a stack under zero upside down in the box, and a dozen places in the documents, the worst of which is that none said how a chart
+gets onto a page. Whether that is enough, only a third set of charts can say.
+
 The same agent then gave the charts and an image the look of a company with one colour: right at the first look, in light and in dark, with 44 lines. Two
 rounds went to a mistake in its own test and to an error message that was 260,000 letters long. Such a message now tells each mistake once.
 

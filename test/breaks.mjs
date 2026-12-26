@@ -7,7 +7,7 @@ import { join } from "node:path"
 
 const breaks = [
   ["a gap is drawn as zero", "src/Chart.ts", "values[i] = isKnown ? value : NaN", "values[i] = isKnown ? value : 0"],
-  ["a missing value has no name", "src/Chart.ts", "if (value !== value || from !== from) return words.missing", "if (value !== value || from !== from) return format.write(0)"],
+  ["a missing value has no name", "src/Chart.ts", "if (value !== value) return words.missing", "if (value !== value) return format.write(0)"],
   ["a row that a mark has nothing to do with is called missing", "src/Scene.ts", "if (series.absent?.[position] === 1) return []", ""],
   ["the scale starts at the lowest value", "src/Scene.ts", "zero && scale === undefined ? [0] : []", "[]"],
   ["bars may leave out zero", "src/Scene.ts", "isOnFloor ? [series.high] : [series.low, series.high]", "[series.high]"],
@@ -187,7 +187,7 @@ const breaks = [
   ["an option that means nothing is not told", "src/Spec.ts", "if (odd !== undefined) return fail(...odd)", ""],
   ["a tick stands between two months", "src/Scene.ts", "step[0] < Math.max(wide / most, finest)", "step[0] < wide / most"],
   ["what is read out of view still has a box", "src/Plot.ts", "near === undefined || !isInView(scene, near) ? undefined", "near === undefined ? undefined"],
-  ["a range with one end is drawn", "src/Chart.ts", "all.values[i] === all.values[i] && other.values[i] === other.values[i]", "all.values[i] === all.values[i]"],
+  ["a range with one end is drawn", "src/internal/ranges.ts", "!Number.isNaN(one.values[i]! + other[i]!)", "!Number.isNaN(one.values[i]!)"],
   ["a range that is alone has one point", "src/Scene.ts", "        all.points += foot.alone\n", ""],
   ["a bar is pressed from beside it", "src/Scene.ts", "if (wide > thinnest && (x < left - 1 || x > left + wide + 1)) continue", ""],
   ["a part of nothing is pressed", "src/Scene.ts", "value !== value || (value === 0 && series.stack !== undefined)", "value !== value"],
@@ -399,6 +399,12 @@ const breaks = [
   ["a number of a path loses its tenth", "src/internal/ink.ts", "if (tenth > 0) {", "if (false) {"],
   ["a number of a path loses its sign", "src/internal/ink.ts", "    page[at++] = 45\n", ""],
   ["a colour that few others go with gets some that nobody can tell apart", "src/Theme.ts", " ?? filled(own, usual, wide(true), named)", ""],
+  // What nobody was told
+  ["a zoom with the keys is not said", "src/Plot.ts", "model.isTold && zoom ?", "false ?"],
+  ["what a zoom has in view is said again with each row", "src/Plot.ts", "acted: turn, isTold: false }", "acted: turn }"],
+  ["a press on a name does not say what it changed", "src/Figure.ts", "model.isPressed && series.map(({ name }) => name).join(\", \")", "false"],
+  ["a plot with no area is blank and nobody says why", "src/Plot.ts", "if (!isThere) throw new Error(", "if (!isThere) void (", "forgotten says so"],
+  ["a chart with no rows has to have an area", "src/Plot.ts", "!model.isMeasured || chart.isEmpty", "!model.isMeasured", "no rows says nothing"],
   // What somebody new ran into, and a person who tried the page of the looks
   ["a mouse that comes back to the same place reads nothing", "src/Follow.ts", "    place = \"\"\n    if (pointerType", "    if (pointerType", "very place"],
   ["a line and bars of the same days do not line up in a group", "src/Plot.ts", "shown ?? (isNear ? whole : undefined)", "shown"],

@@ -27,7 +27,7 @@
  * | `ec-follow` | An element that nobody sees, which hears the pointer for the plot that it stands in |
  * | `ec-axis`, `ec-y`, `ec-x` | The words of a scale: any, the one at the side, and the one under the plot |
  * | `ec-words`, `ec-tick`, `ec-under`, `ec-notch`, `ec-unit` | In it: all words, one of them, the day or the year under it, the small lines, and what the numbers are |
- * | `ec-legend`, `ec-entry`, `ec-sample` | The names, one that can be pressed, and the sample beside it |
+ * | `ec-legend`, `ec-entry`, `ec-sample`, `ec-told` | The names, one that can be pressed, the sample beside it, and what a press has changed, for a screen reader |
  * | `ec-reading`, `ec-row`, `ec-items`, `ec-item`, `ec-total`, `ec-happened` | The box of what is read: its row, the marks and one of them, their sum, and what happened. `data-near` is the mark that the pointer is on, and `data-missing` a value that nobody knows |
  * | `ec-chip`, `ec-value` | The small box on a chart that is read together with another one, and a value in it |
  * | `ec-reset` | The button that shows all. `data-linked` is one in a group |

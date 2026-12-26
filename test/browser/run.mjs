@@ -50,7 +50,7 @@ const perform = async ({ name, options, run }, count) => {
       run(page, page.locator(".ec-plot"), page.locator(".ec-reading"), (words) => said.push(`\n      ${words}`)),
       new Promise((_, reject) => (late = setTimeout(() => reject(new Error("it took more than a minute")), 60_000)))
     ]).finally(() => clearTimeout(late))
-    assert.deepEqual(problems, [])
+    assert.deepEqual(problems.filter((each) => options.expected?.test(each) !== true), [])
     console.log(`ok    ${name}${said.join("")}`)
     return 0
   } catch (error) {
@@ -676,6 +676,16 @@ await check("a mouse that comes back to the very place that it left reads again"
     await soon(async () => assert.equal(await reading.count(), 0))
   }
 })
+
+for (const [what, isTold] of [["forgotten", true], ["there", false], ["no rows", false]]) {
+  await check(`a look of your own with \`area\` ${what} ${isTold ? "says so" : "says nothing"}`, async (page) => {
+    const told = []
+    page.on("pageerror", ({ message }) => told.push(message))
+    await page.evaluate((what) => window.page.forgotten(what), what)
+    await page.waitForTimeout(300)
+    assert.equal(told.length, isTold ? 1 : 0, JSON.stringify(told))
+  }, { expected: isTold ? /area\(h\.div/ : undefined })
+}
 
 await check("Escape ends what a resting mouse reads, also when the focus is elsewhere", async (page, plot, reading) => {
   await mount(page, "latency")

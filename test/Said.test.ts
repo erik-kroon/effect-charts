@@ -286,6 +286,34 @@ layer(TestHost.layer(), { buildPerTest: true })("charts that a person uses", (it
       yield* play.expect(inside("one", tick("Feb"))).toExist()
     }))
 
+  it.effect("a zoom with the keys says once what is in view, and the next key says only its row", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Figure, { chart: of(0, 100), label: "one", zoom })
+      const says = (text: string) => play.expect(plotOf("one")).toHaveAttribute("aria-valuetext", text)
+      yield* play.focus(plotOf("one"))
+      yield* says("100, A: 100")
+      yield* play.keydown(plotOf("one"), "+")
+      yield* says("50 – 100, 100, A: 100")
+      yield* play.keydown(plotOf("one"), "ArrowLeft")
+      yield* says("99, A: 99")
+      yield* play.keydown(plotOf("one"), "0")
+      yield* says("0 – 100, 99, A: 99")
+    }))
+
+  it.effect("a press on a name says which marks are there now", () =>
+    Effect.gen(function*() {
+      const chart = Chart.make([1, 2], { x: Chart.number((at) => at), marks: ["p99", "p95", "p50"].map((name) => Chart.line({ name, y: (at) => at })) })
+      const play = yield* HtmlPlay.make(Figure, { chart, label: "one" })
+      const status = HtmlLocator.role("status")
+      const press = (name: string) => play.click(HtmlLocator.role("button", { name }))
+      // It is there before it has something to say, or a screen reader says nothing.
+      yield* play.expect(status).toHaveText("")
+      yield* press("p95")
+      yield* play.expect(status).toHaveText("p95")
+      yield* press("p95")
+      yield* play.expect(status).toHaveText("p99, p95, p50")
+    }))
+
   it.effect("a finger reads with its first tap on a row, and presses with the next one", () =>
     Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Figure, { chart: of(0, 10), label: "one" })

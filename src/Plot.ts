@@ -109,6 +109,8 @@ export const PlotModel = Schema.Struct({
   pressed: Schema.NullOr(Schema.Number),
   /** The last turn that it had in its group. */
   acted: Schema.Number,
+  /** Whether a key has just changed what is in view, and no row was read since. That is then said before the row. */
+  isTold: Schema.Boolean,
   /** How often its own button showed all again. */
   resets: Schema.Number,
   /** Where a finger tapped to read. The next tap there, or on the same row, is a press. */
@@ -270,7 +272,7 @@ export const Plot = Html.component({
   events: PlotEvents,
   reads: { group: { provider: GroupKey, optional: true, report: reportOf } }
 }).make({
-  init: () => ({ size: null, isMeasured: typeof ResizeObserver !== "undefined", isSeen: true, window: null, moving: null, drag: null, read: null, isRight: false, above: null, pressed: null, acted: 0, resets: 0, tapped: null }),
+  init: () => ({ size: null, isMeasured: typeof ResizeObserver !== "undefined", isSeen: true, window: null, moving: null, drag: null, read: null, isRight: false, above: null, pressed: null, acted: 0, isTold: false, resets: 0, tapped: null }),
   update: ($, message) => {
     const { model, props } = $
     const state = stateOf(props, model, $.reads.group)
@@ -311,7 +313,8 @@ export const Plot = Html.component({
       const name = cells === undefined ? null : chart.series[laneAt(down)]!.name
       // Only a key that goes on to a row out of view takes the view with it. Nothing else about reading does.
       const next = canMove ? zoom?.along(scene, whole, position) : undefined
-      const step = next !== undefined ? choose(next, { read, isRight, above, acted: turn }) : $.evolve({ read, isRight, above, acted: turn })
+      const now = { read, isRight, above, acted: turn, isTold: false }
+      const step = next !== undefined ? choose(next, now) : $.evolve(now)
       return isRead && laneAt(model.read?.down) === laneAt(down)
         ? step
         : step.emit(PlotEvents.Read({ row: chart.rowAt(position), x, ...(name !== null && { name }) }))
@@ -384,7 +387,7 @@ export const Plot = Html.component({
       PressedKey: ({ key, shift }) => {
         if (key === "Escape") return stop()
         if (key === "Enter") return press(ownOf(chart, model) ?? now, null, cells === undefined ? null : model.read?.down ?? 0)
-        if (zoom !== undefined && key in zoom.keys) return choose(zoom.pressed(key, scene, whole, now === undefined ? (from + to) / 2 : chart.xs[now]!))
+        if (zoom !== undefined && key in zoom.keys) return choose(zoom.pressed(key, scene, whole, now === undefined ? (from + to) / 2 : chart.xs[now]!), { isTold: true })
         const [first, last] = Scenes.inView(scene)
         // On from the row that the keys read here, also when the pointer has read another chart since.
         const start = ownOf(chart, model) ?? now ?? lastOf(scene, model) ?? latestOf(scene)
@@ -409,6 +412,13 @@ export const Plot = Html.component({
     // A screen reader says the row that is read here, and not the one of another chart in the group.
     const resting = ownOf(chart, model) ?? position ?? lastOf(scene, model) ?? latestOf(scene)
     const said = resting === undefined ? undefined : resting === position ? reading : Scenes.read(scene, resting)
+    // On the page, the first drawing has no size yet, and only `area` can say it. A chart with no rows can do without.
+    let isThere = model.size !== null || !model.isMeasured || chart.isEmpty
+    if (!isThere) {
+      queueMicrotask(() => {
+        if (!isThere) throw new Error("Plot: put the drawing in the `area` that you get, or nobody can read it: area(h.div).children(…)")
+      })
+    }
     const near = reading === undefined || !isHere || model.read === null || (chart.series.length < 2 && cells === undefined) ? undefined : nearOf(scene, reading.position, model.read.across, model.read.down)
     return {
       /** What to draw. It is the same object until the chart, its size or its window changes, so pass it to `h.lazy`. */
@@ -436,8 +446,9 @@ export const Plot = Html.component({
       /** A button that shows all of x again. */
       reset: p.part("button", (button) => button.attr("type", "button").on("click", PlotMessage.PressedReset())),
       /** The element that is as large as the plot. */
-      area: p.part("div", (area) =>
-        follow(area, {
+      area: p.part("div", (area) => {
+        isThere = true
+        return follow(area, {
           zoom,
           isZoomed,
           from: scene.window.from,
@@ -453,11 +464,11 @@ export const Plot = Html.component({
             "aria-valuemin": said === undefined ? "0" : "1",
             "aria-valuemax": String(chart.length),
             "aria-valuenow": said === undefined ? "0" : String(said.position + 1),
-            "aria-valuetext": said === undefined
+            "aria-valuetext": (model.isTold && zoom ? `${zoom.markedOf(scene, scene.window).text}, ` : "") + (said === undefined
               ? chart.words.missing
               : cells !== undefined
               ? cells.said(said, chart.series[cells.laneOf(chart, model.read?.down ?? 0)]!)
-              : spokenOf(said, chart.words),
+              : spokenOf(said, chart.words)),
             "data-zoom": zoom && "",
             "aria-keyshortcuts": zoom && "+ - 0",
             "data-here": isHere ? "" : undefined,
@@ -476,7 +487,8 @@ export const Plot = Html.component({
                 ? PlotMessage.PressedKey({ key, shift })
                 : undefined,
             { preventDefault: true }
-          ))
+          )
+      })
     }
   }
 })

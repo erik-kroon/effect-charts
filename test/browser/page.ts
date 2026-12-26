@@ -278,6 +278,16 @@ const page = {
     const both = (h: Html.H<never>, key: string) => [Figure(h, { key: `${key} a`, props: { chart, label: `${key} a` } }), Figure(h, { key: `${key} b`, props: { chart: many, label: `${key} b` } })]
     launch(still((h) => h.div.children(h.div.class("usual").children(...both(h as never, "usual")), h.div.class("own").style(isByStyle ? Theme.variables(theme) : {}).children(...both(h as never, "own")))))
   },
+  /** A look of somebody who has forgotten `area`, or has it, or has no rows and says so. */
+  forgotten: (what: "forgotten" | "there" | "no rows") => {
+    const chart = Chart.make(what === "no rows" ? [] : [1, 2, 3], { x: Chart.number((at: number) => at), marks: [Chart.line({ name: "A", y: (at) => at })] })
+    launch(still((h) =>
+      Plot(h, { props: { chart, label: "own" }, view: ({ area, scene }) => {
+        const drawing = h.svg.attrs({ width: "100%", height: "100%" }).children(Draw.marks(h, scene))
+        return what === "there" ? area(h.div.class("ec-plot")).children(drawing) : h.div.class("own").children(what === "no rows" ? "Nothing yet" : drawing)
+      } })
+    ))
+  },
   /** Three marks, and the first has the third colour of the look by its variable, on a page that has set it or not. */
   borrowed: (isSet: boolean) => {
     if (isSet) style(":root { --chart-3: rgb(1, 2, 3) }")
