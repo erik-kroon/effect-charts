@@ -469,10 +469,12 @@ means something. Until the evening of 25 December 2026 ours were too high: React
 | 1 chart, one move of the pointer | 0.66 | **0.49** | 0.98 | 1.09 |
 | 20 linked charts, one move of the pointer | 3.7 | **2.7** | - | - |
 
-ECharts and Recharts are slower than all of these, by two to twenty times. This page said that uPlot is first because it draws on a
-canvas, then that it is not. Both were half of it: three bare lines are faster as SVG, 1.7 ms for 20 charts against 4.3 on a canvas. But a chart has words, names and
-a table around its lines, and as elements those alone take what uPlot takes for everything: see [a third pass](#a-third-pass-ten-times). Second is TanStack Charts for 20 charts on a page that has
-started nothing yet, by a little: that is open.
+ECharts and Recharts are slower than all of these, by two to twenty times.
+
+**uPlot is first for small charts, and it stays first.** It is not the canvas: three bare lines are faster as SVG, 1.7 ms for 20 charts against 4.3. It is what stands around the lines.
+Our words, names, buttons and table are elements, so that the keys, a screen reader, a search in the page and a server get at them, and those alone take a browser as long as
+uPlot takes for everything. Fewer of them win nothing, as [a third pass](#a-third-pass-ten-times) measured. To pass uPlot we would have to paint our words as it does, and then nobody could
+read them but with their eyes. So we stop here. Second for 20 charts on a page that has started nothing yet is TanStack Charts, by a little.
 
 **Size** of the same job with gzip, as Vite bundles it, without what the app has anyway: `node bench/rivals/sizes.mjs`. Our style sheet is 3.3
 KiB more, and that of uPlot 0.7.

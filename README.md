@@ -19,7 +19,8 @@ Charts for [`effect/ui`](https://effect.website). Fast enough for millions of va
 - **For everyone.** The keys go from row to row, and each is heard. With more rows than pixels they go in larger steps until you zoom in. There
   is a table too.
 - **No style in the HTML of a server,** and none in the page that a strict security policy refuses.
-- **For agents too.** The package has [a skill](skills/effect-charts/SKILL.md) that says which piece to use and what others got wrong.
+- **For agents too.** The package has [a skill](skills/effect-charts/SKILL.md) that says which piece to use and what others got wrong. A new agent made five charts from
+  these documents alone: all five compiled at the first run, and two were wholly right at the first look. On five tasks that the documents were tuned on, it was four.
 - 23 KiB with gzip for a finished chart of lines as Vite builds it, and 25 with every kind of mark. Zooming is 1.5 more, and limits with events 1.9. An app
   carries what it imports: a small one gets 24 KiB heavier with a chart of lines, 31 with a whole dashboard, or 2 before the page shows when it is
   [loaded on demand](docs/guide.md#server-security-and-speed). The style sheet is 3.6. No other package.
