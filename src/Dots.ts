@@ -10,6 +10,7 @@
  */
 import type { ColorOf, DotKind, Mark, MarkOptions } from "./Chart.ts"
 import { boxOf, isIn, margin, placeX, placeY, round } from "./internal/path.ts"
+import { tinted } from "./internal/tints.ts"
 import { inView } from "./Scene.ts"
 
 /** Each dot is a line of no length, for a pen with round ends. Dots on the same pixel are drawn once. */
@@ -70,4 +71,4 @@ export interface DotOptions<in A> extends Omit<MarkOptions<A>, "color"> {
   readonly color?: ColorOf<A>
 }
 
-export const dot = <A>(options: DotOptions<A>): Mark<A> => ({ kind: "dot", options, dots })
+export const dot = <A>(options: DotOptions<A>): Mark<A> => ({ kind: "dot", options, dots, code: { tinted } })

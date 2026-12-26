@@ -259,7 +259,7 @@
     .ec-names tr[data-near] th { color: var(--ec-ink); }
     .ec-ranking { width: 100%; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
     /* The page has its own heading. This one is for those who cannot see how near it is. */
-    .ec-names caption, .ec-ranking caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .ec-names caption, .ec-ranking caption, .ec-told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .ec-ranking th, .ec-ranking td { padding: 0.25rem 0; font-weight: 400; text-align: start; overflow-wrap: anywhere; }
     .ec-ranking td:nth-child(2) { width: 55%; padding-inline: 0.75rem; }
     .ec-ranking td:last-child { text-align: end; white-space: nowrap; }

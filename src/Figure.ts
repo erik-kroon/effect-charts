@@ -129,16 +129,16 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
   Html.component({
     name,
     props: FigureProps,
-    model: Schema.Struct({ isTableOpen: Schema.Boolean, hidden: Schema.Array(Schema.String), pointed: Schema.NullOr(Schema.String) }),
+    model: Schema.Struct({ isTableOpen: Schema.Boolean, hidden: Schema.Array(Schema.String), pointed: Schema.NullOr(Schema.String), isPressed: Schema.Boolean }),
     message: FigureMessage,
     events: PlotEvents
   }).make({
-    init: () => ({ isTableOpen: false, hidden: [], pointed: null }),
+    init: () => ({ isTableOpen: false, hidden: [], pointed: null, isPressed: false }),
     update: {
       EmittedPlot: ($, { event }) => $.emit(event),
       ToggledTable: ($, { isOpen }) => $.evolve({ isTableOpen: isOpen }),
       PressedName: ($, { isMore, name }) =>
-        $.evolve({ hidden: hiddenAfter($.props.chart.all.map((each) => each.name), $.props.chart.without($.model.hidden).hidden, name, isMore) }),
+        $.evolve({ isPressed: true, hidden: hiddenAfter($.props.chart.all.map((each) => each.name), $.props.chart.without($.model.hidden).hidden, name, isMore) }),
       PointedAtName: ($, { name }) => $.evolve({ pointed: name })
     },
     // Only what `Plot` draws is drawn again when the pointer moves. The names and the table stand outside it.
@@ -151,7 +151,7 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
       const { chart, label } = props
       const { notes, words, y } = chart
       // New data can have other marks than the ones that a person has hidden.
-      const { hidden } = chart.without(model.hidden)
+      const { hidden, series } = chart.without(model.hidden)
       const lit = pointed !== null && !hidden.includes(pointed) ? pointed : undefined
       const around: Around = {
         chart, hidden, label, values, isOpen: isTableOpen,
@@ -167,6 +167,8 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
       const names = typeof legend === "function" ? legend : legend === false || (!Draw.hasLegend(chart, values) && legend === undefined) ? undefined : own.legend
       return h.div.class(fills ? "ec-figure ec-fills" : "ec-figure").attr("data-legend", typeof legend === "string" ? legend : undefined).children(
         ...roundOf(names),
+        // A press on a name changes the others, and those who cannot see that have to hear it.
+        names !== undefined && chart.all.length > 1 && h.p.class("ec-told").attr("role", "status").children(model.isPressed && series.map(({ name }) => name).join(", ")),
         y.name !== undefined && h.p.class("ec-unit").children(y.name),
         Plot(h, {
           props: { ...props, hidden },

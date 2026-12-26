@@ -29,6 +29,9 @@ import { below } from "./internal/path.ts"
 import { isMeaning, tonesFor } from "./internal/style.ts"
 import type { Span, Stacked } from "./internal/stacks.ts"
 import { stacked } from "./internal/stacks.ts"
+import type { Read } from "./internal/ranges.ts"
+import { ranged } from "./internal/ranges.ts"
+import { tinted } from "./internal/tints.ts"
 import type { Format, Write } from "./Format.ts"
 import { formatOf } from "./Format.ts"
 import type { Every, YScale } from "./Scale.ts"
@@ -192,6 +195,8 @@ export interface Mark<in A> {
 /** What draws a mark. It comes with the mark, so that a chart does not carry the code of marks that it does not have. */
 export interface Code {
   readonly stacked?: typeof stacked
+  readonly ranged?: typeof ranged
+  readonly tinted?: typeof tinted
   readonly area?: typeof path.area
   readonly bars?: { readonly inkOf: typeof inkOf; readonly slotsOf: typeof slotsOf; readonly draw: typeof path.bars }
   /** For the rows of a heatmap, where the pointer and the keys go up and down too. `down` is from 0 to 1. */
@@ -205,8 +210,8 @@ export interface Code {
 }
 
 const areaCode: Code = { stacked, area: path.area }
-const bandCode: Code = { area: path.area }
-const barCode: Code = { stacked, bars: { inkOf, slotsOf, draw: path.bars } }
+const bandCode: Code = { area: path.area, ranged }
+const barCode: Code = { stacked, tinted, bars: { inkOf, slotsOf, draw: path.bars } }
 
 /** How dots are drawn and found. It comes with the mark, from `Dots`, so that a chart with no dots does not carry it. */
 export interface DotKind {
@@ -333,14 +338,14 @@ export interface Series {
   readonly round: number
   readonly dash: boolean | string
   /** How thick its line is, or a bar at most. */
-  readonly width: number | undefined
-  readonly radius: number | undefined
-  readonly strength: number | undefined
+  readonly width?: number
+  readonly radius?: number
+  readonly strength?: number
   readonly paint: ReadonlyArray<Paint>
   /** For a mark with colours for its rows: which one each row has, from 1, and the mark in each of them. 0 is its own colour. */
-  readonly tints: { readonly of: Uint16Array; readonly series: ReadonlyArray<Series> } | undefined
+  readonly tints?: { readonly of: Uint16Array; readonly series: ReadonlyArray<Series> }
   readonly curve: Curve
-  readonly stack: string | undefined
+  readonly stack?: string | undefined
   /** What a person reads. */
   readonly values: Column
   /** Where the mark starts and ends on y, as places on the scale. For a line, both are its values. */
@@ -504,8 +509,6 @@ const day = 24 * hour
 const isOfDays = (every: Every | undefined): boolean =>
   typeof every === "number" ? every >= day : every !== "hour" && every !== "minute" && every !== "second"
 
-const orBelow = (place: number): number => (place === place ? place : below)
-
 type Fields = Omit<Chart, "length" | "isEmpty" | "without">
 
 /** A chart that is ready to be drawn. Make one with `make`. */
@@ -656,7 +659,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const length = xs.length
   const rowOf = (position: number) => (order === undefined ? position : order[position]!)
 
-  const readColumn = (from: Values<A>, name: string, estimate: Estimate<A> | undefined) => {
+  const readColumn = (from: Values<A>, name: string, estimate?: Estimate<A>): Read => {
     if (from instanceof Float64Array && order === undefined && estimate === undefined) {
       return { ...cleaned(checkLength(from, rows.length, `"${name}"`)), absent: undefined, estimated: undefined }
     }
@@ -676,17 +679,9 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     }
     return { values, unknown, absent, estimated, extent: extent(values, [0, length]) }
   }
-  const read = marks.map(({ options: { estimate, low, name, y } }) => {
+  const read = marks.map(({ code, options: { estimate, low, name, y } }) => {
     const all = readColumn(y, name, estimate)
-    if (low === undefined) return { ...all, low: undefined }
-    // A range with one end that nobody knows is not known. A column of the caller stays as it is.
-    const other = readColumn(low, name, undefined)
-    const isKnown = (i: number) => all.values[i] === all.values[i] && other.values[i] === other.values[i]
-    const values = all.values.map((value, i) => (isKnown(i) ? value : NaN))
-    const lows = other.values.map((value, i) => (isKnown(i) ? value : NaN))
-    let unknown = 0
-    values.forEach((value, i) => value !== value && all.absent?.[i] !== 1 && unknown++)
-    return { ...all, values, unknown, extent: extent(values, [0, length]), low: { values: lows, extent: extent(lows, [0, length]) } }
+    return low === undefined ? all : code!.ranged!(all, readColumn(low, name), scale)
   })
 
   // On a scale of its own, a mark is drawn at the place of each value, and a bar stands on the floor of the plot.
@@ -709,49 +704,35 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const fine = spread > 0 ? spread / 100 : undefined
   const format: Format = y.format === undefined ? { write: (value, exactness) => numberText(locale, exactness?.fine === 0 ? 1e-12 : exactness?.fine)(value) } : formatOf(y.format)
 
-  // The colours that rows have are found once, so that what is drawn, read and pressed has the same.
-  const tints = marks.map(({ options: { color } }) => {
-    if (typeof color !== "function") return undefined
-    const all: Array<string> = []
-    const of = Uint16Array.from(xs, (_, position) => {
-      const own = rowOf(position) < 0 ? undefined : color(rows[rowOf(position)]!, rowOf(position))
-      return own === undefined ? 0 : (all.includes(own) ? all.indexOf(own) : all.push(own) - 1) + 1
-    })
-    return { of, all }
-  })
+  const tints = marks.map(({ code, options: { color } }) =>
+    typeof color === "function" ? code!.tinted!(length, (position) => (rowOf(position) < 0 ? undefined : color(rows[rowOf(position)]!, rowOf(position)))) : undefined)
   const colors = marks.map(({ options: { color } }) => (typeof color === "function" ? undefined : color))
   const tones = tonesFor(colors, tints.some((each) => each?.all.some(isMeaning)))
   const series = marks.map(({ code, dots, kind, options }, index): Series => {
     const { low, ...own } = read[index]!
     const { estimated, values } = own
-    const { curve = "straight", dash = false, estimate, name, paint = [], radius, stack, strength, text, width } = options
+    const { estimate, low: _, text, y: __, ...look } = options
     const tint = tints[index]
     const made: Series = {
+      dash: false,
+      paint: [],
+      curve: "straight",
+      ...look,
       kind,
       dots,
       code,
-      name,
       estimateName: estimate?.name,
       color: colors[index],
       ...tones[index]!,
-      dash,
-      width,
-      radius,
-      strength,
-      paint,
-      tints: undefined,
-      curve,
-      stack,
       ...own,
       ...placed[index]!,
       ...spans[index]!,
-      // The lower end of a range can be zero, which a scale of tens does not have. The range then goes on below the plot.
-      ...(low !== undefined && { low: scale === undefined ? low.values : low.values.map((value) => (value === value ? orBelow(scale.place(value)) : NaN)) }),
+      ...(low !== undefined && { low: low.places }),
       parts: partsOf(estimated, length),
       textAt: (position) => {
         const value = values[position]!
         const from = low?.values[position]
-        if (value !== value || from !== from) return words.missing
+        if (value !== value) return words.missing
         const row = rowOf(position)
         if (text !== undefined) return text(rows[row]!, row)
         return (from === undefined ? "" : `${format.write(from, { fine })} – `) + format.write(value, { fine })
