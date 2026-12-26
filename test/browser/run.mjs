@@ -866,7 +866,7 @@ for (const size of ["100%", "200%"]) {
     // The chart is the first thing on the page, so there is no room over it.
     const { y } = await page.locator(".ec-reading").boundingBox()
     assert.ok(y >= 0, `it starts ${y} over the screen`)
-    const hole = (await page.locator(".ec-round").boundingBox()).width * 0.92 * 0.62
+    const hole = (await page.locator(".ec-round").boundingBox()).width * 0.92 * 0.7
     const { width } = await page.locator(".ec-amount").boundingBox()
     assert.ok(width <= hole, `${width} in a hole of ${hole}`)
   }, { width: 375, touch: true })

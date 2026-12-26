@@ -65,7 +65,7 @@
   .ec-figure [data-tone="warning"] { color: var(--ec-warning); }
   .ec-figure [data-tone="good"] { color: var(--ec-good); }
 
-  .ec-pie { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
+  .ec-pie { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1rem 1.5rem; }
   .ec-narrows { container: ec-narrows / inline-size; }
   .ec-spark { display: inline-block; vertical-align: middle; }
   @media (hover: hover) { .ec-figure:is(:hover, :focus-within) .ec-reset[data-linked] { opacity: 1; } }
@@ -223,12 +223,15 @@
     .ec-round svg { display: block; }
     .ec-round:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 4px; }
     .ec-slice { fill: currentColor; stroke: var(--ec-surface); stroke-width: 1.5px; stroke-linejoin: round; transition: opacity 120ms ease; }
+    .ec-table tr > :last-child { padding-inline-end: 0; }
+    .ec-table tbody tr:last-child > * { border: 0; }
     .ec-slice[data-faded] { opacity: 0.35; }
     /* The words in a ring grow with it, and not with the letters of the page. They would else go out of the hole. */
     .ec-round svg { font-size: 12px; }
     .ec-amount { fill: var(--ec-ink); font-weight: 600; }
-    .ec-names { flex: 1 1 12rem; }
-    .ec-names .ec-sample { margin-inline-end: 0.5rem; }
+    .ec-names { flex: 1 1 10rem; }
+    .ec-names .ec-sample { margin-inline-end: 0.5rem; vertical-align: -1px; }
+    .ec-names td + td { color: var(--ec-quiet); }
     .ec-names tr[data-near] th { color: var(--ec-ink); }
     .ec-ranking { width: 100%; border-collapse: collapse; color: var(--ec-ink); font-variant-numeric: tabular-nums; }
     /* The page has its own heading. This one is for those who cannot see how near it is. */
@@ -247,9 +250,9 @@
     .ec-open:focus-visible::after { outline: 2px solid var(--ec-focus); outline-offset: -1px; border-radius: 0.25rem; }
     /* On a phone: the name and the amount on one line, and the bar under them. */
     @container ec-narrows (max-width: 26rem) {
-      .ec-ranking tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-block: 0.25rem; }
+      .ec-ranking tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; padding-bottom: 0.75rem; }
       .ec-ranking th, .ec-ranking td { padding: 0; }
-      .ec-ranking td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; width: auto; padding: 0.125rem 0 0; }
+      .ec-ranking td:nth-child(2) { grid-row: 2; grid-column: 1 / -1; width: auto; padding: 0.25rem 0 0; }
     }
 
     /* A heatmap */
