@@ -166,6 +166,7 @@ const breaks = [
   ["the ninth mark looks like the first", "src/internal/style.ts", `"data-round": round === 0 ? undefined : String(Math.min(round, 3))`, `"data-round": undefined`],
   ["what is missing can hardly be seen", "src/internal/style.ts", "hatchingOpacity = 0.72", "hatchingOpacity = 0.5"],
   ["an image has other colours than the page", "src/internal/style.ts", `"#297ae3", "#e76a38"`, `"#297ae3", "#ff6a38"`],
+  ["a dot can hardly be seen", "src/Draw.ts", "dotOf(isEstimate, isDense) : 6) })", `dotOf(isEstimate, isDense) : 6), "stroke-opacity": "0.5" })`],
   // What the second round found.
   ["an incident does not say its name", "src/Scene.ts", "chart.periods.filter(({ from, to }) => isSaidAt(scene, position, from, to))", "chart.periods.filter(({ from }) => from !== from)"],
   ["an image does not say what happened", "src/Svg.ts", "tag(\"g\", { transform: `translate(0 ${-head})` }, happened.names),", ""],
