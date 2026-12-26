@@ -183,18 +183,18 @@ export const rules = <M>(h: Html.H<M>, scene: Scene) =>
     )
   )
 
-/** A line where each thing happened, with a mark at the top, and its name where there is room. A number says how many stand together. */
+/** A line where each thing happened, with a mark over the plot, and its name where there is room. A number says how many stand together. */
 export const events = <M>(h: Html.H<M>, scene: Scene) =>
   h.g.key("events").children(
     scene.events.map(({ events, isLeft, place, words }) =>
       h.g.key(String(events[0]!.at)).class("ec-event").attrs({ ...colored(events[0]!.event.color), "data-event": events[0]!.event.name })
         .children(
-          h.line.attrs({ ...upright(place), stroke: "currentColor", "stroke-opacity": "0.6", "stroke-dasharray": "2 2" }),
-          h.circle.attrs({ cx: at(place), cy: "0%", r: events.length > 1 ? "7" : "3.5", fill: "currentColor" }),
+          h.line.attrs({ ...upright(place), y1: "-8", stroke: "currentColor", "stroke-opacity": "0.6", "stroke-dasharray": "2 2" }),
+          h.circle.attrs({ cx: at(place), cy: "-8", r: events.length > 1 ? "7" : "3.5", fill: "currentColor" }),
           events.length > 1 &&
-            h.svgText.attrs({ x: at(place), y: "0%", dy: "0.33em", "text-anchor": "middle", fill: "Canvas", "font-size": "10" }).children(String(events.length)),
+            h.svgText.attrs({ x: at(place), y: "-8", dy: "0.33em", "text-anchor": "middle", fill: "Canvas", "font-size": "10" }).children(String(events.length)),
           words !== undefined &&
-            h.svgText.class("ec-note").attrs({ x: at(place), dx: isLeft ? "-8" : "8", y: "0%", dy: "0.35em", "text-anchor": isLeft ? "end" : "start", fill: "currentColor", "font-size": "12" }).children(words)
+            h.svgText.class("ec-note").attrs({ x: at(place), dx: isLeft ? "-8" : "8", y: "-8", dy: "0.35em", "text-anchor": isLeft ? "end" : "start", fill: "currentColor", "font-size": "12" }).children(words)
         )
     )
   )

@@ -80,7 +80,7 @@
     .ec-plot { border-radius: 2px; outline: none; -webkit-tap-highlight-color: transparent; }
     .ec-plot:focus-visible {
       outline: 2px solid var(--ec-focus);
-      outline-offset: 6px;
+      outline-offset: 4px;
     }
 
     /* The marks. How strong and how thick they are stands in their attributes, which any rule here goes before. A line with a width of its
