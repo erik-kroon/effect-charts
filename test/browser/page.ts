@@ -16,8 +16,11 @@ export type Name = keyof typeof charts
 
 const app = () => document.getElementById("app")!
 
-/** How much of a line looks different when only the points that matter are drawn, at a number of screen pixels for each pixel. */
-const difference = (kind: "walk" | "noise" | "spikes" | "gaps", ratio: number, n = 20_000) => {
+/**
+ * How much of a line looks different when only the points that matter are drawn, at a number of screen pixels for each pixel. With `finer`, each
+ * of those is the mean of that many times as many on each side, so that how a browser smooths an edge does not count.
+ */
+const difference = (kind: "walk" | "noise" | "spikes" | "gaps", ratio: number, n = 20_000, finer = 1) => {
   const [width, height] = [400, 200]
   let walk = 0
   const ys = Float64Array.from({ length: n }, (_, i) => {
@@ -41,25 +44,32 @@ const difference = (kind: "walk" | "noise" | "spikes" | "gaps", ratio: number, n
     }
   })
   const paint = (d: string) => {
-    const canvas = new OffscreenCanvas(width * ratio, height * ratio)
+    const canvas = new OffscreenCanvas(width * ratio * finer, height * ratio * finer)
     const context = canvas.getContext("2d")!
-    context.scale(ratio, ratio)
+    context.scale(ratio * finer, ratio * finer)
     context.lineWidth = 2
     context.lineJoin = context.lineCap = "round"
     context.stroke(new Path2D(d))
-    return context.getImageData(0, 0, canvas.width, canvas.height).data
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    const inks = new Float64Array(width * ratio * height * ratio)
+    for (let i = 0; i < data.length / 4; i++) {
+      const across = Math.floor((i % canvas.width) / finer)
+      const down = Math.floor(i / canvas.width / finer)
+      inks[down * width * ratio + across]! += data[i * 4 + 3]! / finer ** 2
+    }
+    return inks
   }
   const [one, other] = [paint(full), paint(path.line(xs, ys, [0, n], view, "straight").line)]
   let inked = 0
   let different = 0
   let furthest = 0
-  for (let i = 3; i < one.length; i += 4) {
+  for (let i = 0; i < one.length; i++) {
     const by = Math.abs(one[i]! - other[i]!)
     if (one[i]! > 0 || other[i]! > 0) inked++
     if (by > 64) different++
     furthest = Math.max(furthest, by)
   }
-  return { different: different / inked, furthest }
+  return { different: different / inked, furthest: Math.round(furthest) }
 }
 
 const boxes = () =>

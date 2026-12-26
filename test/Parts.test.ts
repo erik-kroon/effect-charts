@@ -169,6 +169,15 @@ describe("a paint", () => {
       assert.deepStrictEqual(yield* of({ which: ({ value }) => value > 2, text: ({ value }, { series }) => `${series.name} ${value}!` }), ["A 5!", "A 3!"])
     }))
 
+  it.effect("leaves a value out that is wider than the plot", () =>
+    Effect.gen(function*() {
+      const chart = Chart.make([1, 2, 3], { x, marks: [Chart.line({ ...a, paint: [Paint.labels({ text: ({ value }) => (value === 2 ? "a very long story about the second value" : "ok") })] })] })
+      const html = yield* htmlOf({ chart, size: { width: 150, height: 100 } })
+      assert.include(html, ">ok</text>")
+      assert.notInclude(html, "long story</text>")
+      assert.notInclude(html, "second value</text>")
+    }))
+
   const Numbers = Schema.Array(Schema.Finite.check(Schema.isBetween({ minimum: -1e6, maximum: 1e6 }))).check(Schema.isMinLength(1), Schema.isMaxLength(60))
   it.effect.prop("never writes two values on each other, or outside", [Numbers, Schema.Literals([200, 640]), Schema.Literals(["bar", "line"])], ([values, width, kind]) =>
     Effect.gen(function*() {
@@ -188,7 +197,8 @@ describe("a line and an area", () => {
     Effect.gen(function*() {
       const chart = Chart.make([1, 2], { x, marks: [Chart.line({ ...a, dash: "2 6" }), Chart.area({ ...b, strength: 0.8 })] })
       for (const drawn of [yield* htmlOf({ chart }), Svg.chart(chart, { title: "T" })]) {
-        assert.include(drawn, `stroke-dasharray="2 6"`)
+        // The line itself, and the sample beside its name.
+        assert.strictEqual(drawn.split(`stroke-dasharray="2 6"`).length - 1, 2)
         assert.include(drawn, `fill-opacity="0.8"`)
       }
       assert.match(yield* htmlOf({ chart }), /class="ec-area"[^>]*data-own/)
