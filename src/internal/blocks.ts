@@ -111,10 +111,11 @@ export const extent = (ys: Column, [first, last]: Range): readonly [number, numb
   return low <= high ? [low, high] : undefined
 }
 
-/** Where a value stands in a block. An app can have written over it since, and a search with no end would stop the page. */
-export const placeIn = (ys: Column, block: number, value: number): number => {
-  const start = block << shift
+/** Where a value stands among the ones of a unit. An app can have written over it since, and a search with no end would stop the page. */
+export const placeIn = (ys: Column, unit: number, by: number, value: number): number => {
+  const start = unit << by
+  const end = (unit + 1) << by
   let i = start
-  while (i < start + size && ys[i] !== value) i++
-  return i < start + size ? i : start
+  while (i < end && ys[i] !== value) i++
+  return i < end ? i : start
 }

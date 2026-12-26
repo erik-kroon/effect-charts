@@ -1,7 +1,6 @@
 // The hot loops: columns of numbers in, SVG paths out. A path never has more corners than the pixels can show, so a million
 // points draw as fast as a thousand. Nothing here makes an object for a point, and nothing here knows the page.
 
-import type { Blocks } from "./blocks.ts"
 import { blocksOf, placeIn, shift, size } from "./blocks.ts"
 import * as ink from "./ink.ts"
 
@@ -183,7 +182,6 @@ const tracerOf = (xs: Column, ys: Column, view: View) => {
   let started = -1
   let latest = -1
   return {
-    latest: () => latest,
     go: (i: number) => {
       if (i === latest) return
       if (started < 0) started = i
@@ -207,49 +205,31 @@ const tracerOf = (xs: Column, ys: Column, view: View) => {
 const pastEdge = ({ fromX, toX }: View): number => toX + (toX - fromX) * 1e-9
 
 /**
- * The same with so many points that whole blocks of them stand in each column. A column then starts where a block does, which moves its edge by
- * less than a hundredth of a pixel, and no value is read but the ones that are drawn.
+ * How the values of a column are read: one by one, or in blocks when so many of them stand in each part of a pixel that it is faster. A unit is then
+ * 32 values, of which the lowest and the highest are known. `by` is how many values it has, as a power of two.
  */
-const wideLine = (xs: Column, ys: Column, [first, last]: Range, view: View, { high, low }: Blocks): Line => {
-  const { fromX, toX, width } = view
-  const across = (width * parts) / (toX - fromX)
-  const { end, go, take } = tracerOf(xs, ys, view)
-  /** The ends of a column can be values that nobody knows. */
-  const goKnown = (i: number) => ys[i] === ys[i] && go(i)
-  const count = Math.min(low.length, Math.ceil(last / size))
-  let block = first >> shift
-  while (block < count) {
-    const start = block << shift
-    const edge = fromX + (Math.floor((xs[start]! - fromX) * across) + 1) / across
-    let lowest = Infinity
-    let highest = -Infinity
-    let one = -1
-    let other = -1
-    for (; block < count && (block << shift === start || xs[block << shift]! < edge); block++) {
-      if (low[block]! < lowest) {
-        lowest = low[block]!
-        one = block
-      }
-      if (high[block]! > highest) {
-        highest = high[block]!
-        other = block
-      }
-    }
-    // Nobody knows a value of this column.
-    if (one < 0) {
-      end()
-      continue
-    }
-    const [lowAt, highAt] = [placeIn(ys, one, lowest), placeIn(ys, other, highest)]
-    // The last value of a column stands right beside the first one of the next, so one of them is enough.
-    goKnown(start)
-    go(Math.min(lowAt, highAt))
-    go(Math.max(lowAt, highAt))
+const unitsOf = (ys: Column, [first, last]: Range, { width }: View): { readonly by: number; readonly low: Column; readonly high: Column } => {
+  const blocks = last - first > 2 * size * width * parts ? blocksOf(ys) : undefined
+  return blocks === undefined ? { by: 0, low: ys, high: ys } : { by: shift, low: blocks.low, high: blocks.high }
+}
+
+/**
+ * Goes from one column of pixels to the next, and gives back the first row that no unit has. With units of 32 values a column starts where one of them
+ * does, which moves its edge by less than a hundredth of a pixel.
+ */
+const eachColumn = (xs: Column, [first, last]: Range, view: View, by: number, visit: (from: number, to: number, column: number) => void): number => {
+  const columns = view.width * parts
+  const across = columns / (view.toX - view.fromX)
+  const count = Math.min(xs.length >> by, Math.ceil(last / (1 << by)))
+  for (let unit = first >> by; unit < count;) {
+    const column = Math.floor((xs[unit << by]! - view.fromX) * across)
+    const edge = column === columns - 1 ? pastEdge(view) : view.fromX + (column + 1) / across
+    let next = unit + 1
+    while (next < count && xs[next << by]! < edge) next++
+    visit(unit, next, column)
+    unit = next
   }
-  // What is left over after the last block.
-  for (let i = count << shift; i < last; i++) goKnown(i)
-  end()
-  return take()
+  return count << by
 }
 
 /**
@@ -257,51 +237,43 @@ const wideLine = (xs: Column, ys: Column, [first, last]: Range, view: View, { hi
  * the ones that decide which pixels a line covers. The points stay where they are, and are not moved to the middle of the
  * column: that would change how one pixel in six looks.
  *
- * A gap ends the line only when it is as wide as a column. A narrower one cannot be seen in a line, and a million of them would
- * make a path that no browser can draw.
+ * A gap ends the line only when a whole column has no value that anyone knows. A narrower one cannot be seen in a line, and a million
+ * of them would make a path that no browser can draw.
  */
-const denseLine = (xs: Column, ys: Column, [first, last]: Range, view: View): Line => {
-  const { fromX, toX, width } = view
-  const columns = width * parts
-  const across = columns / (toX - fromX)
-  const blocks = manyFor(ys, first, last, columns)
-  if (blocks !== undefined) return wideLine(xs, ys, [first, last], view, blocks)
-  const { end, go, latest, take } = tracerOf(xs, ys, view)
-  let i = first
-  // The inner loop is the hot one. Its variables are its own: one that a function shares makes it several times slower.
-  while (i < last) {
-    const y = ys[i]!
-    if (y !== y) {
-      i++
-      continue
+const denseLine = (xs: Column, ys: Column, range: Range, view: View): Line => {
+  const { by, high, low } = unitsOf(ys, range, view)
+  const { end, go, take } = tracerOf(xs, ys, view)
+  /** The ends of a column can be values that nobody knows. */
+  const goKnown = (i: number) => ys[i] === ys[i] && go(i)
+  const rest = eachColumn(xs, range, view, by, (from, to) => {
+    let lowest = Infinity
+    let highest = -Infinity
+    let one = -1
+    let other = -1
+    for (let unit = from; unit < to; unit++) {
+      const a = low[unit]!
+      const b = high[unit]!
+      // NaN is never less or more.
+      if (a < lowest) {
+        lowest = a
+        one = unit
+      }
+      if (b > highest) {
+        highest = b
+        other = unit
+      }
     }
-    const before = latest()
-    if (before >= 0 && before !== i - 1 && (xs[i]! - xs[before]!) * across >= 1) end()
-    const column = Math.floor((xs[i]! - fromX) * across)
-    const edge = column === columns - 1 ? pastEdge(view) : fromX + (column + 1) / across
-    const start = i
-    let low = i
-    let high = i
-    let lowest = y
-    let highest = y
-    let known = i
-    for (i++; i < last && xs[i]! < edge; i++) {
-      const next = ys[i]!
-      if (next < lowest) {
-        lowest = next
-        low = i
-      } else if (next > highest) {
-        highest = next
-        high = i
-      } else if (next !== next) continue
-      known = i
-    }
+    // Nobody knows a value of this column.
+    if (one < 0) return end()
+    const [lowAt, highAt] = [placeIn(ys, one, by, lowest), placeIn(ys, other, by, highest)]
     // From left to right, so that one that is two of them is drawn once.
-    go(start)
-    go(Math.min(low, high))
-    go(Math.max(low, high))
-    go(known)
-  }
+    goKnown(from << by)
+    go(Math.min(lowAt, highAt))
+    go(Math.max(lowAt, highAt))
+    // Of very many values, the last one stands right beside the first one of the next column, so one of them is enough.
+    if (by === 0) goKnown(to - 1)
+  })
+  for (let i = rest; i < range[1]; i++) goKnown(i)
   end()
   return take()
 }
@@ -437,26 +409,10 @@ export const line = (xs: Column, ys: Column, range: Range, view: View, curve: Cu
   return { line: ink.take(), alone }
 }
 
-/** The blocks of a column, when so many of its values stand in each part of a pixel that it is faster to use them. */
-const manyFor = (ys: Column, first: number, last: number, columns: number): Blocks | undefined => (last - first > 2 * size * columns ? blocksOf(ys) : undefined)
-
-/** The first index from `low` up to `high` whose place is not before `edge`. */
-const until = (xs: Column, edge: number, low: number, high: number): number => {
-  while (low < high) {
-    const middle = (low + high) >>> 1
-    if (xs[middle]! < edge) low = middle + 1
-    else high = middle
-  }
-  return low
-}
-
-/** The space between two columns of numbers, for more points than there is room for: one step for each column. */
-const denseArea = (xs: Column, low: Column, high: Column, [first, last]: Range, view: View): string => {
-  const { fromX, height, toX, width } = view
-  const columns = width * parts
-  const across = columns / (toX - fromX)
+/** The space between two columns of numbers, for more points than there is room for: one step for each column of pixels. */
+const denseArea = (xs: Column, low: Column, high: Column, range: Range, view: View): string => {
+  const { height, toX, width } = view
   const place = (value: number) => Math.max(-margin, Math.min(height + margin, placeY(view, value)))
-  const [lows, highs] = [manyFor(low, first, last, columns), manyFor(high, first, last, columns)]
   // The lower edge is drawn on the way back, so it waits here: which column, and how low.
   let back: Array<number> = []
   const end = () => {
@@ -467,45 +423,36 @@ const denseArea = (xs: Column, low: Column, high: Column, [first, last]: Range, 
     if (back.length > 0) ink.close()
     back = []
   }
-  let i = first
-  // The rows on each side of the plot are here for the lines. A step of an area there would not be seen.
-  while (i < last && xs[i]! < fromX) i++
-  while (i < last && xs[i]! <= toX) {
-    const at = Math.min(Math.floor((xs[i]! - fromX) * across), columns - 1)
-    const edge = at === columns - 1 ? pastEdge(view) : fromX + (at + 1) / across
-    // With blocks to go over, where the column ends has to be known first.
-    const stop = lows === undefined ? last : until(xs, edge, i + 1, last)
-    let from = Infinity
-    let foot = -Infinity
-    let top = -Infinity
-    do {
-      if (lows !== undefined && highs !== undefined && (i & (size - 1)) === 0 && i + size <= stop) {
-        const block = i >> shift
-        from = Math.min(from, lows.low[block]!, highs.low[block]!)
-        foot = Math.max(foot, lows.high[block]!)
-        top = Math.max(top, highs.high[block]!)
-        i += size
-        continue
+  const draw = (one: ReturnType<typeof unitsOf>, other: ReturnType<typeof unitsOf>, some: Range) =>
+    eachColumn(xs, some, view, one.by, (from, to, column) => {
+      // The rows on each side of the plot are here for the lines. A step of an area there would not be seen.
+      if (column < 0 || xs[from << one.by]! > toX) return
+      let foot = Infinity
+      let middle = -Infinity
+      let top = -Infinity
+      for (let unit = from; unit < to; unit++) {
+        const a = one.low[unit]!
+        const b = other.low[unit]!
+        const c = one.high[unit]!
+        const d = other.high[unit]!
+        // NaN is never less or more.
+        if (a < foot) foot = a
+        if (b < foot) foot = b
+        if (c > middle) middle = c
+        if (d > top) top = d
       }
-      // NaN is never less or more.
-      const a = low[i]!
-      const b = high[i]!
-      if (a < from) from = a
-      if (b < from) from = b
-      if (a > foot) foot = a
-      if (b > top) top = b
-      i++
-    } while (i < stop && (lows !== undefined || xs[i]! < edge))
-    // Nobody knows a value of this column.
-    if (top < from) {
-      end()
-      continue
-    }
-    if (back.length === 0) ink.move(at / parts, place(Math.max(foot, top)))
-    else ink.lineTo(at / parts, place(Math.max(foot, top)))
-    ink.aside(1 / parts)
-    back.push(at, place(from))
-  }
+      // Nobody knows a value of this column.
+      if (top < foot) return end()
+      const at = Math.min(column, width * parts - 1) / parts
+      const y = place(Math.max(middle, top))
+      if (back.length === 0) ink.move(at, y)
+      else ink.lineTo(at, y)
+      ink.aside(1 / parts)
+      back.push(at * parts, place(foot))
+    })
+  const rest = draw(unitsOf(low, range, view), unitsOf(high, range, view), range)
+  // What is left over after the last block, one by one.
+  if (rest < range[1]) draw({ by: 0, low, high: low }, { by: 0, low: high, high }, [rest, range[1]])
   end()
   return ink.take()
 }

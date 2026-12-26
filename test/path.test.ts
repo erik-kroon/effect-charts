@@ -52,12 +52,13 @@ describe("a line with more points than pixels", () => {
     assert.isAtMost(lengthOf(1_000_000) / lengthOf(100_000), 1.05)
   })
 
-  it("has a path that does not grow with its gaps, at any number of rows", () => {
+  it("is one line over gaps that nobody can see, which does not grow with them, at any number of rows", () => {
     // 60,000 rows are read one by one, and more are read in blocks.
     for (const rows of [10_000, 60_000, 200_000, 1_000_000]) {
       const lengthOf = (every: number) => {
         const ys = Float64Array.from({ length: rows }, (_, i) => (i % every === 0 ? NaN : Math.sin(i) * 900))
         const { alone, line } = path.line(indexes(rows), ys, [0, rows], { ...viewOf(rows), width: 600 }, "straight")
+        assert.strictEqual(line.split("M").length - 1, 1, `${rows} rows, with a gap at every ${every}`)
         return line.length + alone.length
       }
       assert.isAtMost(lengthOf(10) / lengthOf(rows), 1.1, `${rows} rows`)
