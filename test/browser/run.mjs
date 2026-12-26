@@ -444,6 +444,19 @@ if ((process.env.BROWSER ?? "chromium") === "chromium") await check("thousands o
   assert.ok(after - before < 1_000_000, `${before} became ${after}`)
 })
 
+await check("a plot that is gone hears nothing more", async (page, plot) => {
+  await page.evaluate(() => window.page.turning())
+  for (let turn = 0; turn < 3; turn++) {
+    await plot.waitFor()
+    const { all, open } = await page.evaluate(() => window.page.listening())
+    assert.ok(open > 0 && open === all / (turn + 1), `${open} of ${all}`)
+    await page.locator(".turn").click()
+    await plot.waitFor({ state: "detached" })
+    await soon(async () => assert.equal((await page.evaluate(() => window.page.listening())).open, 0))
+    await page.locator(".turn").click()
+  }
+})
+
 await check("a chart with no rows says so", async (page) => {
   await page.evaluate(() => window.page.mountEmptyRows())
   await page.getByText("No data").waitFor()

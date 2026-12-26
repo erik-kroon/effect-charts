@@ -108,6 +108,15 @@ const Live = Html.component({ name: "Live", model: Schema.Number, message: Schem
   view: (h, from) => h.div.children(h.button.class("next").on("click", "ClickedNext").children("Next"), Figure(h, { props: { chart: hundred(from), label: "live" } }))
 })
 
+/** A chart that each press takes away, or brings back. */
+const Turn = Html.component({ name: "Turn", model: Schema.Boolean, message: Schema.Literal("ClickedTurn") }).make({
+  init: () => true,
+  update: ($) => !$.model,
+  view: (h, isThere) => h.div.children(h.button.class("turn").on("click", "ClickedTurn").children("Turn"), isThere && Figure(h, { props: { chart: hundred(0), label: "turn" } }))
+})
+/** What ends each listener that a chart has put on the window or the document. */
+const listening: Array<AbortSignal> = []
+
 let pressed: unknown = null
 /** Something that keeps no state of its own. */
 const still = (view: (h: Html.H<{ readonly pressed: unknown }>) => unknown) =>
@@ -225,6 +234,19 @@ const page = {
       h.div.class("panel").children(Figure(h, { key: "panel", props: { chart, label: "panel", fills: true } }))
     )))
   },
+  /** A chart that comes and goes, and how many of its listeners on the page have not ended. */
+  turning: () => {
+    for (const target of [window, document]) {
+      const add = target.addEventListener.bind(target) as (...input: ReadonlyArray<unknown>) => void
+      target.addEventListener = (...input: ReadonlyArray<unknown>) => {
+        const { signal } = (input[2] ?? {}) as AddEventListenerOptions
+        if (signal !== undefined) listening.push(signal)
+        add(...input)
+      }
+    }
+    void Effect.runFork(Layer.launch(BrowserHost.mount(Turn, {}, app())))
+  },
+  listening: () => ({ all: listening.length, open: listening.filter(({ aborted }) => !aborted).length }),
   /** A chart inside the area of another one. */
   nested: () => {
     style(".inner { position: absolute; left: 200px; top: 40px; width: 240px; background: #fff }")

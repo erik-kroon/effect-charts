@@ -399,7 +399,7 @@ const breaks = [
   // The pointer
   ["a plot does not take the focus back", "src/Follow.ts", "parent.focus({ preventScroll: true })", "", "gives the focus back"],
   ["what a hidden element hears does not reach its plot", "src/Follow.ts", `new CustomEvent("followed", { detail, bubbles: true })`, `new CustomEvent("followed", { detail })`, "a mouse reads the row"],
-  ["a plot that is gone is still watched", "src/Follow.ts", "        this.#listening?.stop()\n", "", "leave nothing behind"]
+  ["a plot that is gone is still watched", "src/Follow.ts", "        this.#listening?.stop()\n", "", "hears nothing more"]
 ]
 
 const root = new URL("..", import.meta.url).pathname
