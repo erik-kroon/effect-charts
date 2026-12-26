@@ -1,6 +1,10 @@
 // The hot loops: columns of numbers in, SVG paths out. A path never has more corners than the pixels can show, so a million
 // points draw as fast as a thousand. Nothing here makes an object for a point, and nothing here knows the page.
 
+import type { Blocks } from "./blocks.ts"
+import { blocksOf, placeIn, shift, size } from "./blocks.ts"
+import * as ink from "./ink.ts"
+
 /** One value for each row. NaN is a value that nobody knows. */
 export type Column = Float64Array
 
@@ -66,18 +70,6 @@ export const nearest = (xs: Column, at: number): number => {
 /** A place under every plot, for what has no foot on a scale. */
 export const below = -1e300
 
-/** The lowest and the highest known value of a range, or `undefined` when none is known. */
-export const extent = (ys: Column, [first, last]: Range): readonly [number, number] | undefined => {
-  let low = Infinity
-  let high = -Infinity
-  for (let i = first; i < last; i++) {
-    const y = ys[i]!
-    if (y < low) low = y
-    if (y > high) high = y
-  }
-  return low <= high ? [low, high] : undefined
-}
-
 /**
  * How many columns each pixel is parted into, for a line with more points than there is room for. Against the full line, one
  * column changes up to 14% of the pixels of a noisy line, two change 5% and four change 1%. Each doubles the path.
@@ -114,10 +106,10 @@ export const placeY = (view: View, value: number): number => {
 
 export const placeX = (view: View, value: number): number => ((value - view.fromX) / (view.toX - view.fromX)) * view.width
 
-/** Draws straight lines, and leaves out what is outside the box. */
+/** Draws straight lines, and leaves out what is outside the box. What it draws is taken from the ink. */
 class Pen {
-  d = ""
   #isDown = false
+  #wasIn = false
   #x = NaN
   #y = NaN
   readonly #box: Box
@@ -133,18 +125,22 @@ class Pen {
   }
 
   to(x: number, y: number): void {
-    const [fromX, fromY] = [this.#x, this.#y]
+    const [fromX, fromY, wasIn] = [this.#x, this.#y, this.#wasIn]
+    const isNow = isIn(this.#box, x, y)
     this.#x = x
     this.#y = y
+    this.#wasIn = isNow
     if (fromX !== fromX) return
-    const box = this.#box
-    if (isIn(box, x, y) && isIn(box, fromX, fromY)) {
-      if (!this.#isDown) this.d += `M${round(fromX)} ${round(fromY)}`
-      this.d += `L${round(x)} ${round(y)}`
+    if (isNow && wasIn) {
+      if (!this.#isDown) ink.move(fromX, fromY)
+      ink.lineTo(x, y)
       this.#isDown = true
-      return
-    }
-    // The part of the way that is in the box (Liang and Barsky, 1984).
+    } else this.#cut(fromX, fromY, x, y)
+  }
+
+  /** The part of the way that is in the box (Liang and Barsky, 1984). */
+  #cut(fromX: number, fromY: number, x: number, y: number): void {
+    const box = this.#box
     const [byX, byY] = [x - fromX, y - fromY]
     let first = 0
     let last = 1
@@ -162,10 +158,9 @@ class Pen {
       this.#isDown = false
       return
     }
-    const at = (part: number) =>
-      `${round(Math.max(box.left, Math.min(box.right, fromX + part * byX)))} ${round(Math.max(box.top, Math.min(box.foot, fromY + part * byY)))}`
-    if (!this.#isDown || first > 0) this.d += `M${at(first)}`
-    this.d += `L${at(last)}`
+    const at = (part: number) => [Math.max(box.left, Math.min(box.right, fromX + part * byX)), Math.max(box.top, Math.min(box.foot, fromY + part * byY))] as const
+    if (!this.#isDown || first > 0) ink.move(...at(first))
+    ink.lineTo(...at(last))
     this.#isDown = last === 1
   }
 }
@@ -178,6 +173,69 @@ export interface Line {
 
 /** The number after the right edge, so that a row on the edge belongs to the last column and not to one after it. */
 const pastEdge = ({ fromX, toX }: View): number => toX + (toX - fromX) * 1e-9
+
+/**
+ * The same with so many points that whole blocks of them stand in each column. A column then starts where a block does, which moves its edge by
+ * less than a hundredth of a pixel, and no value is read but the ones that are drawn.
+ */
+const wideLine = (xs: Column, ys: Column, [first, last]: Range, view: View, { high, low }: Blocks): Line => {
+  const { fromX, toX, width } = view
+  const across = (width * parts) / (toX - fromX)
+  const box = boxOf(view)
+  const pen = new Pen(box)
+  let alone = ""
+  // The run of known values that is drawn: its first and its latest one.
+  let started = -1
+  let latest = -1
+  const go = (i: number) => {
+    if (i === latest || ys[i] !== ys[i]) return
+    if (started < 0) started = i
+    latest = i
+    pen.to(placeX(view, xs[i]!), placeY(view, ys[i]!))
+  }
+  const end = () => {
+    if (started >= 0 && started === latest) {
+      const [x, y] = [placeX(view, xs[latest]!), placeY(view, ys[latest]!)]
+      if (isIn(box, x, y)) alone += `M${round(x)} ${round(y)}h0`
+    }
+    pen.lift()
+    started = latest = -1
+  }
+  const count = Math.min(low.length, Math.ceil(last / size))
+  let block = first >> shift
+  while (block < count) {
+    const start = block << shift
+    const edge = fromX + (Math.floor((xs[start]! - fromX) * across) + 1) / across
+    let lowest = Infinity
+    let highest = -Infinity
+    let one = -1
+    let other = -1
+    for (; block < count && (block << shift === start || xs[block << shift]! < edge); block++) {
+      if (low[block]! < lowest) {
+        lowest = low[block]!
+        one = block
+      }
+      if (high[block]! > highest) {
+        highest = high[block]!
+        other = block
+      }
+    }
+    // Nobody knows a value of this column.
+    if (one < 0) {
+      end()
+      continue
+    }
+    const [lowAt, highAt] = [placeIn(ys, one, lowest), placeIn(ys, other, highest)]
+    // The last value of a column stands right beside the first one of the next, so one of them is enough.
+    go(start)
+    go(Math.min(lowAt, highAt))
+    go(Math.max(lowAt, highAt))
+  }
+  // What is left over after the last block.
+  for (let i = count << shift; i < last; i++) go(i)
+  end()
+  return { line: ink.take(), alone }
+}
 
 /**
  * A line through more points than there is room for. Each column keeps its first, lowest, highest and last point (M4),
@@ -193,6 +251,8 @@ const denseLine = (xs: Column, ys: Column, [first, last]: Range, view: View): Li
   const across = columns / (toX - fromX)
   const box = boxOf(view)
   const pen = new Pen(box)
+  const blocks = manyFor(ys, first, last, columns)
+  if (blocks !== undefined) return wideLine(xs, ys, [first, last], view, blocks)
   let alone = ""
   // How many values the line has since it last ended, and which was the latest. A line of one value is a dot.
   let count = 0
@@ -248,7 +308,7 @@ const denseLine = (xs: Column, ys: Column, [first, last]: Range, view: View): Li
     latest = known
   }
   end()
-  return { line: pen.d, alone }
+  return { line: ink.take(), alone }
 }
 
 /** Calls `draw` with the places of each run of known values that has no gap in it. */
@@ -296,25 +356,24 @@ const slopesOf = (x: ReadonlyArray<number>, y: ReadonlyArray<number>): ReadonlyA
   return all
 }
 
-/** The way from the first point to the last, or back, without the move to its start. */
-const join = (x: ReadonlyArray<number>, y: ReadonlyArray<number>, curve: Curve, isBack = false): string => {
+/** Draws the way from the first point to the last, or back, without the move to its start. */
+const join = (x: ReadonlyArray<number>, y: ReadonlyArray<number>, curve: Curve, isBack = false): void => {
   const n = x.length
   const slopes = curve === "smooth" && n > 1 ? slopesOf(x, y) : undefined
-  let d = ""
   for (let k = 1; k < n; k++) {
     const from = isBack ? n - k : k - 1
     const to = isBack ? n - 1 - k : k
     if (slopes !== undefined) {
       const third = (x[to]! - x[from]!) / 3
-      d += `C${round(x[from]! + third)} ${round(y[from]! + third * slopes[from]!)}`
-      d += ` ${round(x[to]! - third)} ${round(y[to]! - third * slopes[to]!)} ${round(x[to]!)} ${round(y[to]!)}`
+      ink.curveTo(x[from]! + third, y[from]! + third * slopes[from]!)
+      ink.andTo(x[to]! - third, y[to]! - third * slopes[to]!)
+      ink.andTo(x[to]!, y[to]!)
     } else if (curve === "step") {
-      d += isBack ? `V${round(y[to]!)}H${round(x[to]!)}` : `H${round(x[to]!)}V${round(y[to]!)}`
-    } else {
-      d += `L${round(x[to]!)} ${round(y[to]!)}`
-    }
+      if (isBack) ink.upTo(y[to]!)
+      ink.across(x[to]!)
+      if (!isBack) ink.upTo(y[to]!)
+    } else ink.lineTo(x[to]!, y[to]!)
   }
-  return d
 }
 
 /** A curve as short straight lines, only where it is over the plot from side to side. For a curve that has to be cut. */
@@ -359,18 +418,50 @@ export const line = (xs: Column, ys: Column, range: Range, view: View, curve: Cu
   if (isDense(range, view)) return denseLine(xs, ys, range, view)
   const box = boxOf(view)
   const pen = new Pen(box)
-  let d = ""
   let alone = ""
+  const dot = (x: number, y: number) => {
+    if (isIn(box, x, y)) alone += `M${round(x)} ${round(y)}h0`
+  }
+  if (curve === "straight") {
+    let count = 0
+    const [first, last] = range
+    for (let i = first; i <= last; i++) {
+      const value = i < last ? ys[i]! : NaN
+      if (value === value) {
+        pen.to(placeX(view, xs[i]!), placeY(view, value))
+        count++
+      } else {
+        if (count === 1) dot(placeX(view, xs[i - 1]!), placeY(view, ys[i - 1]!))
+        pen.lift()
+        count = 0
+      }
+    }
+    return { line: ink.take(), alone }
+  }
   eachRun(xs, ys, range, view, (x, y) => {
-    if (x.length === 1) {
-      if (isIn(box, x[0]!, y[0]!)) alone += `M${round(x[0]!)} ${round(y[0]!)}h0`
-    } else if (x.every((each, k) => isIn(box, each, y[k]!))) d += `M${round(x[0]!)} ${round(y[0]!)}${join(x, y, curve)}`
-    else {
+    if (x.length === 1) dot(x[0]!, y[0]!)
+    else if (x.every((each, k) => isIn(box, each, y[k]!))) {
+      ink.move(x[0]!, y[0]!)
+      join(x, y, curve)
+    } else {
       pen.lift()
       for (const [each, at] of flat(x, y, curve, box)) pen.to(each, at)
     }
   })
-  return { line: d + pen.d, alone }
+  return { line: ink.take(), alone }
+}
+
+/** The blocks of a column, when so many of its values stand in each part of a pixel that it is faster to use them. */
+const manyFor = (ys: Column, first: number, last: number, columns: number): Blocks | undefined => (last - first > 2 * size * columns ? blocksOf(ys) : undefined)
+
+/** The first index from `low` up to `high` whose place is not before `edge`. */
+const until = (xs: Column, edge: number, low: number, high: number): number => {
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (xs[middle]! < edge) low = middle + 1
+    else high = middle
+  }
+  return low
 }
 
 /** The space between two columns of numbers, for more points than there is room for: one step for each column. */
@@ -378,10 +469,18 @@ const denseArea = (xs: Column, low: Column, high: Column, [first, last]: Range, 
   const { fromX, height, toX, width } = view
   const columns = width * parts
   const across = columns / (toX - fromX)
-  const place = (value: number) => round(Math.max(-margin, Math.min(height + margin, placeY(view, value))))
-  let d = ""
-  let top = ""
-  let bottom = ""
+  const place = (value: number) => Math.max(-margin, Math.min(height + margin, placeY(view, value)))
+  const [lows, highs] = [manyFor(low, first, last, columns), manyFor(high, first, last, columns)]
+  // The lower edge is drawn on the way back, so it waits here: which column, and how low.
+  let back: Array<number> = []
+  const end = () => {
+    for (let k = back.length - 2; k >= 0; k -= 2) {
+      ink.lineTo((back[k]! + 1) / parts, back[k + 1]!)
+      ink.aside(-1 / parts)
+    }
+    if (back.length > 0) ink.close()
+    back = []
+  }
   let latest = -1
   let i = first
   while (i < last) {
@@ -393,51 +492,67 @@ const denseArea = (xs: Column, low: Column, high: Column, [first, last]: Range, 
       i++
       continue
     }
-    if (top !== "" && latest !== i - 1 && (xs[i]! - xs[latest]!) * across >= 1) {
-      d += `${top}${bottom}Z`
-      top = bottom = ""
-    }
+    if (latest !== i - 1 && (xs[i]! - xs[latest]!) * across >= 1) end()
     const at = Math.min(column, columns - 1)
     const edge = at === columns - 1 ? pastEdge(view) : fromX + (at + 1) / across
     let from = Math.min(one, other)
     let to = Math.max(one, other)
     let known = i
-    for (i++; i < last && xs[i]! < edge; i++) {
+    i++
+    const stop = lows !== undefined && highs !== undefined ? until(xs, edge, i, last) : last
+    while (i < stop && (stop < last || xs[i]! < edge)) {
+      const block = i >> shift
+      if (lows !== undefined && highs !== undefined && (i & (size - 1)) === 0 && i + size <= stop && lows.hasGap[block] === 0 && highs.hasGap[block] === 0) {
+        from = Math.min(from, lows.low[block]!, highs.low[block]!)
+        to = Math.max(to, lows.high[block]!, highs.high[block]!)
+        i += size
+        known = i - 1
+        continue
+      }
       const a = low[i]!
       const b = high[i]!
-      if (a !== a || b !== b) continue
-      if (a < from) from = a
-      if (b < from) from = b
-      if (a > to) to = a
-      if (b > to) to = b
-      known = i
+      if (a === a && b === b) {
+        if (a < from) from = a
+        if (b < from) from = b
+        if (a > to) to = a
+        if (b > to) to = b
+        known = i
+      }
+      i++
     }
     latest = known
-    top += `${top === "" ? "M" : "L"}${at / parts} ${place(to)}h${1 / parts}`
-    bottom = `L${(at + 1) / parts} ${place(from)}h${-1 / parts}${bottom}`
+    if (back.length === 0) ink.move(at / parts, place(to))
+    else ink.lineTo(at / parts, place(to))
+    ink.aside(1 / parts)
+    back.push(at, place(from))
   }
-  return top === "" ? d : `${d}${top}${bottom}Z`
+  end()
+  return ink.take()
 }
 
 /** The space between two columns, where both are known. */
 export const area = (xs: Column, low: Column, high: Column, range: Range, view: View, curve: Curve): string => {
   if (isDense(range, view)) return denseArea(xs, low, high, range, view)
   const box = boxOf(view)
-  let d = ""
   eachRun(xs, high, range, view, (x, y, from) => {
     const n = x.length
     if (n === 1) return
     const base = x.map((_, k) => placeY(view, low[from + k]!))
     if (x.every((each, k) => isIn(box, each, y[k]!) && isIn(box, each, base[k]!))) {
-      d += `M${round(x[0]!)} ${round(y[0]!)}${join(x, y, curve)}`
-      d += `L${round(x[n - 1]!)} ${round(base[n - 1]!)}${join(x, base, curve, true)}Z`
+      ink.move(x[0]!, y[0]!)
+      join(x, y, curve)
+      ink.lineTo(x[n - 1]!, base[n - 1]!)
+      join(x, base, curve, true)
+      ink.close()
       return
     }
     const shape = [...flat(x, y, curve, box), ...flat(x, base, curve, box).reverse()]
     const kept = cutAt(cutAt(shape, box.top, (y) => y >= box.top), box.foot, (y) => y <= box.foot)
-    if (kept.length > 2) d += `M${kept.map(([x, y]) => `${round(x)} ${round(y)}`).join("L")}Z`
+    if (kept.length < 3) return
+    kept.forEach(([x, y], k) => (k === 0 ? ink.move(x, y) : ink.lineTo(x, y)))
+    ink.close()
   })
-  return d
+  return ink.take()
 }
 
 /** Where the bars of a mark stand: the row of each, its left side and its width, in pixels. */

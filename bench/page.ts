@@ -83,7 +83,9 @@ const speed = {
   scene: (rows: number) => {
     const xs = Float64Array.from({ length: rows }, (_, i) => i)
     const ys = [1, 2, 3].map((seed) => wave(rows, seed, 40 * seed))
-    const make = () => Chart.make(xs, { x: Chart.number(xs), marks: ys.map((y, i) => Chart.line({ name: String(i), y })) })
+    // Columns that the library has not seen, as new data is.
+    const fresh = Array.from({ length: 6 }, () => ys.map((y) => y.slice()))
+    const make = (i = 0) => Chart.make(xs, { x: Chart.number(xs), marks: fresh[i % 6]!.map((y, k) => Chart.line({ name: String(k), y })) })
     const time = (run: (i: number) => void) => {
       const all: Array<number> = []
       for (let i = 0; i < 24; i++) {
@@ -96,7 +98,7 @@ const speed = {
     const chart = make()
     const size = { width: 600, height: 240 }
     return {
-      newData: time(() => Scene.make(make(), size)),
+      newData: time((i) => Scene.make(make(i), size)),
       zoom: time((i) => Scene.make(chart, size, { from: rows * 0.001 * (i + 1), to: rows * (1 - 0.001 * (i + 1)) })),
       zoomToHalf: time((i) => Scene.make(chart, size, { from: rows * 0.25 + i, to: rows * 0.75 + i }))
     }

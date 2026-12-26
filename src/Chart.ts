@@ -25,7 +25,8 @@ import * as Schema from "effect/Schema"
 import type { Column, Curve, Range, View } from "./internal/path.ts"
 import { inkOf, slotsOf } from "./internal/bars.ts"
 import * as path from "./internal/path.ts"
-import { below, extent, lowerBound } from "./internal/path.ts"
+import { blocksOf, extent, forget } from "./internal/blocks.ts"
+import { below, lowerBound } from "./internal/path.ts"
 import { isMeaning, tonesFor } from "./internal/style.ts"
 import type { Span, Stacked } from "./internal/stacks.ts"
 import { stacked } from "./internal/stacks.ts"
@@ -382,17 +383,16 @@ const checkLength = (column: Float64Array, length: number, what: string): Float6
 const cleaned = (
   column: Float64Array
 ): { readonly values: Column; readonly unknown: number; readonly extent: readonly [number, number] | undefined } => {
-  let known = 0
-  let low = Infinity
-  let high = -Infinity
-  for (let i = 0; i < column.length; i++) {
-    const value = column[i]!
-    if (value === value) known++
-    if (value < low) low = value
-    if (value > high) high = value
+  // Live data can come in the same column each time.
+  forget(column)
+  const found = extent(column, [0, column.length])
+  if (found !== undefined && !(isUsable(found[0]) && isUsable(found[1]))) return cleaned(column.map((value) => (isUsable(value) ? value : NaN)))
+  let unknown = blocksOf(column)?.unknown
+  if (unknown === undefined) {
+    unknown = 0
+    for (let i = 0; i < column.length; i++) if (column[i] !== column[i]) unknown++
   }
-  if (known > 0 && !(isUsable(low) && isUsable(high))) return cleaned(column.map((value) => (isUsable(value) ? value : NaN)))
-  return { values: column, unknown: column.length - known, extent: known === 0 ? undefined : ([low, high] as const) }
+  return { values: column, unknown, extent: found }
 }
 
 interface Placed {

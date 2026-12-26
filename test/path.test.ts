@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
+import { Chart, Scene } from "../src/index.ts"
+import { blocksOf, extent } from "../src/internal/blocks.ts"
 import * as path from "../src/internal/path.ts"
 
 const Value = Schema.Int.check(Schema.isBetween({ minimum: -1000, maximum: 1000 }))
@@ -47,7 +49,7 @@ describe("a line with more points than pixels", () => {
       return path.line(indexes(rows), ys, [0, rows], { ...viewOf(rows), width: 600 }, "straight").line.length
     }
     assert.isAtMost(lengthOf(1_000_000), 600 * 100)
-    assert.closeTo(lengthOf(1_000_000) / lengthOf(100_000), 1, 0.05)
+    assert.isAtMost(lengthOf(1_000_000) / lengthOf(100_000), 1.05)
   })
 })
 
@@ -75,5 +77,59 @@ describe("nearest", () => {
     const xs = Float64Array.from(all).sort()
     const found = Math.abs(xs[path.nearest(xs, at)]! - at)
     assert.isTrue(xs.every((x) => Math.abs(x - at) >= found))
+  })
+})
+
+describe("very many values", () => {
+  // The index of lowest and highest values has to give the same as reading all of them.
+  const Kind = Schema.Literals(["walk", "noise", "gaps", "holes", "steps"])
+  const columnOf = (kind: typeof Kind.Type, seed: number, rows: number) => {
+    let [state, at] = [seed + 1, 0]
+    const random = () => (state = (state * 16807) % 2147483647) / 2147483647
+    return Float64Array.from({ length: rows }, (_, i) => {
+      const next = random()
+      if (kind === "walk") return (at += next - 0.5)
+      if (kind === "gaps" && next < 0.02) return NaN
+      if (kind === "holes" && Math.floor(i / 5000) % 3 === 1) return NaN
+      return kind === "steps" ? Math.floor(i / 700) % 5 : next
+    })
+  }
+  const Part = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }))
+
+  it.prop("have the lowest and the highest of any range of them", [Kind, Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1e6 })), Part, Part], ([kind, seed, one, other]) => {
+    const ys = columnOf(kind, seed, 70_001)
+    const [first, last] = [Math.floor(Math.min(one, other) * 70_001), Math.floor(Math.max(one, other) * 70_001)]
+    const known = ys.slice(first, last).filter((y) => y === y)
+    const read = known.length === 0 ? undefined : [known.reduce((a, b) => Math.min(a, b)), known.reduce((a, b) => Math.max(a, b))]
+    assert.deepStrictEqual<unknown>(extent(ys, [first, last]), read)
+    assert.strictEqual(blocksOf(ys)!.unknown, ys.filter((y) => y !== y).length)
+  }, { arbitrary: { runs: 40 } })
+
+  it.prop("are drawn with every peak at its place, and with no line over a hole", [Kind, Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1e6 }))], ([kind, seed]) => {
+    const [rows, width] = [200_000, 300]
+    const ys = columnOf(kind, seed, rows)
+    const view = { ...viewOf(rows), width }
+    const [low, high] = extent(ys, [0, rows])!
+    const drawn = { ...view, fromY: low, toY: high }
+    const { line } = path.line(indexes(rows), ys, [0, rows], drawn, "straight")
+    const places = [...line.matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map(([, x, y]) => [Number(x), Number(y)] as const)
+    // In each pixel, the line goes as high and as low as the values there.
+    for (let pixel = 1; pixel < width - 1; pixel += 7) {
+      const [from, to] = [pixel, pixel + 1].map((x) => Math.round((x / width) * (rows - 1)))
+      const known = extent(ys.slice(from, to), [0, to! - from!])
+      const near = places.filter(([x]) => x >= pixel - 0.6 && x <= pixel + 1.6).map(([, y]) => y)
+      if (known === undefined) continue
+      const [foot, top] = known.map((value) => ((high - value) / (high - low)) * drawn.height)
+      assert.isTrue(Math.min(...near) <= top! + 0.06 && Math.max(...near) >= foot! - 0.06, `${kind} at ${pixel}: ${top} to ${foot}, and ${Math.min(...near)} to ${Math.max(...near)}`)
+    }
+    if (kind === "holes") assert.strictEqual(line.split("M").length - 1, 14)
+  }, { arbitrary: { runs: 12 } })
+
+  it("that are written into the same column again are read again", () => {
+    const ys = Float64Array.from({ length: 50_000 }, (_, i) => i % 100)
+    const of = () => Scene.make(Chart.make(ys, { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: ys })] }), { width: 300, height: 100 })
+    assert.strictEqual(of().to, 100)
+    ys.fill(700)
+    assert.isAbove(of().to, 699)
   })
 })

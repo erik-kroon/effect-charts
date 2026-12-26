@@ -4,6 +4,7 @@ import * as data from "../../demo/data.ts"
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { Chart, Draw, Figure, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg, Theme } from "../../src/index.ts"
+import { extent } from "../../src/internal/blocks.ts"
 import * as path from "../../src/internal/path.ts"
 import { imageOf, wrongImages } from "./images.ts"
 import { drawings, Kinds } from "./kinds.ts"
@@ -16,8 +17,7 @@ export type Name = keyof typeof charts
 const app = () => document.getElementById("app")!
 
 /** How much of a line looks different when only the points that matter are drawn, at a number of screen pixels for each pixel. */
-const difference = (kind: "walk" | "noise" | "spikes" | "gaps", ratio: number) => {
-  const n = 20_000
+const difference = (kind: "walk" | "noise" | "spikes" | "gaps", ratio: number, n = 20_000) => {
   const [width, height] = [400, 200]
   let walk = 0
   const ys = Float64Array.from({ length: n }, (_, i) => {
@@ -29,7 +29,7 @@ const difference = (kind: "walk" | "noise" | "spikes" | "gaps", ratio: number) =
     return i % 1500 < 300 ? NaN : Math.sin(i / 900) + random * 0.1
   })
   const xs = Float64Array.from({ length: n }, (_, i) => i)
-  const [fromY, toY] = path.extent(ys, [0, n])!
+  const [fromY, toY] = extent(ys, [0, n])!
   const view = { width, height, fromX: 0, toX: n - 1, fromY, toY }
   let full = ""
   let isDown = false
