@@ -243,11 +243,12 @@ export const make = (theme: Theme): Theme => {
   const ink = fit(theme.ink ?? standard.ink, forWords)
   const own = (theme.colors ?? []).map((color) => placed(fit(color, forMarks)))
   const named = meaningsFor(theme, own, (color) => fit(color, forMarks))
-  const [usual, wide] = [standard.colors.map((color) => placed(fit(color, forMarks))), wheel().map((rgb) => placed(fit(hexOf(rgb), forMarks)))]
+  const usual = standard.colors.map((color) => placed(fit(color, forMarks)))
+  const wide = (isFine: boolean) => wheel(isFine).map((rgb) => placed(fit(hexOf(rgb), forMarks)))
   const lines = pairOf(ink)
   return {
     ...theme,
-    colors: filled(own, usual, wide, named).map(({ color }) => color),
+    colors: (filled(own, usual, wide(false), named) ?? filled(own, usual, wide(true), named) ?? [...own, ...usual.slice(own.length)]).map(({ color }) => color),
     ...Object.fromEntries(meanings.map((name, i) => [name, named[i]!.color])),
     ink,
     quiet: fit(theme.quiet ?? standard.quiet, forWords),
@@ -287,8 +288,8 @@ const meaningsFor = (theme: Theme, own: ReadonlyArray<Placed>, fit: (color: Colo
   })
 }
 
-/** Fills the colours up to eight: with the usual ones in their own order where those fit, and else with ones that do. */
-const filled = (own: ReadonlyArray<Placed>, usual: ReadonlyArray<Placed>, wide: ReadonlyArray<Placed>, named: ReadonlyArray<Placed>): ReadonlyArray<Placed> => {
+/** Fills the colours up to eight: with the usual ones in their own order where those fit, and else with ones that do, when there are any. */
+const filled = (own: ReadonlyArray<Placed>, usual: ReadonlyArray<Placed>, wide: ReadonlyArray<Placed>, named: ReadonlyArray<Placed>): ReadonlyArray<Placed> | undefined => {
   if (own.length >= 8) return own
   const all = [...own, ...usual, ...wide]
   // The search asks about the same two very often, so how far they are from each other is worked out before it.
@@ -320,5 +321,5 @@ const filled = (own: ReadonlyArray<Placed>, usual: ReadonlyArray<Placed>, wide: 
     }
     found ??= next(start)
   }
-  return (found ?? [...start, ...rest]).map((each) => all[each]!)
+  return found?.map((each) => all[each]!)
 }

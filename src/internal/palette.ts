@@ -145,8 +145,10 @@ export const seen = (rgb: Rgb, ground: Rgb, least: number): Rgb => {
   return nearest === undefined ? (contrast([0, 0, 0], ground) > contrast([1, 1, 1], ground) ? [0, 0, 0] : [1, 1, 1]) : ofLch(nearest, chroma, hue)
 }
 
-/** Colours of every hue, to choose from. */
-export const wheel = (): ReadonlyArray<Rgb> => [0.6, 0.45, 0.75].flatMap((lightness) => Array.from({ length: 24 }, (_, i) => ofLch(lightness, 0.16, i * 15)))
+/** Colours of every hue, to choose from. A fine one has five times as many, for a colour that few others go with. */
+export const wheel = (isFine = false): ReadonlyArray<Rgb> =>
+  (isFine ? [0.6, 0.45, 0.75, 0.52, 0.68] : [0.6, 0.45, 0.75]).flatMap((lightness) =>
+    (isFine ? [0.16, 0.09] : [0.16]).flatMap((chroma) => Array.from({ length: isFine ? 36 : 24 }, (_, i) => ofLch(lightness, chroma, i * (isFine ? 10 : 15)))))
 
 /** The same hue in other strengths of light, the nearest first. */
 export const shades = (rgb: Rgb): ReadonlyArray<Rgb> => {

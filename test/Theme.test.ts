@@ -107,6 +107,10 @@ describe("a theme from one colour", () => {
     assert.deepStrictEqual(Theme.make(theme), theme)
   }, { arbitrary: { runs: 30 } })
 
+  it("finds the others for a purple that few colours go with", () => {
+    for (const color of ["#b459a8", "#ab64a7", "#b05da8", "#c04fa7", "#a863a8"]) assert.deepStrictEqual(Theme.check(Theme.make({ colors: [color] })), [], color)
+  })
+
   it.prop("can be seen on any ground", [Hex, Hex, Hex], ([color, light, dark]) => {
     const theme = Theme.make({ colors: [color], surface: { light, dark } })
     assert.deepStrictEqual(Theme.check(theme).filter(({ message }) => message.includes("contrast")), [])
