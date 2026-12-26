@@ -21,24 +21,29 @@
  */
 import * as Equal from "effect/Equal"
 import * as Schema from "effect/Schema"
+import type { Html } from "effect/ui/html"
+import type * as View_ from "effect/ui/View"
 import type { Column, Curve, Range, View } from "./internal/path.ts"
 import { inkOf, slotsOf } from "./internal/bars.ts"
 import * as path from "./internal/path.ts"
 import { blocksOf, extent, forget } from "./internal/blocks.ts"
 import { below } from "./internal/path.ts"
+import type { dotOf } from "./internal/style.ts"
 import { isMeaning, tonesFor } from "./internal/style.ts"
 import type { Span, Stacked } from "./internal/stacks.ts"
 import { stacked } from "./internal/stacks.ts"
 import type { Read } from "./internal/ranges.ts"
 import { ranged } from "./internal/ranges.ts"
 import { tinted } from "./internal/tints.ts"
+import type { TicksOf } from "./internal/ticks.ts"
+import { names, numbers, times } from "./internal/ticks.ts"
 import type { Format, Write } from "./Format.ts"
 import { formatOf } from "./Format.ts"
 import type { Every, YScale } from "./Scale.ts"
 import { areYears, isWhole, lastTime, leastOf, missingBetween, numberText, timeText, unitFor } from "./Scale.ts"
 import type { Paint } from "./Paint.ts"
 import type { events as drawEvents, notes as drawNotes, periods as drawPeriods, rules as drawRules } from "./Draw.ts"
-import type { Reading, Scene } from "./Scene.ts"
+import type { Layer, Reading, Scene } from "./Scene.ts"
 import type { Words } from "./Words.ts"
 import { wordsOf } from "./Words.ts"
 import type { Zone } from "./Zone.ts"
@@ -60,6 +65,8 @@ export type Time = number | Date | { readonly epochMilliseconds: number }
 /** Where the rows stand on x. */
 export interface X<in A> {
   readonly kind: "time" | "number" | "category"
+  /** What chooses its ticks. */
+  readonly scale: TicksOf
   readonly at?: ((row: A, index: number) => Time) | Float64Array | undefined
   readonly name?: ((row: A, index: number) => string) | undefined
   readonly format?: Format | undefined
@@ -109,6 +116,7 @@ export interface TimeOptions<in A = never> extends NumberOptions<A, Time> {
 export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, options: TimeOptions<A> = {}): X<A> => ({
   ...options,
   kind: "time",
+  scale: times,
   at,
   format: options.format && formatOf(options.format)
 })
@@ -117,12 +125,13 @@ export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, op
 export const number = <A>(at: ((row: A, index: number) => number) | Float64Array, options: NumberOptions<A> = {}): X<A> => ({
   ...options,
   kind: "number",
+  scale: numbers,
   at,
   format: options.format && formatOf(options.format)
 })
 
 /** Rows beside each other in the order they come, each with a name. Two rows with the same name stay two. */
-export const category = <A>(name: (row: A, index: number) => string): X<A> => ({ kind: "category", name })
+export const category = <A>(name: (row: A, index: number) => string): X<A> => ({ kind: "category", scale: names, name })
 
 /**
  * The part of a mark that is not settled, such as a forecast or a month that has not ended. It is drawn with dashes or a
@@ -215,7 +224,10 @@ const barCode: Code = { stacked, tinted, bars: { inkOf, slotsOf, draw: path.bars
 
 /** How dots are drawn and found. It comes with the mark, from `Dots`, so that a chart with no dots does not carry it. */
 export interface DotKind {
-  readonly draw: (xs: Column, ys: Column, range: Range, view: View, isDrawn: (index: number) => boolean) => string
+  /** The paths of a mark, and whether it has very many dots. `isDrawn` says which rows are estimates, or are none. */
+  readonly layerOf: (chart: Chart, ys: Column, range: Range, view: View, isDrawn: (isEstimate: boolean) => (index: number) => boolean) => Pick<Layer, "isDense" | "points" | "estimate">
+  readonly sizeOf: typeof dotOf
+  readonly sample: <M>(h: Html.H<M>, isEstimate: boolean) => View_.Input<M>
   readonly nearest: (scene: Scene, across: number, down: number) => number | undefined
 }
 
@@ -474,7 +486,7 @@ const partsOf = (estimated: Uint8Array | undefined, length: number): ReadonlyArr
 }
 
 /** Where each mark starts and ends. A line does at its values. */
-const spansOf = (marks: ReadonlyArray<Stacked & { readonly code: Code | undefined }>, values: ReadonlyArray<Column>, length: number, floor: number): ReadonlyArray<Span> =>
+const spansOf = (marks: ReadonlyArray<Stacked & { readonly code?: Code | undefined }>, values: ReadonlyArray<Column>, length: number, floor: number): ReadonlyArray<Span> =>
   marks.find(({ code }) => code?.stacked !== undefined)?.code!.stacked!(marks, values, length, floor) ?? values.map((own) => ({ low: own, high: own, edge: own, ends: undefined }))
 
 /** How far apart rows usually are: the middle of up to a thousand distances. One long gap, or two rows at once, do not change it. */
@@ -514,6 +526,8 @@ type Fields = Omit<Chart, "length" | "isEmpty" | "without">
 /** A chart that is ready to be drawn. Make one with `make`. */
 export class Chart {
   declare readonly kind: X<never>["kind"]
+  /** What chooses the ticks of x. */
+  declare readonly scale: TicksOf
   /** Where the rows stand, from left to right. */
   declare readonly xs: Column
   /** Where each row ends, when rows are parts of x. */
@@ -685,18 +699,8 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   })
 
   // On a scale of its own, a mark is drawn at the place of each value, and a bar stands on the floor of the plot.
-  const placed = read.map((each) => {
-    if (scale === undefined) return { high: each.values, extent: each.extent, unplaced: 0 }
-    let unplaced = 0
-    const high = each.values.map((value) => {
-      const place = scale.place(value)
-      if (place !== place && value === value) unplaced++
-      return place
-    })
-    return { high, extent: extent(high, [0, length]), unplaced }
-  })
-  const kinds = marks.map(({ code, kind, options: { stack } }) => ({ code, kind, stack }))
-  const spans = spansOf(kinds, placed.map(({ high }) => high), length, scale === undefined ? 0 : below)
+  const placed = read.map(({ extent, values }) => scale?.placed(values) ?? { high: values, extent, unplaced: 0 })
+  const spans = spansOf(marks.map(({ options, ...mark }) => ({ ...options, ...mark })), placed.map(({ high }) => high), length, scale === undefined ? 0 : below)
 
   // Two values that differ by a hundredth of the plot are not read as the same.
   const all = read.flatMap(({ extent, low }) => [...(extent ?? []), ...(low?.extent ?? [])])
@@ -810,6 +814,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     zone,
     domain,
     kind: x.kind,
+    scale: x.scale,
     finest: unit !== undefined ? leastOf[unit] : x.kind === "number" && isWhole(xs, 1) ? 1 : 0,
     xs,
     ends,

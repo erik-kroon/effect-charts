@@ -666,6 +666,234 @@ for (const width of [320, 700]) {
   }, { width })
 }
 
+// What hands do: small steps with a frame between them, and not one large jump. The sixth hunt found these, in a library that had passed all the others.
+const desk = async (page, charts, options = {}) => {
+  await page.evaluate((desk) => window.page.desk(desk), { charts, ...options })
+  await page.locator(".ec-plot").first().waitFor()
+  await page.waitForTimeout(100)
+  const boxes = await page.locator(".ec-plot").evaluateAll((all) => all.map((node) => { const { height, left, top, width } = node.getBoundingClientRect(); return { x: left, y: top, width, height } }))
+  const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())))
+  const seen = (index = 0) => page.evaluate((index) => window.page.seen(index), index)
+  return {
+    box: boxes[0], boxes, frame, seen,
+    glide: async ([fromX, fromY], [toX, toY], steps = 12) => {
+      for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(fromX + ((toX - fromX) * i) / steps, fromY + ((toY - fromY) * i) / steps)
+        await frame()
+      }
+    },
+    /** A pinch on a trackpad comes as a wheel with Control. It is sent from the page, in every engine, to what is under the pointer. */
+    pinch: async ([x, y], by, steps) => {
+      const taken = []
+      for (let i = 0; i < steps; i++) {
+        taken.push(await page.evaluate(([x, y, by]) => !document.elementFromPoint(x, y).dispatchEvent(new WheelEvent("wheel", { deltaY: by, ctrlKey: true, clientX: x, clientY: y, bubbles: true, cancelable: true, composed: true })), [x, y, by]))
+        await frame()
+      }
+      return taken
+    },
+    /** The line of the pointer is on the row that is under it. */
+    isUnder: (x) => soon(async () => {
+      const { line, row } = await seen()
+      assert.ok(line !== undefined && Math.abs(line - x) <= row / 2 + 2, `the line is at ${line}, and the mouse at ${x}`)
+    })
+  }
+}
+const hoursIn = ({ wide }) => wide / 3_600_000
+
+await check("a mouse that rests reads what comes under it: a panel that opens, a page that scrolls, and other rows", async (page) => {
+  await page.evaluate(() => window.page.style(".board { transition: margin-left 150ms; padding-bottom: 1500px } .open { margin-left: 200px } .card { margin-bottom: 40px }"))
+  const { box, frame, glide, isUnder, seen } = await desk(page, ["spaced 10", "spaced 10"])
+  const at = [box.x + 0.86 * box.width, box.y + 60]
+  await glide([at[0] - 40, at[1]], at)
+  await isUnder(at[0])
+  await page.evaluate(() => document.querySelector(".board").classList.add("open"))
+  await page.waitForTimeout(250)
+  await isUnder(at[0])
+  const { box: said } = await seen()
+  await page.mouse.down()
+  await page.mouse.up()
+  await soon(async () => assert.equal(String((await page.evaluate(() => window.page.told())).findLast(({ _tag }) => _tag === "Pressed")?.x), said.split("\n")[0]))
+  await page.evaluate(() => window.page.change({ charts: ["spaced 1", "spaced 10"] }))
+  await isUnder(at[0])
+  // Down to the second chart, and up again to the very same place.
+  for (const [by, index] of [[1, 1], [-1, 0]]) {
+    const far = await page.evaluate(() => document.querySelectorAll(".card")[1].offsetTop - document.querySelectorAll(".card")[0].offsetTop)
+    for (let i = 0; i < 10; i++) { await page.evaluate((by) => scrollBy(0, by), (by * far) / 10); await frame() }
+    // No browser of a test sends what a real one does when something else comes under a mouse, so it is moved by nothing.
+    await page.mouse.move(...at)
+    await soon(async () => assert.notEqual((await seen(index)).box, undefined, `${by > 0 ? "down" : "up again"}`))
+  }
+})
+
+await check("a mouse that rests reads what comes under it when only a box around the chart scrolls", async (page) => {
+  await page.evaluate(() => window.page.style(".board { overflow-x: auto } .card { width: 2400px }"))
+  const { box, frame, glide, isUnder } = await desk(page, ["rows 101"])
+  const at = [box.x + 400, box.y + 60]
+  await glide([at[0] - 40, at[1]], at)
+  await isUnder(at[0])
+  for (let i = 0; i < 10; i++) { await page.evaluate(() => (document.querySelector(".board").scrollLeft += 23)); await frame() }
+  await isUnder(at[0])
+})
+
+await check("in a group of hours and days, closer is never further away, also over the chart of days", async (page) => {
+  const { boxes: [one, other], glide, pinch, seen } = await desk(page, ["hours 72", "days 31"], { isGroup: true })
+  const [at, there] = [one, other].map(({ width, x, y }) => [x + width / 2, y + 60])
+  await page.mouse.move(...at)
+  await pinch(at, -48, 24)
+  await page.waitForTimeout(250)
+  const before = hoursIn(await seen())
+  assert.ok(before < 12, `${before} hours`)
+  await glide(at, there)
+  await pinch(there, -2, 3)
+  await page.waitForTimeout(250)
+  await page.locator(".ec-plot").nth(1).focus()
+  await page.keyboard.press("+")
+  await page.waitForTimeout(100)
+  assert.ok(hoursIn(await seen()) <= before * 1.02, `${before} hours in view before, and ${hoursIn(await seen())} after`)
+})
+
+await check("a hand that goes further away stops where the chart ends, and nothing jumps when it rests", async (page) => {
+  const { box, pinch, seen } = await desk(page, ["hours 72", "days 31"], { isGroup: true })
+  const at = [box.x + box.width / 2, box.y + 60]
+  await page.mouse.move(...at)
+  await pinch(at, -24, 6)
+  await page.waitForTimeout(250)
+  await pinch(at, 24, 40)
+  const last = hoursIn(await seen())
+  await page.waitForTimeout(300)
+  assert.ok(Math.abs(hoursIn(await seen()) / last - 1) < 0.02, `${last} hours when the hand stopped, and ${hoursIn(await seen())} when it had rested`)
+  assert.equal(hoursIn(await seen()), 71)
+})
+
+await check("a click with a hand that slips is a click, and a drag that is taken back is nothing", async (page) => {
+  const { box, frame, glide, seen } = await desk(page, ["rows 1001"])
+  const at = [box.x + 300, box.y + 60]
+  const pressed = () => page.evaluate(() => window.page.told().filter(({ _tag }) => _tag === "Pressed").length)
+  await page.mouse.move(...at)
+  await page.mouse.down()
+  await page.mouse.move(at[0] + 6, at[1])
+  await frame()
+  await page.mouse.up()
+  await soon(async () => assert.equal(await pressed(), 1))
+  await page.mouse.down()
+  await glide([at[0] + 6, at[1]], [at[0] + 90, at[1]])
+  await glide([at[0] + 90, at[1]], [at[0] + 8, at[1]])
+  await page.mouse.up()
+  await page.waitForTimeout(150)
+  assert.equal(await pressed(), 1)
+  assert.equal((await seen()).wide, 1000)
+})
+
+await check("in a shadow root the first tap reads too, and does not press", async (page) => {
+  await page.evaluate(() => {
+    const host = document.body.appendChild(document.createElement("div"))
+    const root = host.attachShadow({ mode: "open" })
+    root.adoptedStyleSheets = document.adoptedStyleSheets
+    window.page.desk({ charts: ["rows 11"] }, root.appendChild(document.createElement("div")))
+    window.root = root
+  })
+  await page.waitForTimeout(300)
+  const { x, y } = await page.evaluate(() => { const { left, top } = window.root.querySelector(".ec-plot").getBoundingClientRect(); return { x: left, y: top } })
+  await page.touchscreen.tap(x + 150, y + 60)
+  await soon(async () => assert.notEqual(await page.evaluate(() => window.page.seen(0, window.root).box), undefined))
+  assert.equal(await page.evaluate(() => window.page.told().filter(({ _tag }) => _tag === "Pressed").length), 0)
+}, { touch: true })
+
+for (const [where, css, width] of [
+  ["a card that cuts it", ".board { padding-top: 420px } .card { overflow: hidden; padding: 8px }", 360],
+  ["the foot of a page, in a low chart", ".ec-figure { --chart-height: 5rem } .board { padding-top: 460px }", 700]
+]) await check(`every line of the box can be seen in ${where}`, async (page, plot, reading) => {
+  await page.evaluate((css) => window.page.style(css), css)
+  const { box, frame, glide } = await desk(page, ["many 8"])
+  await page.evaluate(() => scrollTo(0, 9999))
+  await frame()
+  const { x, y, width } = await plot.boundingBox()
+  await glide([x + 10, y + 30], [x + width * 0.4, y + 40])
+  await reading.waitFor()
+  const hidden = await reading.evaluate((node) => {
+    node.style.pointerEvents = node.parentElement.style.pointerEvents = "auto"
+    return [...node.querySelectorAll(".ec-row, .ec-item span")].filter((each) => {
+      const { height, left, top } = each.getBoundingClientRect()
+      return !node.contains(document.elementFromPoint(left + 2, top + height / 2))
+    }).map(({ textContent }) => textContent)
+  })
+  assert.deepEqual(hidden, [], JSON.stringify(box))
+}, { width })
+
+await check("who reads with the keys keeps the focus while the rows are gone, and goes on from there after Tab", async (page, plot) => {
+  const { seen } = await desk(page, ["rows 101", "rows 11"])
+  await plot.first().focus()
+  await page.keyboard.press("Home")
+  for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowRight")
+  await soon(async () => assert.match((await seen()).says, /^20,/))
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Shift+Tab")
+  await soon(async () => assert.match((await seen()).says, /^20,/))
+  for (const charts of [["rows 0", "rows 11"], ["rows 101", "rows 11"]]) {
+    await page.evaluate((charts) => window.page.change({ charts }), charts)
+    await page.waitForTimeout(80)
+    assert.equal((await seen()).hasFocus, true, charts[0])
+  }
+  // Nobody comes to a chart with nothing in it by Tab.
+  await page.evaluate(() => (document.activeElement.blur(), window.page.change({ charts: ["rows 0", "rows 11"] })))
+  await page.waitForTimeout(80)
+  assert.deepEqual(await page.locator(".ec-plot").evaluateAll((all) => all.map((node) => node.tabIndex)), [-1, 0])
+})
+
+await check("a finger that is lifted while a pen drags is gone, and a palm that is taken away ends no drag", async (page) => {
+  for (const end of ["pointerup", "pointercancel"]) {
+    const { told } = await pair(page)
+    const [send, touch, pen] = [hands(page), { pointerType: "touch" }, { pointerType: "pen" }]
+    const count = (await zooms(told)).length
+    await send(["pointerdown", 2, 0.9, touch], ["pointerdown", 1, 0.2, pen], ["pointermove", 1, 0.3, pen], [end, 2, 0.9, touch], ["pointermove", 1, 0.4, pen], ["pointerup", 1, 0.4, pen])
+    await soon(async () => assert.equal((await zooms(told)).length, count + 1, end))
+    const { from, to } = (await zooms(told)).at(-1)
+    assert.ok(Math.abs((to - from) / (144 * 60_000) - 0.2) < 0.02, `${from} to ${to}`)
+    // One finger reads from then on. With the ghost of the other one, it would zoom.
+    await send(["pointerdown", 3, 0.3, touch], ["pointermove", 3, 0.4, touch], ["pointermove", 3, 0.6, touch], ["pointerup", 3, 0.6, touch])
+    await page.waitForTimeout(250)
+    assert.equal((await zooms(told)).length, count + 1, `after ${end}`)
+    await page.reload()
+  }
+})
+
+await check("a pinch in the corner stays with the chart when the button for all of it comes", async (page) => {
+  const { box, pinch } = await desk(page, ["rows 1001"])
+  const at = [box.x + box.width - 30, box.y + 12]
+  await page.mouse.move(...at)
+  const taken = await pinch(at, -4, 30)
+  assert.equal(taken.filter((each) => !each).length, 0, "the page got a part of it")
+  await page.getByRole("button", { name: "Show all" }).waitFor()
+})
+
+for (const isGroup of [false, true]) await check(`a part that the page gives back a moment later stays in view until then, ${isGroup ? "in a group" : "alone"}`, async (page) => {
+  const { box, pinch, seen } = await desk(page, ["rows 1001"], { late: 80, isGroup })
+  const at = [box.x + 300, box.y + 60]
+  await page.mouse.move(...at)
+  await pinch(at, -8, 12)
+  const last = (await seen()).wide
+  assert.ok(last < 900, `${last}`)
+  const wides = await page.evaluate(async () => {
+    const all = []
+    for (const start = performance.now(); performance.now() - start < 900;) {
+      all.push(window.page.seen().wide)
+      await new Promise(requestAnimationFrame)
+    }
+    return all
+  })
+  assert.ok(wides.every((wide) => Math.abs(wide - last) < 1), `${last} rows in view, and then ${[...new Set(wides)].join(", ")}`)
+})
+
+for (const chart of ["rows 11", "bars 11", "grid"]) await check(`on paper there is nothing of what was read: ${chart.split(" ")[0]}`, async (page) => {
+  const { box, frame } = await desk(page, [chart])
+  await page.mouse.move(box.x + 200, box.y + 60)
+  await page.locator(".ec-reading").waitFor()
+  await page.emulateMedia({ media: "print" })
+  await frame()
+  const left = await page.evaluate(() => [".ec-beside", ".ec-cursor", ".ec-dot", ".ec-band", ".ec-cell"].filter((name) => [...document.querySelectorAll(name)].some((node) => getComputedStyle(node).display !== "none")))
+  assert.deepEqual(left, [])
+})
+
 await check("a mouse that comes back to the very place that it left reads again", async (page, plot, reading) => {
   await mount(page, "latency")
   const box = await plot.boundingBox()

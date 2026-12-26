@@ -7,15 +7,41 @@
  *
  * Zero and what is below have no place on it. They are read out as they are, are not drawn, and `series.unplaced` counts them.
  */
-import type { YScale } from "./Scale.ts"
+import { extent } from "./internal/blocks.ts"
+import { below } from "./internal/path.ts"
+import type { Placing, YScale } from "./Scale.ts"
 import { nice, stepOf, ticks } from "./Scale.ts"
+
+/** A scale of your own: where a value stands, which one stands at a place, and the ends and the ticks of the scale. */
+export const make = ({ place, scaleOf, valueAt }: Placing): YScale => ({
+  place,
+  valueAt,
+  placed: (values) => {
+    let unplaced = 0
+    const high = values.map((value) => {
+      const at = place(value)
+      if (at !== at && value === value) unplaced++
+      return at
+    })
+    return { high, extent: extent(high, [0, high.length]), unplaced }
+  },
+  extentOf: (places, range) => {
+    const some = places.subarray(...range).map((at) => (at > below ? at : NaN))
+    return extent(some, [0, some.length])
+  },
+  rounded: (extent, count, isRound) => {
+    const found = scaleOf(...extent, count)
+    const [from, to] = isRound ? [found.from, found.to] : extent
+    return { from, to, values: found.ticks.filter((value) => place(value) >= from - 1e-9 && place(value) <= to + 1e-9) }
+  }
+})
 
 const back = (place: number): number => Number((10 ** place).toPrecision(12))
 
 /** Which numbers of each ten have a tick, with less and less room. */
 const parts: ReadonlyArray<ReadonlyArray<number>> = [[1, 2, 3, 5, 7], [1, 2, 5], [1, 3], [1]]
 
-export const log: YScale = {
+export const log: YScale = /* @__PURE__ */ make({
   place: (value) => (value > 0 ? Math.log10(value) : NaN),
   valueAt: back,
   scaleOf: (from, to, count) => {
@@ -37,4 +63,4 @@ export const log: YScale = {
     }
     return { from: low, to: high, ticks: all }
   }
-}
+})

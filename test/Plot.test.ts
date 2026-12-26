@@ -186,7 +186,8 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
       assert.deepStrictEqual(many.root.emitted, [PlotEvents.Pressed({ row: 5, x: 5000, name: "m5" })])
       yield* many.focus(HtmlLocator.role("slider", { name: "Many" }))
       yield* many.keydown(HtmlLocator.role("slider", { name: "Many" }), "Enter")
-      assert.deepStrictEqual(many.root.emitted.slice(-1), [PlotEvents.Pressed({ row: 10, x: 10_000, name: null })])
+      // The keys go on from what was pressed, also when the focus comes later.
+      assert.deepStrictEqual(many.root.emitted.slice(-1), [PlotEvents.Pressed({ row: 5, x: 5000, name: null })])
     }))
 
   it.effect("says the highest of very many marks, and the one that the pointer is on", () =>

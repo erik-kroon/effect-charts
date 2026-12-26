@@ -44,6 +44,7 @@ export interface Zoomed<Step> {
   readonly model: PlotModel
   readonly scene: Scene
   readonly whole: Window
+  readonly all: Window
   readonly window: Window | null
   readonly evolve: (more: Partial<PlotModel>) => Step
   readonly choose: (window: Window | null, more?: Partial<PlotModel>) => Step
@@ -98,8 +99,9 @@ export interface Shared extends Passing {
   readonly zoom: Zoom | undefined
   /** Draws what a chart says while another one is read. It comes with the group, so that an app with no group does not carry it. */
   readonly brief: typeof drawBrief
-  /** The part of x that a person or the app chose, or `null` for all of it. */
+  /** The part of x that a person or the app chose, or `null` for all of it. And whether it is the app that says it. */
   readonly window: Window | null
+  readonly isOwned: boolean
   /** From the first place of any plot to the last. */
   readonly whole: Window | null
   /** The turn of the plot that a person was at last, and how often all of x was shown again with a button of the group. */

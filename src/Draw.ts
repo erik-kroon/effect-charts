@@ -45,7 +45,7 @@ import type { Html } from "effect/ui/html"
 import type * as View from "effect/ui/View"
 import type { Chart, Series } from "./Chart.ts"
 import { entriesOf } from "./internal/labels.ts"
-import { colored, dashOf, dotOf, hasEdge, hatchingOpacity, sampleDashOf, sampleStrengthOf, strengthOf, thicknessOf } from "./internal/style.ts"
+import { colored, dashOf, hasEdge, hatchingOpacity, sampleDashOf, sampleStrengthOf, strengthOf, thicknessOf } from "./internal/style.ts"
 import { numberText, widthOf } from "./Scale.ts"
 import type { Item, Layer, Marked, Reading, Scene } from "./Scene.ts"
 import { highest, latestIn, limitText } from "./Scene.ts"
@@ -76,7 +76,7 @@ const layer = <M>(h: Html.H<M>, scene: Scene, drawn: Layer, isFaded: boolean) =>
   const { area, estimate, isDense, line, points, series } = drawn
   const isBar = series.kind === "bar"
   const fill = isBar ? "ec-bars" : series.kind === "band" ? "ec-range" : "ec-area"
-  const dots = series.kind === "dot" ? "ec-dots" : "ec-points"
+  const dots = series.dots === undefined ? "ec-points" : "ec-dots"
   const part = (name: string, d: string, isEstimate: boolean) => {
     return d !== "" &&
       h.path.key(`${name} ${isEstimate}`).class(name).attrs({
@@ -88,7 +88,7 @@ const layer = <M>(h: Html.H<M>, scene: Scene, drawn: Layer, isFaded: boolean) =>
             "stroke-linejoin": "round",
             ...(name === "ec-line"
               ? { ...widthAttributes(series, isDense), "stroke-dasharray": dashOf(series, isEstimate), "data-dash": flag(series.dash !== false), "data-dense": flag(isDense) }
-              : { "stroke-width": String(dots === "ec-dots" ? dotOf(isEstimate, isDense) : 6) })
+              : { "stroke-width": String(series.dots?.sizeOf(isEstimate, isDense) ?? 6) })
           }),
         "data-estimate": flag(isEstimate),
         "data-stack": flag(series.stack !== undefined),
@@ -287,9 +287,7 @@ export const sample = <M>(h: Html.H<M>, series: Series, isEstimate = false) =>
         // Its edge says that it is the same colour, where the field is faint.
         stroke: "currentColor"
       })
-      : series.kind === "dot"
-      ? h.circle.class("ec-dots").attrs({ cx: "7", cy: "5", r: isEstimate ? "2" : "3.5", fill: "currentColor" })
-      : h.path.class("ec-line").attrs({
+      : series.dots?.sample(h, isEstimate) ?? h.path.class("ec-line").attrs({
         d: "M1 5H13",
         fill: "none",
         stroke: "currentColor",

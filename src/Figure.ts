@@ -138,7 +138,7 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
       EmittedPlot: ($, { event }) => $.emit(event),
       ToggledTable: ($, { isOpen }) => $.evolve({ isTableOpen: isOpen }),
       PressedName: ($, { isMore, name }) =>
-        $.evolve({ isPressed: true, hidden: hiddenAfter($.props.chart.all.map((each) => each.name), $.props.chart.without($.model.hidden).hidden, name, isMore) }),
+        $.evolve({ isPressed: true, hidden: hiddenAfter($.props.chart.all.map(({ name }) => name), $.props.chart.without($.model.hidden).hidden, name, isMore) }),
       PointedAtName: ($, { name }) => $.evolve({ pointed: name })
     },
     // Only what `Plot` draws is drawn again when the pointer moves. The names and the table stand outside it.
@@ -182,7 +182,7 @@ export const figureOf = <const Name extends string>(name: Name, own: Parts) =>
                   still(grid, scene),
                   still(under, scene),
                   reading !== undefined && cursor !== false && Draw.band(h, reading),
-                  marks === false ? false : marks === undefined ? h.lazy(Draw.marks, scene, lit) : still(marks, scene),
+                  marks === undefined ? h.lazy(Draw.marks, scene, lit) : still(marks, scene),
                   still(rules ?? notes?.rules, scene, scene.rules.length > 0),
                   still(events ?? notes?.events, scene, scene.events.length > 0),
                   Draw.isPainted(scene.chart) && h.lazy(Draw.painted, scene),

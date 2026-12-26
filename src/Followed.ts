@@ -8,8 +8,6 @@
 import * as Schema from "effect/Schema"
 import * as UiSchema from "effect/ui/UiSchema"
 
-const onPage = { isRight: Schema.optionalKey(Schema.Boolean), above: Schema.optionalKey(Schema.NullOr(Schema.Number)) }
-
 /** `across` and `down` are from 0 to 1, from the top left corner of the element. */
 export const Followed = UiSchema.TaggedEnum({
   /** `letters` is how large its letters are, against the usual 12 pixels. */
@@ -19,13 +17,14 @@ export const Followed = UiSchema.TaggedEnum({
   /** Whether it can be seen, or is nearly on the screen. Until this is told, it can. */
   Seen: { isSeen: Schema.Boolean },
   /**
-   * `isAgain` is a pointer that stands still while what is under it moves. `isRight` says that the element stands in the right half of
-   * the page, so that something wider than it has more room to the left. `above` is how many pixels of the screen are over the element,
-   * when that is little.
+   * `isAgain` is a pointer that stands still while what is under it moves.
    */
-  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean), ...onPage },
-  /** The focus came, or a key was pressed: where the element stands then. */
-  Placed: onPage,
+  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean) },
+  /**
+   * Where the element stands now, before a move, a key or the focus. `isRight` says that it is in the right half of the page, so that something
+   * wider than it has more room to the left. `above` is how many pixels can be seen over it, up to a thousand.
+   */
+  Placed: { isRight: Schema.Boolean, above: Schema.Number },
   Left: {},
   /** A drag goes on. It may go to the left, so `from` can be more than `to`. */
   Dragged: { from: Schema.Number, to: Schema.Number },
@@ -37,6 +36,8 @@ export const Followed = UiSchema.TaggedEnum({
   Wheeled: { across: Schema.Number, by: Schema.Number, sideways: Schema.Number },
   /** The wheel has been still for a moment. */
   Rested: {},
+  /** Some time has passed since then, so that who decides what is in view can have said it. */
+  Settled: {},
   /** All of it is in view again, and only a part was before. */
   Unzoomed: {},
   PressedTwice: {},

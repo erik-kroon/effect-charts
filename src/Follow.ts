@@ -71,6 +71,8 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
   /** Where the pointer was last, while it is over the element. */
   let over: readonly [x: number, y: number] | undefined
   let isAgain = false
+  /** Whether Escape has ended the reading, and the pointer has not moved since. */
+  let isEnded = false
   /** Whether a finger was lifted here, and left what it read. */
   let isHeld = false
   /** What a hand does beyond reading, from the first time that the chart can be zoomed. */
@@ -78,7 +80,22 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
 
   const part = (x: number, from: number, wide: number) => (wide > 0 ? Math.min(1, Math.max(0, (x - from) / wide)) : 0)
 
-  const placeOf = ({ left, right, top }: DOMRect) => ({ isRight: left + right > page!.innerWidth, above: top < 400 ? Math.round(top / 20) * 20 : null })
+  let stood = ""
+  /**
+   * Where the box is cut off: by the screen, or by what is around the plot and cuts what goes out of it, such as a dialog, a card, or a box that scrolls.
+   * It is looked for once, since that takes longer than all the rest of a move.
+   */
+  let edge: number | undefined
+  /** Tells where the element stands, when that is not what was told last. */
+  const stand = ({ left, right, top }: DOMRect) => {
+    if (edge === undefined) {
+      edge = 0
+      for (let each: Element | null = node; (each = each.parentElement);) if (getComputedStyle(each).overflowY !== "visible") edge = Math.max(edge, each.getBoundingClientRect().top)
+    }
+    const above = Math.min(1000, Math.round((top - edge) / 20) * 20)
+    const isRight = left + right > page!.innerWidth
+    if (stood !== (stood = `${isRight} ${above}`)) tell({ _tag: "Placed", isRight, above })
+  }
 
   const onFrame = () => {
     frame = undefined
@@ -87,7 +104,8 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
     const across = at && part(at[0], box.left, box.width)
     hands?.frame(box, across)
     if (at === undefined) return
-    tell({ _tag: "Moved", across: across!, down: part(at[1], box.top, box.height), isAgain, ...placeOf(box) })
+    stand(box)
+    tell({ _tag: "Moved", across: across!, down: part(at[1], box.top, box.height), isAgain })
     at = undefined
     isAgain = false
   }
@@ -100,7 +118,7 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
   }
 
   const leave = () => {
-    at = over = undefined
+    at = over = edge = undefined
     isHeld = false
     tell({ _tag: "Left" })
   }
@@ -110,9 +128,28 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
   /** The pointer is here now. */
   const point = (event: PointerEvent) => {
     at = over = [event.clientX, event.clientY]
-    isAgain = false
+    isAgain = isEnded = false
     isHeld = event.pointerType === "touch"
     soon()
+  }
+  /** What is under the pointer has moved, and the pointer has not. */
+  const again = () => {
+    if (over === undefined || at !== undefined) return
+    at = over
+    isAgain = true
+    soon()
+  }
+  /** The pointer moves over the element, or comes to it. */
+  const move = (event: PointerEvent) => {
+    const next = `${event.clientX} ${event.clientY}`
+    if (next !== place) {
+      place = next
+      return point(event)
+    }
+    // Some browsers send a move when nothing moved. It must not take the row from someone who reads with the keys, nor begin again what Escape has
+    // ended. But a pointer that was away and is back at the very same place is here again.
+    if (over !== undefined) again()
+    else if (!isEnded) point(event)
   }
   /** Another finger than the first one, which reads. */
   const isSecond = ({ isPrimary, pointerType }: PointerEvent) => pointerType === "touch" && !isPrimary
@@ -124,13 +161,16 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
     now()
   })
   on(node, "pointermove", (event) => {
-    if (hands?.move(event) === true || isSecond(event)) return
-    // Some browsers send a move when nothing moved. It must not take the row from someone who reads with the keys.
-    const next = `${event.clientX} ${event.clientY}`
-    if (next === place) return
-    place = next
-    point(event)
+    if (hands?.move(event) !== true && !isSecond(event)) move(event)
   })
+  on(node, "pointerenter", (event) => {
+    if (event.pointerType !== "touch") move(event)
+  })
+  // What a finger has left when it was lifted stays with its row.
+  on(page, "scroll", () => {
+    edge = undefined
+    if (!isHeld) again()
+  }, { capture: true, passive: true })
   on(node, "click", (event) => {
     // A click has whole pixels, and the pointer before it parts of one. What is pressed has to be what was read.
     const isSame = over !== undefined && Math.abs(over[0] - event.clientX) <= 1 && Math.abs(over[1] - event.clientY) <= 1
@@ -144,17 +184,21 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
   })
   // A finger that is lifted leaves what it read, since nobody can read under a finger. A press elsewhere ends it.
   on(node, "pointerleave", ({ pointerType }) => {
-    place = ""
+    isEnded = false
     if (pointerType !== "touch" && hands?.leave() !== true) leave()
   })
-  on(node.ownerDocument, "pointerdown", ({ target }) => {
-    if (isHeld && !node.contains(target as Node | null)) leave()
+  on(node.ownerDocument, "pointerdown", (event) => {
+    // Out of a shadow root, what was pressed is all of it.
+    if (isHeld && !event.composedPath().includes(node)) leave()
   })
   // Before the plot hears of them, so that what the keys read has its box where there is room.
-  for (const name of ["focus", "keydown"] as const) on(node, name, () => tell({ _tag: "Placed", ...placeOf(node.getBoundingClientRect()) }), { capture: true })
+  for (const name of ["focus", "keydown"] as const) on(node, name, () => stand(node.getBoundingClientRect()), { capture: true })
   on(page, "keydown", (event) => {
     // The box covers a part of the page, so there is a way to be rid of it with no move of the hand.
-    if (event.key === "Escape" && hands?.escape(event) !== true && over !== undefined) leave()
+    if (event.key === "Escape" && hands?.escape(event) !== true && over !== undefined) {
+      leave()
+      isEnded = true
+    }
   }, { capture: true })
 
   return {
@@ -164,16 +208,13 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
       else measure(box, letters)
     },
     unzoomed: () => tell({ _tag: "Unzoomed" }),
-    /** What is under the pointer has moved, and the pointer has not. */
-    again: () => {
+    /** The plot shows something else, or can be zoomed now. */
+    changed: () => {
       const { zoom } = is()
       hands ??= zoom?.hands({ is, node, now, on, part, point, soon, tell })
       // The browser may zoom the whole page with two fingers, where the chart does not take them.
       node.style.touchAction = zoom === undefined ? "pan-y pinch-zoom" : "pan-y"
-      if (over === undefined || at !== undefined) return
-      at = over
-      isAgain = true
-      soon()
+      again()
     },
     stop: () => {
       stopping.abort()
@@ -188,9 +229,8 @@ export interface Following {
   /** What a hand can do beyond reading: `zoom`. */
   readonly zoom?: Zoom | undefined
   readonly isZoomed?: boolean
-  /** What is in view. When it changes, a pointer that stands still is told again, since it is now at another place. */
-  readonly from?: number
-  readonly to?: number
+  /** What is in view. When it is another, a pointer that stands still is told again, since something else is under it now. */
+  readonly view?: unknown
   /** When this grows, the followed element takes the focus: a button that showed all again is gone, and the focus would go with it. */
   readonly focus?: number
 }
@@ -225,7 +265,7 @@ const define = () => {
       if (this.#listening === undefined || parent === null) return
       if (before.isZoomed === true && next.isZoomed !== true) this.#listening.unzoomed()
       if ((next.focus ?? 0) > (before.focus ?? 0)) parent.focus({ preventScroll: true })
-      if (before.from !== next.from || before.to !== next.to || before.zoom !== next.zoom) this.#listening.again()
+      if (before.view !== next.view || before.zoom !== next.zoom) this.#listening.changed()
     }
 
     connectedCallback() {
@@ -241,7 +281,7 @@ const define = () => {
       const [box, letters] = [parent.getBoundingClientRect(), lettersOf(parent)]
       return () => {
         listening.sized(box, letters)
-        listening.again()
+        listening.changed()
       }
     }
 
