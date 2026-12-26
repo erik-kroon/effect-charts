@@ -169,6 +169,8 @@ them.
 | `npm run speed` | The limits for speed and size. The ones for size are tests too |
 | `node bench/app.mjs` | What a small app gets heavier by, with what it needs of Effect |
 | `npm run demo` | Builds `demo/index.html` |
+| `npm run site` | Builds these documents as pages, with every example alive: `out/site/index.html` |
+| `npm run package`, `npm run try` | Puts the package together, and uses it in an empty app: types, Vite, a server and a browser |
 
 MIT. Ideas came from [uPlot](https://github.com/leeoniya/uPlot), [Observable Plot](https://github.com/observablehq/plot),
 [TanStack Charts](https://github.com/TanStack/charts), [Recharts](https://github.com/recharts/recharts) and

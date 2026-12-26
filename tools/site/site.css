@@ -1,0 +1,31 @@
+/* The pages of the documents. The charts in them have the look that they have by themselves. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fff, #161616); --raised: light-dark(#f7f7f8, #1e1e1f); --ink: light-dark(#1b1b1b, #ececec); --quiet: light-dark(#5f5f63, #a3a3a8);
+  --line: light-dark(#e6e6e8, #2e2e31); --link: light-dark(#1f63c0, #7fb0f5);
+  font: 16px/1.6 system-ui, sans-serif; -webkit-font-smoothing: antialiased; scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto } }
+body { margin: 0; background: var(--page); color: var(--ink) }
+a { color: var(--link); text-underline-offset: 0.18em; text-decoration-thickness: 1px }
+.skip { position: absolute; left: -9999px } .skip:focus { left: 1rem; top: 1rem; z-index: 9; background: var(--page); padding: 0.5rem 1rem }
+header { display: flex; gap: 1.5rem; align-items: baseline; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line) }
+header a { color: var(--quiet); text-decoration: none; padding-block: 0.25rem } header a:first-child { font-weight: 650; color: var(--ink) } header a[aria-current] { color: var(--ink) } header a:hover { color: var(--ink) }
+.page { display: grid; grid-template-columns: 13rem minmax(0, 46rem); gap: 3rem; max-width: 66rem; margin: 0 auto; padding: 2rem 1.5rem 6rem }
+nav { position: sticky; top: 2rem; align-self: start; display: grid; gap: 0.125rem; font-size: 0.875rem; max-height: calc(100vh - 4rem); overflow: auto }
+nav a { color: var(--quiet); text-decoration: none; padding: 0.25rem 0 } nav a:hover { color: var(--ink) }
+h1 { font-size: 2.25rem; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 1rem }
+/* Only the text of the page, or its rules would go before those of the charts in it. */
+main > h2 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -0.012em; margin: 3.5rem 0 0.75rem; scroll-margin-top: 1rem }
+main > h3 { font-size: 1.125rem; margin: 2rem 0 0.5rem; scroll-margin-top: 1rem }
+main > :is(p, ul, blockquote) { margin: 0 0 1rem; text-wrap: pretty } main > ul { padding-left: 1.25rem } main > ul > li { margin-bottom: 0.375rem } main > :is(h1, h2) { text-wrap: balance }
+blockquote { padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--raised) }
+main img { max-width: 100%; height: auto; border-radius: 0.5rem }
+code { font: 0.875em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace } :not(pre) > code { padding: 0.1em 0.3em; border-radius: 0.25rem; background: var(--raised) }
+pre { margin: 0 0 1.5rem; padding: 1rem 1.25rem; border-radius: 0.625rem; background: var(--raised); overflow: auto; font-size: 0.9375rem }
+pre b { font-weight: 400; color: light-dark(#8a3aa8, #cf9fe6) } pre i { font-style: normal; color: var(--quiet) } pre s { text-decoration: none; color: light-dark(#176a3a, #8fce9f) }
+.wide { overflow: auto; margin: 0 0 1.5rem } .wide table { border-collapse: collapse; width: 100%; font-size: 0.9375rem } .wide :is(th, td) { padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top } .wide th { font-weight: 600 }
+.stage { margin: 1rem 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: 0.75rem; --chart-surface: var(--page) } .stage h2 { font-size: 1rem; margin: 0 0 0.75rem; letter-spacing: 0 }
+.live { display: grid; gap: 2rem } .one { min-width: 0 }
+.more { font: inherit; font-size: 0.875rem; margin-bottom: 0.75rem; padding: 0.25rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--page); color: var(--ink); cursor: pointer }
+@media (max-width: 60rem) { .page { grid-template-columns: minmax(0, 1fr); gap: 1.5rem } nav { position: static; max-height: none; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)) } h1 { font-size: 1.75rem } }

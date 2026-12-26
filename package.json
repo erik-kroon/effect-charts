@@ -43,6 +43,7 @@
     "demo": "node demo/build.mjs",
     "looks": "node demo/looks.mjs",
     "size": "node bench/size.mjs",
+    "site": "node tools/site.mjs",
     "package": "node tools/package.mjs",
     "try": "node tools/try.mjs"
   },

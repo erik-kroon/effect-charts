@@ -69,6 +69,27 @@ jobs:
         env:
           BROWSER: ${{ matrix.browser }}
 
+  # What nobody in this repository sees: the package in an empty app, and the documents as pages with live charts.
+  package:
+    name: package (effect ${{ matrix.effect }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        effect: ["4.2.1", "4.2.2"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run try
+        env:
+          EFFECT: ${{ matrix.effect }}
+      - run: npm run site -- --check
+
   # It shows the numbers of a quiet machine. It does not fail the run, since no two runners are as fast.
   speed:
     runs-on: ubuntu-latest

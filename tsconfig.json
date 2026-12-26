@@ -5,5 +5,5 @@
     "verbatimModuleSyntax": true, "erasableSyntaxOnly": true, "allowImportingTsExtensions": true, "skipLibCheck": true,
     "types": ["node"], "noEmit": true
   },
-  "include": ["src", "test", "demo", "examples", "bench/*.ts"]
+  "include": ["src", "test", "demo", "examples", "bench/*.ts", "tools/site"]
 }
