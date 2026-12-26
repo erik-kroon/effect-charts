@@ -1,4 +1,4 @@
-import { Chart, Format, Log, Zone } from "../src/index.ts"
+import { Chart, Format, Log, Notes, Zone } from "../src/index.ts"
 
 // Made-up amounts of a made-up company.
 
@@ -68,7 +68,9 @@ const share = (i: number, phase: number) => 0.2 + 0.09 * Math.sin(i / 17 + phase
 const about = {
   x: Chart.time<number>((at) => at, { every: "minute" }),
   zone: Zone.make("Europe/Stockholm"),
-  locale: "en-GB",
+  locale: "en-GB"
+}
+const happened = {
   periods: [{ name: "Incident", from: minutes[96]!, to: minutes[131]!, color: "#e23d3e" }],
   events: [{ name: "Release 41", at: minutes[92]! }, { name: "Release 42", at: minutes[133]! }, { name: "Flag on", at: minutes[134]! }]
 }
@@ -77,7 +79,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`
 export const cpu = Chart.make(minutes, {
   ...about,
   y: { format: percent, include: [1] },
-  rules: [{ name: "Limit", y: 0.8 }],
+  notes: Notes.make({ ...happened, rules: [{ name: "Limit", y: 0.8 }] }),
   marks: ["user", "system", "wait"].map((name, k) =>
     Chart.area({ name, stack: "cpu", y: (_, i) => share(i, k * 2) + (isBad(i) ? 0.1 : 0) })
   )

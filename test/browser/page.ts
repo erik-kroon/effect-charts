@@ -3,7 +3,7 @@ import { BrowserHost, HtmlHydrate } from "effect/ui/html"
 import * as data from "../../demo/data.ts"
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { Chart, Draw, Figure, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg, Theme } from "../../src/index.ts"
+import { Chart, Draw, Figure, Notes, Pie, Plot, PlotGroup, Ranking, Scene, Shares, Svg, Theme, zoom } from "../../src/index.ts"
 import { extent } from "../../src/internal/blocks.ts"
 import * as path from "../../src/internal/path.ts"
 import { imageOf, wrongImages } from "./images.ts"
@@ -90,7 +90,7 @@ const Pair = Html.component({ name: "Pair", model: Schema.Struct({ clicks: Schem
   },
   view: (h, { clicks }) =>
     PlotGroup(h, {
-      props: { zoom: true },
+      props: { zoom },
       onEmit: (event) => ({ told: event }),
       view: () =>
         h.div.attr("data-clicks", String(clicks)).children(
@@ -141,7 +141,7 @@ const page = {
   wall: () => {
     style(".wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px } .ec-figure { --chart-height: 5rem } body { margin: 0; font-family: Verdana, 'DejaVu Sans' }")
     launch(still((h) =>
-      PlotGroup(h, { props: { zoom: true }, view: () => h.div.class("wall").children(Array.from({ length: 24 }, (_, i) => Figure(h, { key: String(i), props: { chart: data.latency(145, i + 1), label: `chart ${i}`, table: false } }))) })
+      PlotGroup(h, { props: { zoom }, view: () => h.div.class("wall").children(Array.from({ length: 24 }, (_, i) => Figure(h, { key: String(i), props: { chart: data.latency(145, i + 1), label: `chart ${i}`, table: false } }))) })
     ))
   },
   pressed: () => {
@@ -153,7 +153,7 @@ const page = {
     const chart = Chart.make(Array.from({ length: 30 }, (_, i) => i), {
       x: Chart.number((at) => at),
       marks: ["Checkout service", "Search service", "Payments"].map((name, k) => Chart.line({ name, y: (at) => at * (k + 1) })),
-      rules: [{ name: "Limit", y: 70 }]
+      notes: Notes.make({ rules: [{ name: "Limit", y: 70 }] })
     })
     const shares = Shares.make([["Norr", 700_000], ["Söder", 570_800]] as const, { name: ([name]) => name, value: ([, value]) => value, format: (value) => `${value.toLocaleString("en-US")} kronor` })
     launch(still((h) => h.div.children(Figure(h, { key: "one", props: { chart, label: "one" } }), Pie(h, { key: "two", props: { shares, label: "two", hole: true } }))))
@@ -163,8 +163,10 @@ const page = {
     const chart = Chart.make([0, 1, 2, 3], {
       x: Chart.number((at) => at),
       marks: ["Checkout service in the north", "Payments"].map((name) => Chart.bar<number>({ name, stack: "s", y: (at) => at + 1 })),
-      periods: [{ name: "Incident 431 in the north of the country", from: 0, to: 3 }, { name: "Holiday", from: 0, to: 3 }],
-      events: [{ name: "Release 42 of the checkout", at: 2 }, { name: "New prices", at: 2 }]
+      notes: Notes.make({
+        periods: [{ name: "Incident 431 in the north of the country", from: 0, to: 3 }, { name: "Holiday", from: 0, to: 3 }],
+        events: [{ name: "Release 42 of the checkout", at: 2 }, { name: "New prices", at: 2 }]
+      })
     })
     style(`.down { height: ${down}px }`)
     launch(still((h) => h.div.children(h.div.class("down"), Figure(h, { key: "one", props: { chart, label: "one" } }))))
@@ -204,7 +206,7 @@ const page = {
   oneButton: () => {
     const chart = Chart.make(Array.from({ length: 101 }, (_, i) => i), { x: Chart.number((at) => at), marks: [Chart.line({ name: "A", y: (at) => at })] })
     launch(still((h) =>
-      PlotGroup(h, { props: { zoom: true }, view: ({ reset, window }) =>
+      PlotGroup(h, { props: { zoom }, view: ({ reset, window }) =>
         h.div.children(window !== null && reset(h.button.class("all")).children("All"), ...["one", "two"].map((label) => Figure(h, { key: label, props: { chart, label, reset: false } }))) })
     ))
   },
@@ -227,7 +229,7 @@ const page = {
       x: Chart.number((at) => at),
       y: { format: (value) => `${value < 0 ? "−" : ""}${Math.abs(value)} kr` },
       marks: ["Checkout service", "Payments"].map((name, k) => Chart.line<number>({ name, y: (at) => at * (k + 1) - 400 })),
-      events: [{ name: "Release 42", at: 150 }]
+      notes: Notes.make({ events: [{ name: "Release 42", at: 150 }] })
     })
     launch(still((h) => h.div.children(
       h.div.class("two").children(...["one", "two"].map((label) => Figure(h, { key: label, props: { chart, label, values: true } }))),
@@ -270,7 +272,7 @@ const page = {
         Chart.area({ name: "Area", y, estimate: { name: "Guess", when: (_, i) => i > 30 } }), Chart.line({ name: "Own", y: (value) => value * 2, width: 3 }),
         ...[1, 2].map((k) => Chart.area({ name: `Part ${k}`, y, stack: "s" }))
       ],
-      rules: [{ name: "Most", y: 60_000, color: "critical" }]
+      notes: Notes.make({ rules: [{ name: "Most", y: 60_000, color: "critical" }] })
     })
     const many = Chart.make(Array.from({ length: 50_000 }, (_, i) => Math.sin(i)), { x, marks: [Chart.line({ name: "Many", y })] })
     const both = (h: Html.H<never>, key: string) => [Figure(h, { key: `${key} a`, props: { chart, label: `${key} a` } }), Figure(h, { key: `${key} b`, props: { chart: many, label: `${key} b` } })]

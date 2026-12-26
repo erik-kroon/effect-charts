@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Dots, Figure, Followed, GroupEvents, PlotEvents, PlotGroup, Zone } from "../src/index.ts"
+import { Chart, Dots, Figure, Followed, GroupEvents, PlotEvents, PlotGroup, Zone, zoom } from "../src/index.ts"
 import { hear } from "./follow.ts"
 
 // Many hands on two charts of a group: pointers, keys, wheels, new data, and a chart that comes and goes, in an order that nobody would
@@ -38,7 +38,7 @@ const App = Html.component({ name: "App", props: Schema.Struct({ data: Schema.Ar
       h.button.class("toggle").on("click", Message.Toggled()).children("Toggle"),
       ...h.props.data.map((_, i) => h.button.key(`data ${i}`).class(`data-${i}`).on("click", Message.Loaded({ which: i })).children("Load")),
       PlotGroup(h, {
-        props: { zoom: h.props.zoom },
+        props: { zoom: h.props.zoom && zoom },
         onEmit: (event) => Message.Told({ told: { who: "group", event } }),
         view: () =>
           h.div.children(

@@ -4,7 +4,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Figure, Followed, PlotEvents, PlotGroup } from "../src/index.ts"
+import { Chart, Figure, Followed, PlotEvents, PlotGroup, zoom } from "../src/index.ts"
 import { hear } from "./follow.ts"
 
 const rows = [
@@ -214,7 +214,7 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
 
   it.effect("can always go back to all of it, with a button, and is told whole milliseconds", () =>
     Effect.gen(function*() {
-      const play = yield* HtmlPlay.make(Figure, { chart: Times, label: "Many", zoom: true })
+      const play = yield* HtmlPlay.make(Figure, { chart: Times, label: "Many", zoom })
       const button = HtmlLocator.role("button", { name: "Show all" })
       yield* play.expect(button).toBeAbsent()
       yield* hear(play, Followed.Dragged({ from: 1 / 3, to: 2 / 3 }))
@@ -227,7 +227,7 @@ layer(TestHost.layer(), { buildPerTest: true })("what a person does with a chart
   it.effect("keeps its scales where there is nothing to see", () =>
     Effect.gen(function*() {
       const chart = Chart.make([0, 1, 2, 50, 51, 52], { x: Chart.number((at) => at, { domain: [0, 100] }), marks: [Chart.bar({ name: "A", y: () => 1 })] })
-      const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom: true })
+      const play = yield* HtmlPlay.make(Figure, { chart, label: "one", zoom })
       yield* hear(play, Followed.Dragged({ from: 0.1, to: 0.4 }))
       yield* hear(play, Followed.Dropped())
       yield* play.expect(Locator.className("ec-empty")).toHaveText("No data")

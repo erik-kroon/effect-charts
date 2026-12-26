@@ -10,8 +10,6 @@ export interface Blocks {
   /** The lowest and the highest known value of each block. Where nobody knows any, the lowest is above the highest. */
   readonly low: Column
   readonly high: Column
-  /** Whether a value of a block is not known. Such a block has to be read value by value. */
-  readonly hasGap: Uint8Array
   /** The same for every 32 blocks, for the lowest and the highest of very many. */
   readonly wide: { readonly low: Column; readonly high: Column }
   /** How many values of the whole column nobody knows. */
@@ -41,7 +39,7 @@ export const blocksOf = (ys: Column): Blocks | undefined => {
   const found = known.get(ys)
   if (found !== undefined) return found
   const count = ys.length >> shift
-  const [low, high, hasGap] = [new Float64Array(count), new Float64Array(count), new Uint8Array(count)]
+  const [low, high] = [new Float64Array(count), new Float64Array(count)]
   let unknown = 0
   for (let block = 0; block < count; block++) {
     const from = block << shift
@@ -55,7 +53,6 @@ export const blocksOf = (ys: Column): Blocks | undefined => {
       highest = Math.max(highest, y)
     }
     if (lowest !== lowest) {
-      hasGap[block] = 1
       lowest = Infinity
       highest = -Infinity
       for (let i = from; i < to; i++) {
@@ -69,7 +66,7 @@ export const blocksOf = (ys: Column): Blocks | undefined => {
     high[block] = highest
   }
   for (let i = count << shift; i < ys.length; i++) if (ys[i] !== ys[i]) unknown++
-  const made = { low, high, hasGap, wide: widened(low, high), unknown }
+  const made = { low, high, wide: widened(low, high), unknown }
   known.set(ys, made)
   return made
 }
@@ -82,7 +79,7 @@ export const sameEverywhere = (ys: Column): Column => {
   if (ys.length >= least) {
     const count = ys.length >> shift
     const same = new Float64Array(count).fill(ys[0]!)
-    known.set(ys, { low: same, high: same, hasGap: new Uint8Array(count), wide: widened(same, same), unknown: 0 })
+    known.set(ys, { low: same, high: same, wide: widened(same, same), unknown: 0 })
   }
   return ys
 }

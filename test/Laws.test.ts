@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
-import { Chart, Dots, Format, Grid, Log, Scene, Svg, Zone } from "../src/index.ts"
+import { Chart, Dots, Format, Grid, Log, Notes, Scene, Svg, Zone } from "../src/index.ts"
 import * as Scale from "../src/Scale.ts"
 import { placesOf } from "./places.ts"
 import { assertXml } from "./xml.ts"
@@ -88,9 +88,11 @@ const chartOf = ({ copies, curve, domain, happened, hasEnds, hasEvery, hasGuess,
       const stack = kind.startsWith("stacked") && !isLog ? { stack: "s" } : {}
       return kind.endsWith("bar") ? Chart.bar({ name, y, ...estimate, ...stack }) : Chart.area({ name, y, curve, ...estimate, ...stack })
     }),
-    rules: rules.map((y, i) => ({ name: `Limit ${i}`, y: positive(y) })).filter(({ y }) => !isLog || y > 0),
-    periods: happened.map(({ at, wide }, i) => ({ name: `period ${i}`, from: placeOf(at), to: placeOf(at + wide) })),
-    events: happened.map(({ at }, i) => ({ name: `event ${i}`, at: placeOf(at) }))
+    notes: Notes.make({
+      rules: rules.map((y, i) => ({ name: `Limit ${i}`, y: positive(y) })).filter(({ y }) => !isLog || y > 0),
+      periods: happened.map(({ at, wide }, i) => ({ name: `period ${i}`, from: placeOf(at), to: placeOf(at + wide) })),
+      events: happened.map(({ at }, i) => ({ name: `event ${i}`, at: placeOf(at) }))
+    })
   })
   return isHidden ? chart.without(["mark 0"]) : chart
 }

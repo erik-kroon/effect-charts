@@ -2,7 +2,7 @@ import { assert, describe, it, layer } from "@effect/vitest"
 import { Effect } from "effect"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Chart, Followed, Grid, Heatmap, HeatmapEvents, Log, Scene } from "../src/index.ts"
+import { Chart, Followed, Grid, Heatmap, HeatmapEvents, Log, Notes, Scene } from "../src/index.ts"
 import { hear } from "./follow.ts"
 
 type Row = readonly [row: string, column: string, value: number | null]
@@ -15,7 +15,7 @@ const drawn = (grid: Grid.Grid, size: Scene.Size, window?: Scene.Window) => Grid
 
 describe("a grid", () => {
   it("has a place for each row and column, and says which values are missing", () => {
-    assert.deepStrictEqual([grid.rows, [0, 1, 2].map((i) => grid.chart.nameAt(i))], [["a", "b"], ["Mon", "Tue", "Wed"]])
+    assert.deepStrictEqual([grid.rows, [0, 1, 2].map((i) => grid.chart.nameAt!(i))], [["a", "b"], ["Mon", "Tue", "Wed"]])
     assert.deepStrictEqual(textsOf(grid), [["0", "100", "No data"], ["No data", "No data", "50"]])
   })
 
@@ -127,7 +127,7 @@ layer(TestHost.layer(), { buildPerTest: true })("a heatmap", (it) => {
         column: Chart.number(([, at]) => at),
         value: ([, , value]) => value,
         name: "Errors",
-        periods: [{ name: "Incident", from: 1, to: 1 }]
+        notes: Notes.make({ periods: [{ name: "Incident", from: 1, to: 1 }] })
       })
       const play = yield* HtmlPlay.make(Heatmap, { grid: told, label: "Errors" })
       yield* hear(play, Followed.Moved({ across: 0.9, down: 0.9 }))

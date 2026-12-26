@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Schema } from "effect"
-import { Bins, Chart, Dots, Format, Scene } from "../src/index.ts"
+import { Bins, Chart, Dots, Format, Notes, Scene } from "../src/index.ts"
 
 const size = { width: 400, height: 200 }
 
@@ -31,7 +31,7 @@ describe("rows that are parts of x", () => {
 
   it("have what happened in them, also near their end", () => {
     const events = [{ name: "E", at: 19 }, { name: "F", at: 38 }]
-    const scene = Scene.make(Chart.make(rows, { x: Chart.number((row) => row.from, { to: (row) => row.to }), marks: [Chart.bar({ name: "N", y: (row) => row.n })], events }), size)
+    const scene = Scene.make(Chart.make(rows, { x: Chart.number((row) => row.from, { to: (row) => row.to }), marks: [Chart.bar({ name: "N", y: (row) => row.n })], notes: Notes.make({ events }) }), size)
     assert.deepStrictEqual([0, 1, 2].map((position) => Scene.read(scene, position)!.events.map(({ name }) => name)), [[], ["E"], ["F"]])
   })
 

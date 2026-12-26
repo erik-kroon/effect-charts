@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib"
 import { average, names, Trend } from "../examples/parts.ts"
 import type { Still } from "../src/index.ts"
 import { hear } from "./follow.ts"
-import { Chart, Dots, Draw, Figure, figureOf, Followed, Log, Paint, Scene, Svg, Zone } from "../src/index.ts"
+import { Chart, Dots, Draw, Figure, figureOf, Followed, Log, Notes, Paint, Scene, Svg, Zone } from "../src/index.ts"
 import * as Scale from "../src/Scale.ts"
 
 const x = Chart.number<number>((_, i) => i)
@@ -16,8 +16,7 @@ const a = { name: "A", y: (value: number) => value }
 const b = { name: "B", y: (value: number) => value + 1 }
 const size = { width: 640, height: 240 }
 const chart = Chart.make([1, 5, 3], {
-  x, marks: [Chart.line(a), Chart.area(b)], rules: [{ name: "Most", y: 4 }], periods: [{ name: "Sale", from: 0, to: 1 }], events: [{ name: "Release", at: 1 }]
-})
+  x, marks: [Chart.line(a), Chart.area(b)], notes: Notes.make({ rules: [{ name: "Most", y: 4 }], periods: [{ name: "Sale", from: 0, to: 1 }], events: [{ name: "Release", at: 1 }] }) })
 const htmlOf = (props: Partial<Parameters<typeof Figure>[1]["props"]> & object = {}) =>
   Effect.map(HtmlServer.renderToHtml(Figure, { chart, label: "T", ...props } as never, { budget: 0 }), ({ html }) => html)
 const mine: Still = (h) => h.g.class("mine")
@@ -65,12 +64,20 @@ describe("the parts of a figure", () => {
       return { text: file!.text, size: gzipSync(file!.contents).length }
     }
     const of = (parts: string) => weigh(`import { figureOf } from "./src/Figure.ts"; import * as Draw from "./src/Draw.ts"; export const Own = figureOf("Own", { ${parts} })`)
-    const [bare, full] = await Promise.all([of("yAxis: Draw.yAxis, xAxis: Draw.xAxis"), weigh(`export { Figure } from "./src/Figure.ts"`)])
-    for (const part of ["ec-legend", "ec-table", "ec-items", "ec-rule", "ec-event", "ec-period"]) {
+    const [bare, full, noted] = await Promise.all([
+      of("yAxis: Draw.yAxis, xAxis: Draw.xAxis"), weigh(`export { Figure } from "./src/Figure.ts"`), weigh(`export { Figure } from "./src/Figure.ts"; export * from "./src/Notes.ts"`)
+    ])
+    for (const part of ["ec-legend", "ec-table", "ec-items"]) {
       assert.include(full.text, part)
       assert.notInclude(bare.text, part)
     }
-    assert.isBelow(bare.size, full.size - 1500)
+    // Limits, periods and events come with the notes of a chart.
+    for (const part of ["ec-rule", "ec-event", "ec-period", "ec-notes"]) {
+      assert.include(noted.text, part)
+      assert.notInclude(full.text, part)
+    }
+    assert.isBelow(bare.size, full.size - 1000)
+    assert.isBelow(full.size, noted.size - 1200)
   })
 })
 

@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { Bins, Chart, Draw, Figure, Followed, Format, Pie, PlotGroup, Scene, Shares, Spec, Zone } from "../src/index.ts"
+import { Bins, Chart, Draw, Figure, Followed, Format, Notes, Pie, PlotGroup, Scene, Shares, Spec, Zone, zoom } from "../src/index.ts"
 import { hear } from "./follow.ts"
 import { lightMeanings } from "../src/internal/style.ts"
 import * as Scale from "../src/Scale.ts"
@@ -45,14 +45,14 @@ describe("money", () => {
     assert.deepStrictEqual([0.0004, 1e-9, -2.5e-300].map(textOf), ["0.0004", "1E-9", "-2.5E-300"])
   })
   it("that is short is as short on the scale as beside it", () => {
-    const { rules, yTicks } = Scene.make(Chart.make([0, 7900], { x, y: { format: Format.short("en") }, rules: [{ name: "Limit", y: 7000 }], marks: [Chart.line(a)] }))
+    const { rules, yTicks } = Scene.make(Chart.make([0, 7900], { x, y: { format: Format.short("en") }, notes: Notes.make({ rules: [{ name: "Limit", y: 7000 }] }), marks: [Chart.line(a)] }))
     assert.deepStrictEqual([yTicks.at(-1)!.text, rules[0]!.words], ["8K", "Limit 7K"])
   })
 })
 
 describe("a limit", () => {
   it("does not say its value twice", () => {
-    const words = (name: string) => Scene.make(Chart.make([0, 2], { x, y: { format: Format.percent("en") }, rules: [{ name, y: 0.01 }], marks: [Chart.line(a)] })).rules[0]!.words
+    const words = (name: string) => Scene.make(Chart.make([0, 2], { x, y: { format: Format.percent("en") }, notes: Notes.make({ rules: [{ name, y: 0.01 }] }), marks: [Chart.line(a)] })).rules[0]!.words
     assert.deepStrictEqual([words("Limit"), words("Limit 1%")], ["Limit 1%", "Limit 1%"])
   })
 })
@@ -75,8 +75,7 @@ describe("the names of events", () => {
   it.prop("have room: none is on another, on a limit or outside", [Places, Schema.Literals([200, 390, 640, 1200]), Schema.Literals([1, 1.5])], ([places, width, letters]) => {
     const names = ["v2", "Release 42", "Prices of the new year", "Flag"]
     const chart = Chart.make(Array.from({ length: 101 }, (_, i) => i), {
-      x, marks: [Chart.line(a)], rules: [{ name: "Most", y: 100 }], events: places.map((at, i) => ({ name: names[i % names.length]!, at }))
-    })
+      x, marks: [Chart.line(a)], notes: Notes.make({ rules: [{ name: "Most", y: 100 }], events: places.map((at, i) => ({ name: names[i % names.length]!, at })) }) })
     const { events, rules } = Scene.make(chart, { width, height: 240, letters })
     const boxes = events.flatMap(({ events, isLeft, place, words }) => {
       if (words === undefined) return []
@@ -96,7 +95,7 @@ describe("the names of events", () => {
 
   it("stand beside the line, on the side with room, and a number is there for many", () => {
     const of = (...places: ReadonlyArray<number>) =>
-      Scene.make(Chart.make([0, 100], { x: Chart.number((at) => at), marks: [Chart.line(a)], events: places.map((at) => ({ name: "Release 42", at })) })).events.map(({ events, isLeft, words }) => [words, isLeft, events.length])
+      Scene.make(Chart.make([0, 100], { x: Chart.number((at) => at), marks: [Chart.line(a)], notes: Notes.make({ events: places.map((at) => ({ name: "Release 42", at })) }) })).events.map(({ events, isLeft, words }) => [words, isLeft, events.length])
     assert.deepStrictEqual(of(10, 99), [["Release 42", false, 1], ["Release 42", true, 1]])
     // Between two others there is no room for it.
     assert.deepStrictEqual(of(50, 53, 56).map(([words]) => words), ["Release 42", undefined, "Release 42"].map((each, i) => (i === 0 ? each : i === 1 ? undefined : each)))
@@ -107,7 +106,7 @@ describe("the names of events", () => {
 
   it("go to the other side of the line when the name of a limit is there", () => {
     const of = (rules: ReadonlyArray<Chart.Rule>) => {
-      const chart = Chart.make([0, 100], { x: Chart.number((at) => at), y: { domain: [0, 100] }, rules, marks: [Chart.line({ name: "A", y: () => 5 })], events: [{ name: "Release 42", at: 80 }] })
+      const chart = Chart.make([0, 100], { x: Chart.number((at) => at), y: { domain: [0, 100] }, marks: [Chart.line({ name: "A", y: () => 5 })], notes: Notes.make({ rules, events: [{ name: "Release 42", at: 80 }] }) })
       const { events: [event], rules: [rule] } = Scene.make(chart)
       return [event!.isLeft, rule && rule.middle! < 5 && !rule.isLeft]
     }
@@ -116,7 +115,7 @@ describe("the names of events", () => {
 
   it("are said at each row that a hand cannot tell from the one where it was", () => {
     const start = Date.UTC(2026, 11, 24)
-    const chart = Chart.make(Array.from({ length: 288 }, (_, i) => start + i * 300_000), { x: Chart.time((at) => at), marks: [Chart.bar(a)], events: [{ name: "Release", at: start + 100 * 300_000 }] })
+    const chart = Chart.make(Array.from({ length: 288 }, (_, i) => start + i * 300_000), { x: Chart.time((at) => at), marks: [Chart.bar(a)], notes: Notes.make({ events: [{ name: "Release", at: start + 100 * 300_000 }] }) })
     const scene = Scene.make(chart, { width: 480, height: 200 })
     assert.deepStrictEqual(Array.from({ length: 288 }, (_, i) => i).filter((i) => Scene.read(scene, i)!.events.length > 0), [97, 98, 99, 100, 101, 102, 103])
   })
@@ -208,7 +207,7 @@ layer(TestHost.layer(), { buildPerTest: true })("on a page", (it) => {
     Effect.gen(function*() {
       const start = Date.UTC(2026, 11, 24)
       const chart = Chart.make(Array.from({ length: 31 }, (_, i) => i), { x: Chart.time((i) => start + i / 10), marks: [Chart.line(a)] })
-      const play = yield* HtmlPlay.make(Figure, { chart, label: "T", zoom: true })
+      const play = yield* HtmlPlay.make(Figure, { chart, label: "T", zoom })
       yield* hear(play, Followed.Dragged({ from: 0.4, to: 0.6 }))
       yield* hear(play, Followed.Dropped())
       const [zoomed] = play.root.emitted as ReadonlyArray<{ readonly window: { readonly from: number; readonly to: number } }>
@@ -227,7 +226,7 @@ layer(TestHost.layer(), { buildPerTest: true })("on a page", (it) => {
   it.effect("a chart that can be zoomed says with which keys", () =>
     Effect.gen(function*() {
       const chart = Chart.make([1, 2, 3], { x, marks: [Chart.line(a)] })
-      const play = yield* HtmlPlay.make(Figure, { chart, label: "T", zoom: true })
+      const play = yield* HtmlPlay.make(Figure, { chart, label: "T", zoom })
       yield* play.expect(slider("T")).toHaveAttribute("aria-keyshortcuts", "+ - 0")
     }))
 

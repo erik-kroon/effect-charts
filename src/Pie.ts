@@ -43,7 +43,7 @@ const By = Schema.Literals(["pie", "names", "keys"])
 
 const holeOf = (hole: boolean | undefined) => (hole === true ? 0.7 : 0)
 
-const still = { zoom: false }
+const still = {}
 
 export const Pie = Html.component({
   name: "effect-charts/Pie",

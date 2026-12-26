@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { BrowserHost, Html } from "effect/ui/html"
 import { latency, wave } from "../demo/data.ts"
-import { Chart, Figure, PlotGroup, Scene } from "../src/index.ts"
+import { Chart, Figure, PlotGroup, Scene, zoom } from "../src/index.ts"
 
 // What `speed.mjs` measures, in a page. Every number is script and layout, up to where the page could be painted.
 
@@ -16,7 +16,7 @@ const pageOf = (charts: ReadonlyArray<Chart.Chart>, isLinked: boolean) =>
     update: ($) => $.model,
     view: (h) => {
       const all = () => h.div.children(charts.map((chart, i) => Figure(h, { key: String(i), props: { chart, label: `Chart ${i}` }})))
-      return isLinked ? PlotGroup(h, { props: { zoom: true }, view: all }) : all()
+      return isLinked ? PlotGroup(h, { props: { zoom }, view: all }) : all()
     }
   })
 

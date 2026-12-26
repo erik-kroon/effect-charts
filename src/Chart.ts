@@ -26,7 +26,7 @@ import type { Column, Curve, Range, View } from "./internal/path.ts"
 import { inkOf, slotsOf } from "./internal/bars.ts"
 import * as path from "./internal/path.ts"
 import { blocksOf, extent, forget } from "./internal/blocks.ts"
-import { below, lowerBound } from "./internal/path.ts"
+import { below } from "./internal/path.ts"
 import { isMeaning, tonesFor } from "./internal/style.ts"
 import type { Span, Stacked } from "./internal/stacks.ts"
 import { stacked } from "./internal/stacks.ts"
@@ -35,7 +35,8 @@ import { formatOf } from "./Format.ts"
 import type { Every, YScale } from "./Scale.ts"
 import { areYears, isWhole, lastTime, leastOf, missingBetween, numberText, timeText, unitFor } from "./Scale.ts"
 import type { Paint } from "./Paint.ts"
-import type { Scene } from "./Scene.ts"
+import type { events as drawEvents, notes as drawNotes, periods as drawPeriods, rules as drawRules } from "./Draw.ts"
+import type { Reading, Scene } from "./Scene.ts"
 import type { Words } from "./Words.ts"
 import { wordsOf } from "./Words.ts"
 import type { Zone } from "./Zone.ts"
@@ -214,6 +215,14 @@ export interface Code {
   readonly stacked?: typeof stacked
   readonly area?: typeof path.area
   readonly bars?: { readonly inkOf: typeof inkOf; readonly slotsOf: typeof slotsOf; readonly draw: typeof path.bars }
+  /** For the rows of a heatmap, where the pointer and the keys go up and down too. `down` is from 0 to 1. */
+  readonly cells?: {
+    readonly laneOf: (chart: Chart, down: number) => number
+    /** Where a key goes from there: up, down, or nowhere. */
+    readonly downAfter: (chart: Chart, key: string, down: number) => number
+    /** One cell as a sentence. */
+    readonly said: (reading: Reading, series: Series) => string
+  }
 }
 
 const areaCode: Code = { stacked, area: path.area }
@@ -264,6 +273,29 @@ export interface Event {
   readonly color?: string
 }
 
+/** What a chart is told beside its values. `Notes.make` makes them, and brings what places them and draws them. */
+export interface Notes {
+  readonly rules: ReadonlyArray<Rule>
+  readonly periods: ReadonlyArray<Period>
+  readonly events: ReadonlyArray<Event>
+  readonly code: NotesCode
+}
+
+/** What notes bring with them, so that a chart that has none does not carry it. */
+export interface NotesCode {
+  /** The notes with their places on x, from left to right, and how many have none. */
+  readonly told: (
+    notes: Notes,
+    places: { readonly isShown: (at: number) => boolean; readonly momentOf: (time: Time) => number; readonly partOf: (from: Time, to: Time) => { readonly from: number; readonly to: number } }
+  ) => Pick<Chart, "rules" | "periods" | "events" | "skipped">
+  readonly placed: (chart: Chart, view: View, width: number, slots: Scene["slots"], placeY: (value: number) => number) => Pick<Scene, "rules" | "periods" | "events">
+  readonly saidAt: (scene: Scene, position: number) => Pick<Reading, "events" | "periods">
+  readonly rules: typeof drawRules
+  readonly periods: typeof drawPeriods
+  readonly events: typeof drawEvents
+  readonly list: typeof drawNotes
+}
+
 export interface Y {
   /** What the numbers are, such as "Requests per second". It stands over the scale. */
   readonly name?: string
@@ -293,9 +325,8 @@ export interface Options<in A> {
   readonly x: X<A>
   readonly y?: Y
   readonly marks: ReadonlyArray<Mark<A>>
-  readonly rules?: ReadonlyArray<Rule>
-  readonly periods?: ReadonlyArray<Period>
-  readonly events?: ReadonlyArray<Event>
+  /** Limits, what was true for a while, and what happened: `Notes.make({ rules, periods, events })`. */
+  readonly notes?: Notes
   /** Where the clock and the calendar are read, from `Zone.make`. UTC without it. */
   readonly zone?: Zone
   /** The language of numbers and dates, such as "sv-SE". It is "en" unless you say, the same on a server and in a browser. */
@@ -372,7 +403,7 @@ const toNumber = (at: Time): number => {
 /** Numbers past this cannot be counted with: the distance between two of them is already without end. */
 const largest = 1e300
 
-const isUsable = (value: unknown): value is number => typeof value === "number" && Math.abs(value) < largest
+export const isUsable = (value: unknown): value is number => typeof value === "number" && Math.abs(value) < largest
 
 const checkLength = (column: Float64Array, length: number, what: string): Float64Array => {
   if (column.length === length) return column
@@ -494,31 +525,9 @@ const day = 24 * hour
 const isOfDays = (every: Every | undefined): boolean =>
   typeof every === "number" ? every >= day : every === undefined || every === "day" || every === "week" || every === "month" || every === "year"
 
-/** What a chart keeps to itself. */
 const orBelow = (place: number): number => (place === place ? place : below)
 
-interface Own {
-  readonly order: Int32Array | undefined
-  /** Every mark, also those that are not shown. */
-  readonly all: ReadonlyArray<Series>
-  readonly write: (at: number) => string
-  readonly writeRange: (from: number, to: number) => string
-  readonly format: Format
-  /** The least difference between two values that a person has to see. */
-  readonly fine: number | undefined
-  readonly xText: (position: number) => string
-  /** The last moment of a row that ends at a place, where it is written as a date. */
-  readonly lastOf: (end: number) => number
-  readonly name: ((position: number) => string) | undefined
-  readonly momentOf: (time: number) => number
-  readonly partOf: (from: number, to: number) => { readonly from: number; readonly to: number }
-}
-
-type Open = Pick<
-  Chart,
-  | "kind" | "xs" | "ends" | "middles" | "series" | "y" | "locale" | "rules" | "periods" | "events" | "zone" | "domain" | "step"
-  | "hidden" | "skipped" | "xFormat" | "xTicks" | "finest" | "words"
->
+type Fields = Omit<Chart, "length" | "isEmpty" | "without" | typeof Equal.symbol | typeof Hash.symbol>
 
 /** A chart that is ready to be drawn. Make one with `make`. */
 export class Chart {
@@ -537,6 +546,8 @@ export class Chart {
   declare readonly periods: ReadonlyArray<{ readonly period: Period; readonly from: number; readonly to: number }>
   /** What happened, from left to right. */
   declare readonly events: ReadonlyArray<{ readonly event: Event; readonly at: number }>
+  /** What places its notes and draws them, when it has some. */
+  declare readonly notes: NotesCode | undefined
   declare readonly zone: Zone | undefined
   /** The ends of x, when they were given. */
   declare readonly domain: { readonly from: number; readonly to: number } | undefined
@@ -551,75 +562,37 @@ export class Chart {
   declare readonly xTicks: Ticks | undefined
   /** The least distance between two ticks. Between two whole numbers, or two months, there is no row that a tick could be for. */
   declare readonly finest: number
-  readonly #own: Own
+  /** Every mark, also those that are not shown. */
+  declare readonly all: ReadonlyArray<Series>
+  /** The index in the rows given to `make` of the row at a position from the left. `undefined` where a row did not come. */
+  declare readonly rowAt: (position: number) => number | undefined
+  /** The time, number or name of a row, in words. */
+  declare readonly textAt: (position: number) => string
+  /** The name of a category, or `undefined` for the other scales. */
+  declare readonly nameAt: ((position: number) => string) | undefined
+  /** The words for a value that no row has to have, such as a sum, as fine as the values of the marks. With 0 as `fine`, they have every digit. */
+  declare readonly valueText: (value: number, fine?: number) => string
+  /** The words for the rows from one position to another. */
+  declare readonly rowsText: (first: number, last: number) => string
+  /** The words for a place on x that no row has to be at, and for what is between two of them. */
+  declare readonly xText: (at: number) => string
+  declare readonly rangeText: (from: number, to: number) => string
+  /**
+   * Where a time stands on x. All times in a chart are moments. When its rows are dates and it has a zone, a date is the moment when its
+   * day starts there, and `zone.toLocal` makes a date of it again.
+   */
+  declare readonly placeOf: (time: Time) => number
+  /** The same for a part of x. */
+  declare readonly partOf: (part: { readonly from: number; readonly to: number }) => { readonly from: number; readonly to: number }
   readonly #without = new Map<string, Chart>()
 
-  constructor(open: Open, own: Own) {
-    Object.assign(this, open)
-    this.#own = own
+  constructor(fields: Fields) {
+    Object.assign(this, fields)
   }
 
   /** How many rows are drawn. */
   get length(): number {
     return this.xs.length
-  }
-
-  /** The index in the rows given to `make` of the row at a position from the left. `undefined` where a row did not come. */
-  rowAt(position: number): number | undefined {
-    const { order } = this.#own
-    const row = order === undefined ? position : order[position]!
-    return row < 0 ? undefined : row
-  }
-
-  /** The time, number or name of a row, in words. */
-  textAt(position: number): string {
-    return this.#own.xText(position)
-  }
-
-  /** The name of a category, or `undefined` for the other scales. */
-  nameAt(position: number): string | undefined {
-    return this.#own.name?.(position)
-  }
-
-  /** The words for a value that no row has to have, such as a sum, as fine as the values of the marks. With 0 as `fine`, they have every digit. */
-  valueText(value: number, fine = this.#own.fine): string {
-    return this.#own.format.write(value, { fine })
-  }
-
-  /** The words for the rows from one position to another. */
-  rowsText(first: number, last: number): string {
-    if (first === last) return this.textAt(first)
-    if (this.kind === "category") return `${this.textAt(first)} – ${this.textAt(last)}`
-    return this.rangeText(this.xs[first]!, this.ends === undefined ? this.xs[last]! : this.#own.lastOf(this.ends[last]!))
-  }
-
-  /** The words for what is between two places on x. */
-  rangeText(from: number, to: number): string {
-    return this.#own.writeRange(from, to)
-  }
-
-  /**
-   * Where a time stands on x. All times in a chart are moments. When its rows are dates and it has a zone, a date is the moment when its
-   * day starts there, and `zone.toLocal` makes a date of it again.
-   */
-  placeOf(time: number): number {
-    return this.#own.momentOf(time)
-  }
-
-  /** The same for a part of x. */
-  partOf({ from, to }: { readonly from: number; readonly to: number }): { readonly from: number; readonly to: number } {
-    return this.#own.partOf(from, to)
-  }
-
-  /** The words for the row at a place on x, or for the place when there is no row at it. */
-  xWords(at: number): string {
-    const position = lowerBound(this.xs, at)
-    return this.xs[position] === at ? this.textAt(position) : this.xText(at)
-  }
-
-  /** The words for a place on x that no row has to be at. */
-  xText(at: number): string {
-    return this.#own.write(at)
   }
 
   /**
@@ -628,21 +601,16 @@ export class Chart {
    */
   without(names: ReadonlyArray<string>): Chart {
     if (names.length === 0 && this.hidden.length === 0) return this
-    const wanted = this.#own.all.filter(({ name }) => names.includes(name)).map(({ name }) => name)
+    const wanted = this.all.filter(({ name }) => names.includes(name)).map(({ name }) => name)
     // With nothing left to see, all of them are there. New data can have other marks than the ones that were hidden.
-    const hidden = wanted.length === this.#own.all.length ? [] : wanted
+    const hidden = wanted.length === this.all.length ? [] : wanted
     const key = JSON.stringify(hidden)
     const known = key === JSON.stringify(this.hidden) ? this : this.#without.get(key)
     if (known !== undefined) return known
-    const series = restacked(this.#own.all.filter(({ name }) => !hidden.includes(name)), this.length, this.y)
-    const made = new Chart({ ...this, series, hidden }, this.#own)
+    const series = restacked(this.all.filter(({ name }) => !hidden.includes(name)), this.length, this.y)
+    const made = new Chart({ ...this, series, hidden })
     this.#without.set(key, made)
     return made
-  }
-
-  /** Every mark, also those that are not shown. */
-  get all(): ReadonlyArray<Series> {
-    return this.#own.all
   }
 
   /** Whether no mark has a known value. */
@@ -672,7 +640,7 @@ export const ChartSchema: Schema.declare<Chart> = Schema.declare((value): value 
 
 /** Reads the rows into a chart. The rows may come in any order. */
 export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
-  const { events = [], locale = "en", marks, periods = [], rules = [], x, y = {} } = options
+  const { locale = "en", marks, notes, x, y = {} } = options
   const words = wordsOf(options.words)
   const { scale } = y
   const names = marks.map(({ options: { name } }) => name)
@@ -691,10 +659,10 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     const at = toNumber(time)
     return isOfDates && at % day === 0 ? zone.toUtc(at) : at
   }
-  const partOf: Own["partOf"] = (from, to) =>
+  const partOf: Chart["partOf"] = ({ from, to }) =>
     // An hour from 19:00 in New York starts at midnight in UTC, and is no date for that.
     to - from < day && (from % day !== 0 || to % day !== 0) ? { from, to } : { from: momentOf(from), to: momentOf(to) }
-  const domain = x.domain && partOf(toNumber(x.domain[0]), toNumber(x.domain[1]))
+  const domain = x.domain && partOf({ from: toNumber(x.domain[0]), to: toNumber(x.domain[1]) })
   for (const each of [domain && [domain.from, domain.to] as const, y.domain, scale && y.domain && ([scale.place(y.domain[0]), scale.place(y.domain[1])] as const)]) {
     if (each && !(each[0] < each[1])) refuse(`a domain has to go up, not from ${each[0]} to ${each[1]}. A scale of tens has no zero`)
   }
@@ -847,18 +815,17 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const usual = usualStep(xs)
   const step = marks.some(({ kind }) => kind === "bar" || kind === "cell") ? leastStep(xs, usual) : usual
   const nameOf = x.name
-  const name = nameOf === undefined ? undefined : (position: number) => nameOf(rows[rowOf(position)]!, rowOf(position))
+  const nameAt = nameOf && ((position: number) => nameOf(rows[rowOf(position)]!, rowOf(position)))
   const toLocal = zone?.toLocal ?? ((at: number) => at)
   const unit = x.kind === "time" ? unitFor(isOfDates || zone === undefined ? places : xs.map(toLocal), step, x.every) : undefined
   const writeTime = unit === undefined || x.format !== undefined ? undefined : timeText(locale, unit, zone === undefined)
   // A row from 1 January to 1 February is January. One from 10:00 to 11:00 is both.
   const lastOf = (end: number) => (unit === "day" || unit === "month" || unit === "year" ? end - 1 : end)
-  const writeNumber = x.format?.write ?? numberText(locale, undefined, areYears(xs))
   const isShown = (at: number) => (x.kind === "time" ? Math.abs(at) <= lastTime : Number.isFinite(at))
   // A day is there only once, also when an hour of it is there twice.
   const noteOf = (at: number) => (unit === "ms" || unit === "second" || unit === "minute" ? zone?.note?.(at) ?? "" : "")
-  const write = writeTime === undefined ? (at: number) => writeNumber(at) : (at: number) => `${writeTime(toLocal(at))} ${noteOf(at)}`.trimEnd()
-  const writeRange = (from: number, to: number) =>
+  const write = writeTime === undefined ? x.format?.write ?? numberText(locale, undefined, areYears(xs)) : (at: number) => `${writeTime(toLocal(at))} ${noteOf(at)}`.trimEnd()
+  const rangeText = (from: number, to: number) =>
     // A period that has not ended, or that nobody knows the start of.
     !isShown(to)
       ? `${write(from)} –`
@@ -868,17 +835,31 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
       ? `${write(from)} – ${write(to)}`
       : writeTime(toLocal(from), toLocal(to))
 
-  const told = {
-    periods: periods.map((period) => ({ period, ...partOf(toNumber(period.from), toNumber(period.to)) })).filter(({ from, to }) => from <= to),
-    events: events.map((event) => ({ event, at: momentOf(event.at) })).filter(({ at }) => isShown(at)).sort((one, other) => one.at - other.at)
-  }
+  const told = notes?.code.told(notes, { isShown, momentOf, partOf: (from, to) => partOf({ from: toNumber(from), to: toNumber(to) }) }) ?? { rules: [], periods: [], events: [], skipped: 0 }
+
+  const textAt = nameAt ?? ((position) => (ends === undefined ? write(xs[position]!) : rangeText(xs[position]!, Math.max(xs[position]!, lastOf(ends[position]!)))))
 
   return new Chart({
+    rowAt: (position) => (rowOf(position) < 0 ? undefined : rowOf(position)),
+    textAt,
+    nameAt,
+    valueText: (value, exact = fine) => format.write(value, { fine: exact }),
+    rowsText: (first, last) =>
+      first === last
+        ? textAt(first)
+        : nameAt !== undefined
+        ? `${textAt(first)} – ${textAt(last)}`
+        : rangeText(xs[first]!, ends === undefined ? xs[last]! : lastOf(ends[last]!)),
+    xText: write,
+    rangeText,
+    placeOf: momentOf,
+    partOf,
+    all: series,
     hidden: [],
     xFormat: x.kind === "number" ? x.format : undefined,
     xTicks: x.ticks,
-    rules: rules.filter(({ to = 0, y }) => isUsable(y) && isUsable(to)),
     ...told,
+    notes: notes?.code,
     zone,
     domain,
     kind: x.kind,
@@ -891,18 +872,6 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
     locale,
     words,
     step: Number.isFinite(step) ? step : x.kind === "time" ? day : 1,
-    skipped: rows.length - known.xs.length + periods.length - told.periods.length + events.length - told.events.length
-  }, {
-    all: series,
-    order,
-    write,
-    writeRange,
-    format,
-    fine,
-    xText: name ?? ((position) => (ends === undefined ? write(xs[position]!) : writeRange(xs[position]!, Math.max(xs[position]!, lastOf(ends[position]!))))),
-    lastOf,
-    name,
-    momentOf,
-    partOf
+    skipped: rows.length - known.xs.length + told.skipped
   })
 }

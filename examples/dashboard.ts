@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { Chart, Figure, Format, PlotGroup, Zone } from "effect-charts"
+import { Chart, Figure, Format, PlotGroup, Zone, zoom } from "effect-charts"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 
@@ -55,7 +55,7 @@ export const Dashboard = Html.component({
   },
   view: (h, { charts }) =>
     charts === null ? h.p("Loading") : PlotGroup(h, {
-      props: { zoom: true, window: h.props.period },
+      props: { zoom, window: h.props.period },
       onEmit: (event) => (event._tag === "Zoomed" ? Message.ChosePeriod({ window: event.window }) : undefined),
       view: ({ reset, window }) =>
         h.div.children(

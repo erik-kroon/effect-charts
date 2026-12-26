@@ -1,7 +1,7 @@
 import { Effect, Layer, Schema } from "effect"
 import { BrowserHost, Html } from "effect/ui/html"
 import { view } from "../examples/from-json.ts"
-import { Figure, PlotGroup } from "../src/index.ts"
+import { Figure, PlotGroup, zoom } from "../src/index.ts"
 import * as data from "./data.ts"
 import { kinds, more, scattered } from "./kinds.ts"
 
@@ -18,7 +18,7 @@ const Demo = Html.component({ name: "Demo", model: Schema.Null, message: Schema.
   update: ($) => $.model,
   view: (h) => h.main.children(
     PlotGroup(h, {
-      props: { zoom: true },
+      props: { zoom },
       view: () =>
         h.div.class("group").children(
           ([["CPU, with a limit and an incident", data.cpu], ["Response time, on a scale of tens", data.wait]] as const).map(([label, chart]) =>

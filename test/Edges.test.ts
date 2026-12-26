@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { Html, HtmlServer } from "effect/ui/html"
-import { Chart, Dots, Draw, Format, Grid, Log, Scene, Shares, Spec, Svg, Zone } from "../src/index.ts"
+import { Chart, Dots, Draw, Format, Grid, Log, Notes, Scene, Shares, Spec, Svg, Zone } from "../src/index.ts"
 import { shortened } from "../src/internal/labels.ts"
 import { spokenOf } from "../src/Plot.ts"
 import { rampOf } from "../src/Grid.ts"
@@ -149,8 +149,10 @@ describe("what happened", () => {
     const chart = Chart.make([0, 1, 2], {
       x: Chart.time((i) => start + i * day),
       marks: [Chart.line({ name: "A", y: (i) => i })],
-      periods: [{ name: "Long ago", from: 0, to: 5 }, { name: "Now", from: start, to: start + day }],
-      events: [{ name: "Much later", at: start + 900 * day }, { name: "Release", at: start + day }]
+      notes: Notes.make({
+        periods: [{ name: "Long ago", from: 0, to: 5 }, { name: "Now", from: start, to: start + day }],
+        events: [{ name: "Much later", at: start + 900 * day }, { name: "Release", at: start + day }]
+      })
     })
     const scene = Scene.make(chart, size)
     assert.deepStrictEqual([scene.periods.map(({ period }) => period.name), scene.events.flatMap(({ events }) => events.map(({ event }) => event.name))], [["Now"], ["Release"]])
@@ -159,7 +161,7 @@ describe("what happened", () => {
 
 describe("the words of a chart", () => {
   it("of limits are left out where there is no place for them, and none stands on another", () => {
-    const chart = Chart.make([0, 100], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value })], rules: Array.from({ length: 30 }, (_, i) => ({ name: `Limit ${i}`, y: i * 3 })) })
+    const chart = Chart.make([0, 100], { x: Chart.number((_, i) => i), marks: [Chart.line({ name: "A", y: (value) => value })], notes: Notes.make({ rules: Array.from({ length: 30 }, (_, i) => ({ name: `Limit ${i}`, y: i * 3 })) }) })
     const { rules } = Scene.make(chart, { width: 200, height: 100 })
     const shown = rules.filter(({ middle }) => middle !== undefined)
     assert.isTrue(shown.length > 3 && shown.length < 30, `${shown.length}`)

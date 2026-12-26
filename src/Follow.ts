@@ -5,6 +5,7 @@
 import * as Schema from "effect/Schema"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
+import type { Ears, Hands, Zoom } from "./internal/look.ts"
 
 const onPage = { isRight: Schema.optionalKey(Schema.Boolean), above: Schema.optionalKey(Schema.Number) }
 
@@ -43,12 +44,6 @@ export const Followed = UiSchema.TaggedEnum({
 })
 export type Followed = typeof Followed.Type
 
-/** A press that moves less than this many pixels is no drag. */
-const leastDrag = 5
-
-/** How long the wheel is still before the zoom is told as final, in milliseconds. */
-const rest = 150
-
 interface Watched {
   readonly size: (size: DOMRectReadOnly, letters: number) => void
   readonly sight: (isSeen: boolean) => void
@@ -84,7 +79,7 @@ const watch = (node: Element, what: Watched): () => void => {
   }
 }
 
-const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => boolean, tell: (followed: Followed) => void) => {
+const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followed) => void) => {
   const page = node.ownerDocument.defaultView
   const stopping = new AbortController()
   const { signal } = stopping
@@ -113,15 +108,10 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
   /** Where the pointer was last, while it is over the element. */
   let over: readonly [x: number, y: number] | undefined
   let isAgain = false
-  /** The fingers on the element, and how far they were from each other. */
-  const fingers = new Map<number, number>()
-  let isSpent = false
   /** Whether a finger was lifted here, and left what it read. */
   let isHeld = false
-  let drag: { readonly from: number; readonly id: number; isDrag: boolean } | undefined
-  let draggedAt = -Infinity
-  let wheel: { x: number; by: number; sideways: number } | undefined
-  let resting: number | undefined
+  /** What a hand does beyond reading, from the first time that the chart can be zoomed. */
+  let hands: Hands | undefined
 
   const part = (x: number, from: number, wide: number) => (wide > 0 ? Math.min(1, Math.max(0, (x - from) / wide)) : 0)
 
@@ -131,14 +121,10 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     frame = undefined
     const box = node.getBoundingClientRect()
     if (box.width === 0) return
-    if (wheel !== undefined) {
-      tell(Followed.Wheeled({ across: part(wheel.x, box.left, box.width), by: wheel.by, sideways: wheel.sideways / box.width }))
-      wheel = undefined
-    }
+    const across = at && part(at[0], box.left, box.width)
+    hands?.frame(box, across)
     if (at === undefined) return
-    const across = part(at[0], box.left, box.width)
-    if (drag?.isDrag === true) tell(Followed.Dragged({ from: part(drag.from, box.left, box.width), to: across }))
-    tell(Followed.Moved({ across, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }), ...placeOf(box) }))
+    tell(Followed.Moved({ across: across!, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }), ...placeOf(box) }))
     at = undefined
     isAgain = false
   }
@@ -155,22 +141,8 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     isHeld = false
     tell(Followed.Left())
   }
-  const giveUp = () => {
-    if (drag === undefined) return
-    const { id, isDrag } = drag
-    drag = undefined
-    if (!isDrag) return
-    isSpent = true
-    if (node.hasPointerCapture(id)) node.releasePointerCapture(id)
-    tell(Followed.GaveUp())
-  }
 
-  const on = <K extends keyof GlobalEventHandlersEventMap>(
-    target: EventTarget | null,
-    name: K,
-    listener: (event: GlobalEventHandlersEventMap[K]) => void,
-    options?: AddEventListenerOptions
-  ) => target?.addEventListener(name, listener as EventListener, { ...options, signal })
+  const on: Ears["on"] = (target, name, listener, options) => target?.addEventListener(name, listener as EventListener, { ...options, signal })
 
   /** The pointer is here now. */
   const point = (event: PointerEvent) => {
@@ -179,87 +151,22 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     isHeld = event.pointerType === "touch"
     soon()
   }
-  /** The wheel turned, or two fingers moved. */
-  const turn = (x: number, by: number, sideways: number) => {
-    wheel ??= { x, by: 1, sideways: 0 }
-    wheel.x = x
-    wheel.by *= by
-    wheel.sideways += sideways
-    soon()
-  }
-  const settle = () => {
-    now()
-    tell(Followed.Rested())
-  }
-
-  /** Another finger or hand, while one drags. Two of them would pull the drag to and fro. */
-  const isOther = (event: PointerEvent) => drag?.isDrag === true && event.pointerId !== drag.id
+  /** Another finger than the first one, which reads. */
+  const isSecond = ({ isPrimary, pointerType }: PointerEvent) => pointerType === "touch" && !isPrimary
 
   on(node, "pointerdown", (event) => {
-    if (isOther(event)) return
-    isSpent = false
-    draggedAt = -Infinity
-    if (event.pointerType === "touch") fingers.set(event.pointerId, event.clientX)
-    // A finger reads. It cannot also drag, or nobody could read with it. Two of them zoom.
-    else if (isZoomable() && event.button === 0) drag = { from: event.clientX, id: event.pointerId, isDrag: false }
-    if (fingers.size > 1) return
+    if (hands?.down(event) === true || isSecond(event)) return
     point(event)
     // What is pressed is told before the focus and the click that come after it.
     now()
   })
   on(node, "pointermove", (event) => {
-    if (isOther(event)) return
-    const before = fingers.get(event.pointerId)
-    if (before !== undefined) fingers.set(event.pointerId, event.clientX)
-    if (before !== undefined && fingers.size > 1) {
-      const [other] = [...fingers].filter(([id]) => id !== event.pointerId).map(([, x]) => x)
-      const [was, is] = [Math.max(20, Math.abs(before - other!)), Math.max(20, Math.abs(event.clientX - other!))]
-      // With three of them, nobody can say what is meant.
-      if (fingers.size === 2 && isZoomable()) turn((event.clientX + other!) / 2, was / is, (before - event.clientX) / 2)
-      return
-    }
+    if (hands?.move(event) === true || isSecond(event)) return
     // Some browsers send a move when nothing moved. It must not take the row from someone who reads with the keys.
     const next = `${event.clientX} ${event.clientY}`
     if (next === place) return
     place = next
-    // The button was let go where the page could not see it.
-    if (drag !== undefined && event.buttons === 0) giveUp()
-    if (drag !== undefined && !drag.isDrag && Math.abs(event.clientX - drag.from) >= leastDrag) {
-      drag.isDrag = true
-      try {
-        node.setPointerCapture(event.pointerId)
-      } catch {
-        // A pointer that the browser does not know cannot be captured. The drag then ends at the edge.
-      }
-    }
     point(event)
-  })
-  const lift = (event: PointerEvent) => {
-    if (fingers.delete(event.pointerId) && fingers.size === 1) settle()
-  }
-  on(node, "pointerup", (event) => {
-    if (isOther(event)) return
-    lift(event)
-    if (drag?.isDrag !== true) {
-      drag = undefined
-      // The button of a drag that Escape ended is let go only now, and that is no click either.
-      if (isSpent) draggedAt = event.timeStamp
-      return
-    }
-    at = [event.clientX, event.clientY]
-    now()
-    drag = undefined
-    draggedAt = event.timeStamp
-    tell(Followed.Dropped())
-  })
-  // The end of a drag is no click on what is around it. Effect UI hears a click at the root of the page, so it has to be stopped
-  // before it gets there.
-  on(page, "click", (event) => {
-    if (event.timeStamp - draggedAt < 50) event.stopImmediatePropagation()
-  }, { capture: true })
-  on(node, "dblclick", (event) => {
-    // Two quick drags are no double click.
-    if (isZoomable() && event.timeStamp - draggedAt > 500) tell(Followed.PressedTwice())
   })
   on(node, "click", (event) => {
     // A click has whole pixels, and the pointer before it parts of one. What is pressed has to be what was read.
@@ -269,16 +176,12 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     tell(Followed.Pressed({ across: part(clientX, box.left, box.width), down: part(clientY, box.top, box.height), ...(isHeld && { isTouch: true }) }))
   })
   on(node, "pointercancel", (event) => {
-    lift(event)
-    giveUp()
+    hands?.cancel(event)
     leave()
   })
   // A finger that is lifted leaves what it read, since nobody can read under a finger. A press elsewhere ends it.
   on(node, "pointerleave", ({ pointerType }) => {
-    if (pointerType === "touch" || drag?.isDrag === true) return
-    // A press that leaves before it is a drag is none. Else a person who marks text later would drag here.
-    drag = undefined
-    leave()
+    if (pointerType !== "touch" && hands?.leave() !== true) leave()
   })
   on(node.ownerDocument, "pointerdown", ({ target }) => {
     if (isHeld && !node.contains(target as Node | null)) leave()
@@ -286,29 +189,9 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
   // Before the plot hears of them, so that what the keys read has its box where there is room.
   for (const name of ["focus", "keydown"] as const) on(node, name, () => tell(Followed.Placed(placeOf(node.getBoundingClientRect()))), { capture: true })
   on(page, "keydown", (event) => {
-    if (event.key !== "Escape") return
     // The box covers a part of the page, so there is a way to be rid of it with no move of the hand.
-    if (drag?.isDrag !== true) return void (over !== undefined && leave())
-    event.stopImmediatePropagation()
-    event.preventDefault()
-    giveUp()
+    if (event.key === "Escape" && hands?.escape(event) !== true && over !== undefined) leave()
   }, { capture: true })
-  // Text is not marked while one drags over it.
-  on(node, "selectstart", (event) => drag !== undefined && event.preventDefault())
-
-  on(node, "wheel", (event) => {
-    if (!isZoomable()) return
-    // A pinch on a trackpad comes as a wheel with Control. A wheel alone belongs to the page.
-    const isPinch = event.ctrlKey || event.metaKey
-    const isSideways = !isPinch && Math.abs(event.deltaX) > Math.abs(event.deltaY)
-    // Sideways it moves a chart that is zoomed. Over another one, the page can scroll.
-    if (!isPinch && !(isSideways && isZoomed())) return
-    event.preventDefault()
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 240 : 1
-    turn(event.clientX, isPinch ? 2 ** ((event.deltaY * unit) / 240) : 1, isPinch ? 0 : event.deltaX * unit)
-    page?.clearTimeout(resting)
-    resting = page?.setTimeout(settle, rest)
-  }, { passive: false })
 
   return {
     /** Its size when it comes into the page. It is read for all that come at once before any of them is told, or each would lay out the page. */
@@ -319,8 +202,10 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     unzoomed: () => tell(Followed.Unzoomed()),
     /** What is under the pointer has moved, and the pointer has not. */
     again: () => {
+      const { zoom } = is()
+      hands ??= zoom?.hands({ is, node, now, on, page, part, point, soon, tell })
       // The browser may zoom the whole page with two fingers, where the chart does not take them.
-      node.style.touchAction = isZoomable() ? "pan-y" : "pan-y pinch-zoom"
+      node.style.touchAction = zoom === undefined ? "pan-y pinch-zoom" : "pan-y"
       if (over === undefined || at !== undefined) return
       at = over
       isAgain = true
@@ -329,7 +214,7 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
     stop: () => {
       stopping.abort()
       stopWatching()
-      page?.clearTimeout(resting)
+      hands?.stop()
       if (frame !== undefined) page?.cancelAnimationFrame(frame)
     }
   }
@@ -337,7 +222,8 @@ const listen = (node: HTMLElement, isZoomable: () => boolean, isZoomed: () => bo
 
 /** What the element that follows is told. */
 export interface Following {
-  readonly zoom: boolean
+  /** What a hand can do beyond reading: `zoom`. */
+  readonly zoom?: Zoom | undefined
   readonly isZoomed?: boolean
   /** What is in view. When it changes, a pointer that stands still is told again, since it is now at another place. */
   readonly from?: number
@@ -365,7 +251,7 @@ const define = () => {
     for (const tell of all) tell?.()
   }
   customElements.define(tag, class extends HTMLElement {
-    #is: Following = { zoom: false }
+    #is: Following = {}
     #listening: ReturnType<typeof listen> | undefined
 
     /** Effect UI writes this at each render. */
@@ -387,7 +273,7 @@ const define = () => {
     begin(): (() => void) | undefined {
       const parent = this.parentElement
       if (!this.isConnected || this.#listening !== undefined || parent === null) return undefined
-      const listening = listen(parent, () => this.#is.zoom, () => this.#is.isZoomed === true, (detail) => this.dispatchEvent(new CustomEvent("followed", { detail, bubbles: true })))
+      const listening = listen(parent, () => this.#is, (detail) => this.dispatchEvent(new CustomEvent("followed", { detail, bubbles: true })))
       this.#listening = listening
       const [box, letters] = [parent.getBoundingClientRect(), lettersOf(parent)]
       return () => {
@@ -415,7 +301,7 @@ interface Followable {
 }
 
 /**
- * Follows an element of a view: `follow(h.div.class("area"), { zoom: false }, (followed) => Message.Followed({ followed }))`. It gets one more
+ * Follows an element of a view: `follow(h.div.class("area"), {}, (followed) => Message.Followed({ followed }))`. It gets one more
  * child, which nobody sees.
  */
 export const follow = <E extends { readonly tag?: unknown }>(element: E, following: Following, tell: (followed: Followed) => unknown): E => {

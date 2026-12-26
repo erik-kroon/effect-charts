@@ -81,8 +81,8 @@ days in six designs, with [nothing that you do not have](docs/guide.md#every-par
 
 ![The same days in six designs](docs/parts.png)
 
-Give it `zoom: true`, and a person can zoom with a drag, two fingers or the keys. Put charts in a `PlotGroup`, and they are read and zoomed
-together. **[The guide](docs/guide.md)** has the rest: live data, finer data after a zoom, your own tooltip, languages, and more.
+Import `zoom` and give it to a figure, `props: { chart, label, zoom }`, and a person can zoom with a drag, two fingers or the keys. Put charts in a
+`PlotGroup`, and they are read and zoomed together. **[The guide](docs/guide.md)** has the rest: live data, finer data after a zoom, your own tooltip, languages, and more.
 
 ## A chart as JSON, and as an image
 

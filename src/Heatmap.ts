@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema"
 import * as Struct from "effect/Struct"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
+import { lowerBound } from "./internal/path.ts"
 import * as Draw from "./Draw.ts"
 import type { Tooltip } from "./Figure.ts"
 import type { Grid, GridScene } from "./Grid.ts"
@@ -95,7 +96,10 @@ export const Heatmap = Html.component({
   update: ($, message) => {
     if (message._tag === "ToggledTable") return $.evolve({ isTableOpen: message.isOpen })
     const { chart } = $.props.grid
-    const cellOf = (x: number, name: string | null) => ({ row: name ?? "", column: chart.xWords(x), x })
+    const cellOf = (x: number, name: string | null) => {
+      const position = lowerBound(chart.xs, x)
+      return { row: name ?? "", column: chart.xs[position] === x ? chart.textAt(position) : chart.xText(x), x }
+    }
     return $.emit(PlotEvents.match(message.event, {
       Read: ({ name = null, x }) => HeatmapEvents.Read({ cell: x === null ? null : cellOf(x, name) }),
       Zoomed: ({ window }) => HeatmapEvents.Zoomed({ window }),
@@ -111,7 +115,7 @@ export const Heatmap = Html.component({
       Plot(h, {
         props: { ...props, chart },
         onEmit: (event) => HeatmapMessage.EmittedPlot({ event }),
-        view: ({ area, isLinked, isMarking, isZoomed, marked, near, reading, reset, scene }) => {
+        view: ({ area, isLinked, isMarking, isZoomed, marked, near, reading, reset, scene, zoom }) => {
           const drawn = sceneOf(grid, scene)
           const item = reading?.items.find(({ series }) => series.name === near?.name)
           const lane = near === undefined ? -1 : chart.series.findIndex(({ name }) => name === near.name)
@@ -122,8 +126,8 @@ export const Heatmap = Html.component({
               h.svg.attrs({ width: "100%", height: "100%", overflow: "visible", "aria-hidden": "true" }).children(
                 h.lazy(cells, drawn),
                 // Over the cells, since they leave no room behind them.
-                scene.periods.length > 0 && h.lazy(Draw.periods, scene),
-                scene.events.length > 0 && h.lazy(Draw.events, scene),
+                scene.periods.length > 0 && h.lazy(scene.chart.notes!.periods, scene),
+                scene.events.length > 0 && h.lazy(scene.chart.notes!.events, scene),
                 reading?.band !== undefined &&
                   h.rect.key("read").class("ec-cell").attrs({
                     x: `${reading.band.from}%`,
@@ -132,11 +136,11 @@ export const Heatmap = Html.component({
                     y: lane < 0 ? "0%" : `${lane * tall}%`,
                     height: lane < 0 ? "100%" : `${tall}%`
                   }),
-                marked !== undefined && Draw.marked(h, marked)
+                marked !== undefined && zoom!.marked(h, marked)
               ),
               grid.isEmpty && h.p.key("empty").class("ec-empty").children(words.empty),
               marked !== undefined
-                ? isMarking && marked.text !== "" && Draw.centred(h, marked.from + marked.width / 2, h.p.class("ec-part").children(marked.text))
+                ? isMarking && zoom!.part(h, marked)
                 : reading !== undefined && item !== undefined && tooltip !== false &&
                   Draw.beside(
                     h,
