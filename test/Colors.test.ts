@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { readFileSync } from "node:fs"
 import { Chart, Theme } from "../src/index.ts"
-import { dotOf, hatchingOpacity } from "../src/internal/style.ts"
+import { hatchingOpacity } from "../src/internal/style.ts"
 
 const css = readFileSync(new URL("../src/charts.css", import.meta.url), "utf8")
 
@@ -31,7 +31,6 @@ describe("the colours", () => {
       const ground = surface[theme]!
       for (const [i, tone] of [...tones, ...meanings].entries()) {
         assert.isAtLeast(contrast(tone[theme]!, ground), 3, `tone ${i + 1}`)
-        assert.isAtLeast(contrast(over(tone[theme]!, dotOf(false, false).opacity, ground), ground), 3, `dots of tone ${i + 1}`)
       }
       assert.isAtLeast(contrast(over(quiet[theme]!, hatchingOpacity, ground), ground), 3, "what is missing")
       for (const words of [quiet, ink]) assert.isAtLeast(contrast(words[theme]!, ground), 4.5)

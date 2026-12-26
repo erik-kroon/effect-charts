@@ -78,7 +78,6 @@ const layer = <M>(h: Html.H<M>, scene: Scene, drawn: Layer, isFaded: boolean) =>
   const fill = isBar ? "ec-bars" : series.kind === "band" ? "ec-range" : "ec-area"
   const dots = series.kind === "dot" ? "ec-dots" : "ec-points"
   const part = (name: string, d: string, isEstimate: boolean) => {
-    const dot = dotOf(isEstimate, isDense)
     return d !== "" &&
       h.path.key(`${name} ${isEstimate}`).class(name).attrs({
         ...(name === fill
@@ -89,7 +88,7 @@ const layer = <M>(h: Html.H<M>, scene: Scene, drawn: Layer, isFaded: boolean) =>
             "stroke-linejoin": "round",
             ...(name === "ec-line"
               ? { ...widthAttributes(series, isDense), "stroke-dasharray": dashOf(series, isEstimate), "data-dash": flag(series.dash !== false), "data-dense": flag(isDense) }
-              : { "stroke-width": String(dots === "ec-dots" ? dot.width : 6), "stroke-opacity": dots === "ec-dots" ? String(dot.opacity) : undefined })
+              : { "stroke-width": String(dots === "ec-dots" ? dotOf(isEstimate, isDense) : 6) })
           }),
         "data-estimate": flag(isEstimate),
         "data-stack": flag(series.stack !== undefined),

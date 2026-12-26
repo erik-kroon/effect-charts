@@ -3,8 +3,8 @@
 import type { Series } from "../Chart.ts"
 
 /** The colours of the marks, in order, on white and on black. The style sheet has the same. */
-export const lightTones = ["#257de0", "#de5a1c", "#009a7d", "#b27a00", "#dd5c92", "#008a17", "#6a4ce2", "#e23d3e"] as const
-export const darkTones = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] as const
+export const lightTones = ["#297ae3", "#e76a38", "#17a188", "#c08406", "#dd5d95", "#2a9040", "#745dd6", "#e04c4f"] as const
+export const darkTones = ["#458fee", "#ea7545", "#2aac92", "#d79928", "#e1619e", "#4ca538", "#9a8bee", "#e96768"] as const
 
 /**
  * The colours that mean something, on white and on black. A person who does not see red or green tells them apart by how light they are, so
@@ -63,6 +63,6 @@ export const sampleStrengthOf = (series: Series, isEstimate: boolean): number =>
   series.kind === "bar" || series.kind === "band" ? strengthOf(series, isEstimate) : isEstimate ? 0.2 : 1
 
 /** The size of a dot. Of very many, smaller ones show more. */
-export const dotOf = (isEstimate: boolean, isDense: boolean) => ({ width: isEstimate || isDense ? 3.5 : 6, opacity: 0.9 })
+export const dotOf = (isEstimate: boolean, isDense: boolean): number => (isEstimate || isDense ? 3.5 : 6)
 
 export const hatchingOpacity = 0.72

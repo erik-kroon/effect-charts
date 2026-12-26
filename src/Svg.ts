@@ -292,12 +292,10 @@ export const chart = (chart: Chart, options: Options): string =>
       const color = colorOf(series, theme)
       const isDots = series.kind === "dot"
       const part = (d: string, attributes: Attributes) => (d === "" ? "" : tag("path", { d, ...attributes }))
-      const half = (own: typeof estimate, isEstimate: boolean) => {
-        const dot = dotOf(isEstimate, isDense)
-        return part(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate, theme.area), stroke: hasEdge(series, isEstimate) ? color : undefined }) +
+      const half = (own: typeof estimate, isEstimate: boolean) =>
+        part(own.area, { fill: color, "fill-opacity": fillOf(series, isEstimate, theme.area), stroke: hasEdge(series, isEstimate) ? color : undefined }) +
           part(own.line, { stroke: color, ...line, "stroke-width": thicknessOf(series, isDense, theme.stroke), "stroke-dasharray": dashOf(series, isEstimate) }) +
-          part(own.points, { stroke: color, ...line, "stroke-width": isDots ? dot.width : 6, "stroke-opacity": isDots ? dot.opacity : undefined })
-      }
+          part(own.points, { stroke: color, ...line, "stroke-width": isDots ? dotOf(isEstimate, isDense) : 6 })
       return half({ area, line: solid, points }, false) + half(estimate, true)
     }).join("")
     const plot = [

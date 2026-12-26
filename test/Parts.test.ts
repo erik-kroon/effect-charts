@@ -120,7 +120,7 @@ describe("a colour for each row", () => {
   it("is in an image too, and the other marks keep clear of one that means something", () => {
     const chart = Chart.make([-3, 7, 2], { x, marks: [Chart.bar({ ...a, color: colorOf }), Chart.line(b), Chart.line({ name: "C", y: () => 1 })] })
     const image = Svg.chart(chart, { title: "T" })
-    for (const color of ["#cf2845", "#123456", "#257de0"]) assert.include(image, `fill="${color}"`)
+    for (const color of ["#cf2845", "#123456", "#297ae3"]) assert.include(image, `fill="${color}"`)
     assert.deepStrictEqual(chart.series.map(({ tone }) => tone), [1, 3, 7])
   })
 })

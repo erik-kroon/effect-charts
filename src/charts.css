@@ -26,14 +26,14 @@
 
 @layer effect-charts {
   .ec-figure {
-    --ec-1: var(--chart-1, light-dark(#257de0, #338ced));
-    --ec-2: var(--chart-2, light-dark(#de5a1c, #e76624));
-    --ec-3: var(--chart-3, light-dark(#009a7d, #00a888));
-    --ec-4: var(--chart-4, light-dark(#b27a00, #d28e05));
-    --ec-5: var(--chart-5, light-dark(#dd5c92, #e24d8b));
-    --ec-6: var(--chart-6, light-dark(#008a17, #0aac23));
-    --ec-7: var(--chart-7, light-dark(#6a4ce2, #9887ef));
-    --ec-8: var(--chart-8, light-dark(#e23d3e, #eb6263));
+    --ec-1: var(--chart-1, light-dark(#297ae3, #458fee));
+    --ec-2: var(--chart-2, light-dark(#e76a38, #ea7545));
+    --ec-3: var(--chart-3, light-dark(#17a188, #2aac92));
+    --ec-4: var(--chart-4, light-dark(#c08406, #d79928));
+    --ec-5: var(--chart-5, light-dark(#dd5d95, #e1619e));
+    --ec-6: var(--chart-6, light-dark(#2a9040, #4ca538));
+    --ec-7: var(--chart-7, light-dark(#745dd6, #9a8bee));
+    --ec-8: var(--chart-8, light-dark(#e04c4f, #e96768));
     /* Not three of the eight: in a page with colours of its own, those can be anything. These are told apart by how light they are too. */
     --ec-critical: var(--chart-critical, light-dark(#cf2845, #f56b76));
     --ec-warning: var(--chart-warning, light-dark(#c37900, #dfa700));
