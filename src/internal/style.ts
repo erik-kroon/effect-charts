@@ -48,8 +48,8 @@ export const dashOf = ({ dash, round }: Series, isEstimate: boolean): string | u
 export const sampleDashOf = ({ dash, round }: Series, isEstimate: boolean): string | undefined =>
   isEstimate ? "1 5" : typeof dash === "string" ? dash : dash ? "4 4" : [undefined, "8 3", "3 3", "6 3 1 3"][Math.min(round, 3)]
 
-/** `usual` is what a theme says. On a page, the style sheet has it. */
-export const thicknessOf = ({ width }: Series, isDense: boolean, usual = 2): number => width ?? (isDense ? usual * 0.75 : usual)
+/** `usual` is what a theme says. On a page, the style sheet has it. The edges of a band are thin, so the line in it is read first. */
+export const thicknessOf = ({ kind, width }: Series, isDense: boolean, usual = 2): number => width ?? usual * (kind === "band" ? 0.5 : isDense ? 0.75 : 1)
 
 /** How much of its colour a field has. An estimated bar is nearly empty, with an edge that can be seen as well as a settled one. */
 export const strengthOf = ({ kind, round, stack, strength }: Series, isEstimate: boolean, usual = 0.12): number =>

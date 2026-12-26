@@ -40,7 +40,7 @@
     --ec-good: var(--chart-good, light-dark(#1e7100, #3e9727));
     --ec-ink: var(--chart-ink, light-dark(#191919, #efefef));
     --ec-quiet: var(--chart-quiet, light-dark(#666666, #9c9c9c));
-    --ec-grid: var(--chart-grid, light-dark(#e7e7e7, #303030));
+    --ec-grid: var(--chart-grid, light-dark(#ececec, #2b2b2b));
     --ec-surface: var(--chart-surface, light-dark(#ffffff, #191919));
     --ec-focus: var(--chart-focus, var(--ec-1));
     --ec-stroke: var(--chart-stroke, 2px);
@@ -88,6 +88,8 @@
 
     .ec-line:not([data-width]) { stroke-width: var(--ec-stroke); }
     .ec-line[data-dense]:not([data-width]) { stroke-width: calc(var(--ec-stroke) * 0.75); }
+    /* The edges of a band. The line in it is read first. */
+    .ec-range ~ .ec-line:not([data-width]) { stroke-width: calc(var(--ec-stroke) * 0.5); }
     .ec-area:not([data-stack], [data-own]) { fill-opacity: var(--ec-area); }
     .ec-area[data-estimate]:not([data-stack], [data-own]) { fill-opacity: calc(var(--ec-area) * 0.45); }
     .ec-halo { stroke: var(--ec-surface); }
@@ -137,6 +139,8 @@
     .ec-total { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0.25rem 0 0; padding-top: 0.25rem; border-top: 1px solid var(--ec-grid); }
     .ec-happened { margin: 0.25rem 0 0; }
     .ec-name { color: var(--ec-ink); }
+    /* One value of a cell is no sum. */
+    .ec-name + .ec-total { margin-top: 0.125rem; padding-top: 0; border: 0; }
 
     /* A chart that is read together with another one says only what is new. */
     .ec-chip { display: flex; gap: 0.625rem; padding: 0.125rem 0.375rem; font-weight: 600; }
@@ -167,12 +171,12 @@
       color: var(--ec-ink);
       font: inherit;
       cursor: pointer;
+      transition: transform 120ms ease-out;
     }
     .ec-reset:hover { background: color-mix(in srgb, var(--ec-quiet) 10%, var(--ec-surface)); }
     .ec-reset:active { transform: scale(0.97); }
     .ec-reset:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 1px; }
     /* In a group, one button is enough: on the chart that a person is at. A finger is at none, so it gets all of them. */
-      transition: transform 120ms ease-out;
     @media (hover: hover) {
       .ec-reset[data-linked] { opacity: 0; }
     }
@@ -219,6 +223,8 @@
     .ec-table th, .ec-table td { padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--ec-grid); text-align: end; font-weight: 400; }
     .ec-table thead :is(td, th) { position: sticky; top: 0; background: var(--ec-surface); }
     .ec-table th[scope="row"] { color: var(--ec-quiet); text-align: start; }
+    .ec-table tr > :last-child { padding-inline-end: 0; }
+    .ec-table tbody tr:last-child > * { border: 0; }
 
     .ec-notes { margin: 0.5rem 0 0; padding: 0; list-style: none; }
 
@@ -230,8 +236,6 @@
     .ec-round svg { display: block; }
     .ec-round:focus-visible { outline: 2px solid var(--ec-focus); outline-offset: 4px; }
     .ec-slice { fill: currentColor; stroke: var(--ec-surface); stroke-width: 1.5px; stroke-linejoin: round; transition: opacity 120ms ease; }
-    .ec-table tr > :last-child { padding-inline-end: 0; }
-    .ec-table tbody tr:last-child > * { border: 0; }
     .ec-slice[data-faded] { opacity: 0.35; }
     /* The words in a ring grow with it, and not with the letters of the page. They would else go out of the hole. */
     .ec-round svg { font-size: 12px; }
