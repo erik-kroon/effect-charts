@@ -22,8 +22,8 @@ import * as Schema from "effect/Schema"
 import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
 import { brief } from "./Draw.ts"
-import type { Shared as SharedLook } from "./internal/look.ts"
-import { GroupKey, GroupMessage, groupName, KindSchema, Report, Shared, WindowSchema, ZoomProp } from "./internal/look.ts"
+import type { Report, Shared } from "./internal/look.ts"
+import { GroupKey, GroupMessage, groupName, passed, WindowSchema, ZoomProp } from "./internal/look.ts"
 import { isSame, partOf, union } from "./internal/zoom.ts"
 
 export const GroupEvents = UiSchema.TaggedEnum({
@@ -40,22 +40,22 @@ export const GroupProps = Schema.Struct({
   window: Schema.optionalKey(Schema.UndefinedOr(Schema.NullOr(WindowSchema)))
 })
 type GroupProps = typeof GroupProps.Type
-type Plots = ReadonlyArray<typeof Report.Type>
+type Plots = ReadonlyArray<Report>
 
 const GroupModel = Schema.Struct({
   /** The part of x that a person chose, and the kind of x that it is a part of. */
   window: Schema.NullOr(WindowSchema),
-  kind: Schema.NullOr(KindSchema),
+  kind: Schema.NullOr(Schema.Literals(["time", "number", "category"])),
   x: Schema.NullOr(Schema.Number),
   resets: Schema.Number
 })
 type GroupModel = typeof GroupModel.Type
 
 /** What the plots say together. Who did something last is the one who reads: a mouse can lie on one chart while the keys are on another. */
-const togetherOf = (props: GroupProps, model: GroupModel, plots: Plots): SharedLook => {
+const togetherOf = (props: GroupProps, model: GroupModel, plots: Plots): Shared => {
   const kind = (["time", "number", "category"] as const).find((each) => plots.some((plot) => plot.kind === each)) ?? null
   const own = plots.filter((plot) => plot.kind === kind)
-  const whole = own.reduce<SharedLook["whole"]>((all, { whole }) => union(all, whole), null)
+  const whole = own.reduce<Shared["whole"]>((all, { whole }) => union(all, whole), null)
   const latest = own.reduce<Plots[number] | undefined>((last, plot) => (plot.x !== null && plot.turn > (last?.turn ?? 0) ? plot : last), undefined)
   return {
     kind,
@@ -81,11 +81,11 @@ export const PlotGroup = Html.component({
   events: GroupEvents,
   shares: {
     key: GroupKey,
-    schema: Shared,
+    schema: passed<Shared>(),
     value: ({ collected, model, props }) => togetherOf(props, model, collected),
     receives: ["ChoseWindow"],
     collects: {
-      schema: Report,
+      schema: passed<Report>(),
       onChange: () => GroupMessage.HeardPlots()
     }
   },
@@ -95,7 +95,7 @@ export const PlotGroup = Html.component({
   update: ($, message) => {
     const { model, props } = $
     const together = togetherOf(props, model, $.collected)
-    const choose = (window: SharedLook["window"]) =>
+    const choose = (window: Shared["window"]) =>
       isSame(window, together.window) ? model : $.evolve({ window, kind: together.kind }).emit(GroupEvents.Zoomed({ window }))
     return GroupMessage.match(message, {
       ChoseWindow: ({ window }) => choose(window),

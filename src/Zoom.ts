@@ -17,8 +17,8 @@
  * | The keys + and - | Closer and further away |
  * | The key 0 | All of the chart again |
  */
+import type { Chart } from "./Chart.ts"
 import * as Draw from "./Draw.ts"
-import { Followed } from "./Follow.ts"
 import type { Hands, Zoom } from "./internal/look.ts"
 import { spanOf } from "./internal/zoom.ts"
 import type { Scene, Window } from "./Scene.ts"
@@ -32,7 +32,7 @@ const leastDrag = 5
 /** How long the wheel is still before the zoom is told as final, in milliseconds. */
 const rest = 150
 
-const hands: Zoom["hands"] = ({ is, node, now, on, page, part, point, soon, tell }) => {
+const hands: Zoom["hands"] = ({ is, node, now, on, part, point, soon, tell }) => {
   const isZoomable = () => is().zoom !== undefined
   /** The fingers on the element, and how far they were from each other. */
   const fingers = new Map<number, number>()
@@ -40,7 +40,7 @@ const hands: Zoom["hands"] = ({ is, node, now, on, page, part, point, soon, tell
   let drag: { readonly from: number; readonly id: number; isDrag: boolean } | undefined
   let draggedAt = -Infinity
   let wheel: { x: number; by: number; sideways: number } | undefined
-  let resting: number | undefined
+  let resting: ReturnType<typeof setTimeout> | undefined
 
   const giveUp = () => {
     if (drag === undefined) return
@@ -49,7 +49,7 @@ const hands: Zoom["hands"] = ({ is, node, now, on, page, part, point, soon, tell
     if (!isDrag) return
     isSpent = true
     if (node.hasPointerCapture(id)) node.releasePointerCapture(id)
-    tell(Followed.GaveUp())
+    tell({ _tag: "GaveUp" })
   }
   /** The wheel turned, or two fingers moved. */
   const turn = (x: number, by: number, sideways: number) => {
@@ -61,7 +61,7 @@ const hands: Zoom["hands"] = ({ is, node, now, on, page, part, point, soon, tell
   }
   const settle = () => {
     now()
-    tell(Followed.Rested())
+    tell({ _tag: "Rested" })
   }
   /** Another finger or hand, while one drags. Two of them would pull the drag to and fro. */
   const isOther = (event: PointerEvent) => drag?.isDrag === true && event.pointerId !== drag.id
@@ -82,16 +82,16 @@ const hands: Zoom["hands"] = ({ is, node, now, on, page, part, point, soon, tell
     now()
     drag = undefined
     draggedAt = event.timeStamp
-    tell(Followed.Dropped())
+    tell({ _tag: "Dropped" })
   })
   // The end of a drag is no click on what is around it. Effect UI hears a click at the root of the page, so it has to be stopped
   // before it gets there.
-  on(page, "click", (event) => {
+  on(node.ownerDocument.defaultView, "click", (event) => {
     if (event.timeStamp - draggedAt < 50) event.stopImmediatePropagation()
   }, { capture: true })
   on(node, "dblclick", (event) => {
     // Two quick drags are no double click.
-    if (isZoomable() && event.timeStamp - draggedAt > 500) tell(Followed.PressedTwice())
+    if (isZoomable() && event.timeStamp - draggedAt > 500) tell({ _tag: "PressedTwice" })
   })
   // Text is not marked while one drags over it.
   on(node, "selectstart", (event) => drag !== undefined && event.preventDefault())
@@ -105,8 +105,9 @@ const hands: Zoom["hands"] = ({ is, node, now, on, page, part, point, soon, tell
     event.preventDefault()
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 240 : 1
     turn(event.clientX, isPinch ? 2 ** ((event.deltaY * unit) / 240) : 1, isPinch ? 0 : event.deltaX * unit)
-    page?.clearTimeout(resting)
-    resting = page?.setTimeout(settle, rest)
+    // A plot that is gone by then is told, and nobody hears it.
+    clearTimeout(resting)
+    resting = setTimeout(settle, rest)
   }, { passive: false })
 
   return {
@@ -160,11 +161,10 @@ const hands: Zoom["hands"] = ({ is, node, now, on, page, part, point, soon, tell
       return true
     },
     frame: (box, across) => {
-      if (wheel !== undefined) tell(Followed.Wheeled({ across: part(wheel.x, box.left, box.width), by: wheel.by, sideways: wheel.sideways / box.width }))
+      if (wheel !== undefined) tell({ _tag: "Wheeled", across: part(wheel.x, box.left, box.width), by: wheel.by, sideways: wheel.sideways / box.width })
       wheel = undefined
-      if (across !== undefined && drag?.isDrag === true) tell(Followed.Dragged({ from: part(drag.from, box.left, box.width), to: across }))
-    },
-    stop: () => page?.clearTimeout(resting)
+      if (across !== undefined && drag?.isDrag === true) tell({ _tag: "Dragged", from: part(drag.from, box.left, box.width), to: across })
+    }
   } satisfies Hands
 }
 
@@ -179,7 +179,8 @@ export const kept = ({ from, to }: Window, whole: Window, least: number): Window
   return { from: inside, to: inside + wide }
 }
 
-const fit: Zoom["fit"] = ({ kind, step }, whole, next) => {
+/** A part of x that can be shown: inside all of it, and not finer than two rows. `null` is all of it. */
+const fit = ({ kind, step }: Chart, whole: Window, next: Window): Window | null => {
   const found = kept(next, whole, 2 * step)
   // Nobody can say a part of a millisecond, and an address with one is hard to read. Only the spans of a trace are shorter than that.
   return found === null || kind !== "time" || step < 1 ? found : { from: Math.round(found.from), to: Math.round(found.to) }
@@ -210,13 +211,12 @@ const keys: Zoom["keys"] = { "+": 0.5, "=": 0.5, "-": 2, "0": Infinity }
 export const zoom: Zoom = {
   hands,
   keys,
-  fit,
   pressed: (key, scene, whole, around) => {
     const by = keys[key]!
     return by > 2 ? null : fit(scene.chart, whole, scaled(scene.window, around, by))
   },
   along: (scene, whole, position) => (isShown(scene, position) ? undefined : fit(scene.chart, whole, moved(scene.window, scene.chart.xs[position]!))),
-  heard: (followed, { choose, evolve, model, scene, stay, whole, window }) => {
+  heard: (followed, { choose, evolve, model, scene, whole, window }) => {
     const { from, to } = scene.window
     const at = (across: number) => from + across * (to - from)
     switch (followed._tag) {
@@ -225,16 +225,16 @@ export const zoom: Zoom = {
         return evolve({ drag: { start: model.drag?.start ?? at(followed.from), end: at(followed.to) } })
       case "Dropped": {
         const span = spanOf(model.drag)
-        return span === null ? stay : choose(fit(scene.chart, whole, span) ?? window, { drag: null })
+        return span === null ? model : choose(fit(scene.chart, whole, span) ?? window, { drag: null })
       }
       case "Wheeled": {
         const aside = followed.sideways * (to - from)
         const next = fit(scene.chart, whole, scaled({ from: from + aside, to: to + aside }, at(followed.across), followed.by))
         // All of it is a window too while the wheel turns, so that the end of the turn can tell it.
-        return window === null && next === null ? stay : evolve({ moving: next ?? whole })
+        return window === null && next === null ? model : evolve({ moving: next ?? whole })
       }
       case "Rested":
-        return model.moving === null ? stay : choose(fit(scene.chart, whole, model.moving))
+        return model.moving === null ? model : choose(fit(scene.chart, whole, model.moving))
       case "PressedTwice":
         return choose(null)
       default:

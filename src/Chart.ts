@@ -20,7 +20,6 @@
  * ```
  */
 import * as Equal from "effect/Equal"
-import * as Hash from "effect/Hash"
 import * as Schema from "effect/Schema"
 import type { Column, Curve, Range, View } from "./internal/path.ts"
 import { inkOf, slotsOf } from "./internal/bars.ts"
@@ -58,14 +57,14 @@ export type Time = number | Date | { readonly epochMilliseconds: number }
 /** Where the rows stand on x. */
 export interface X<in A> {
   readonly kind: "time" | "number" | "category"
-  readonly at: ((row: A, index: number) => Time) | Float64Array | undefined
-  readonly name: ((row: A, index: number) => string) | undefined
-  readonly format: Format | undefined
-  readonly every: Every | undefined
-  readonly until: Time | undefined
-  readonly domain: readonly [from: Time, to: Time] | undefined
-  readonly to: ((row: A, index: number) => Time) | undefined
-  readonly ticks: Ticks | undefined
+  readonly at?: ((row: A, index: number) => Time) | Float64Array | undefined
+  readonly name?: ((row: A, index: number) => string) | undefined
+  readonly format?: Format | undefined
+  readonly every?: Every | undefined
+  readonly until?: Time | undefined
+  readonly domain?: readonly [from: Time, to: Time] | undefined
+  readonly to?: ((row: A, index: number) => Time) | undefined
+  readonly ticks?: Ticks | undefined
 }
 
 /** A place on a scale that gets words: with its own, or with the ones that the scale would write. */
@@ -104,43 +103,23 @@ export interface TimeOptions<in A = never> extends NumberOptions<A, Time> {
 }
 
 /** Rows at a time. Ticks and dates are in UTC, or in the `zone` of the chart. Give dates as "2026-01-01": a browser reads "2026-1-1" as a local time. */
-export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, options?: TimeOptions<A>): X<A> => ({
+export const time = <A>(at: ((row: A, index: number) => Time) | Float64Array, options: TimeOptions<A> = {}): X<A> => ({
+  ...options,
   kind: "time",
   at,
-  name: undefined,
-  format: options?.format === undefined ? undefined : formatOf(options.format),
-  every: options?.every,
-  until: options?.until,
-  domain: options?.domain,
-  to: options?.to,
-  ticks: options?.ticks
+  format: options.format && formatOf(options.format)
 })
 
 /** Rows at a number. */
-export const number = <A>(at: ((row: A, index: number) => number) | Float64Array, options?: NumberOptions<A>): X<A> => ({
+export const number = <A>(at: ((row: A, index: number) => number) | Float64Array, options: NumberOptions<A> = {}): X<A> => ({
+  ...options,
   kind: "number",
   at,
-  name: undefined,
-  format: options?.format === undefined ? undefined : formatOf(options.format),
-  every: undefined,
-  until: undefined,
-  domain: options?.domain,
-  to: options?.to,
-  ticks: options?.ticks
+  format: options.format && formatOf(options.format)
 })
 
 /** Rows beside each other in the order they come, each with a name. Two rows with the same name stay two. */
-export const category = <A>(name: (row: A, index: number) => string): X<A> => ({
-  kind: "category",
-  at: undefined,
-  name,
-  format: undefined,
-  every: undefined,
-  until: undefined,
-  domain: undefined,
-  to: undefined,
-  ticks: undefined
-})
+export const category = <A>(name: (row: A, index: number) => string): X<A> => ({ kind: "category", name })
 
 /**
  * The part of a mark that is not settled, such as a forecast or a month that has not ended. It is drawn with dashes or a
@@ -523,11 +502,11 @@ const day = 24 * hour
 
 /** Whether something that comes this often can be a date, with no hour. */
 const isOfDays = (every: Every | undefined): boolean =>
-  typeof every === "number" ? every >= day : every === undefined || every === "day" || every === "week" || every === "month" || every === "year"
+  typeof every === "number" ? every >= day : every !== "hour" && every !== "minute" && every !== "second"
 
 const orBelow = (place: number): number => (place === place ? place : below)
 
-type Fields = Omit<Chart, "length" | "isEmpty" | "without" | typeof Equal.symbol | typeof Hash.symbol>
+type Fields = Omit<Chart, "length" | "isEmpty" | "without">
 
 /** A chart that is ready to be drawn. Make one with `make`. */
 export class Chart {
@@ -587,7 +566,8 @@ export class Chart {
   readonly #without = new Map<string, Chart>()
 
   constructor(fields: Fields) {
-    Object.assign(this, fields)
+    // A chart can hold a million numbers, so it is never compared by what is in it.
+    Object.assign(Equal.byReferenceUnsafe(this), fields)
   }
 
   /** How many rows are drawn. */
@@ -616,15 +596,6 @@ export class Chart {
   /** Whether no mark has a known value. */
   get isEmpty(): boolean {
     return this.series.every(({ values }) => values.every((value) => value !== value))
-  }
-
-  // A chart can hold a million numbers, so it is never compared by what is in it.
-  [Equal.symbol](that: Equal.Equal): boolean {
-    return this === that
-  }
-
-  [Hash.symbol](): number {
-    return Hash.string("effect-charts/Chart")
   }
 }
 
@@ -736,9 +707,7 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const all = read.flatMap(({ extent, low }) => [...(extent ?? []), ...(low?.extent ?? [])])
   const spread = Math.max(...all) - Math.min(...all)
   const fine = spread > 0 ? spread / 100 : undefined
-  const given = y.format
-  const own = given === undefined ? undefined : typeof given === "function" ? { write: given } : given
-  const format: Format = own ?? { write: (value, exactness) => numberText(locale, exactness?.fine === 0 ? 1e-12 : exactness?.fine)(value) }
+  const format: Format = y.format === undefined ? { write: (value, exactness) => numberText(locale, exactness?.fine === 0 ? 1e-12 : exactness?.fine)(value) } : formatOf(y.format)
 
   // The colours that rows have are found once, so that what is drawn, read and pressed has the same.
   const tints = marks.map(({ options: { color } }) => {
@@ -753,35 +722,31 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const colors = marks.map(({ options: { color } }) => (typeof color === "function" ? undefined : color))
   const tones = tonesFor(colors, tints.some((each) => each?.all.some(isMeaning)))
   const series = marks.map(({ code, dots, kind, options }, index): Series => {
-    const { absent, estimated, low, unknown, values } = read[index]!
-    const { extent, unplaced } = placed[index]!
-    const { text } = options
+    const { low, ...own } = read[index]!
+    const { estimated, values } = own
+    const { curve = "straight", dash = false, estimate, name, paint = [], radius, stack, strength, text, width } = options
     const tint = tints[index]
     const made: Series = {
       kind,
       dots,
       code,
-      name: options.name,
-      estimateName: options.estimate?.name,
+      name,
+      estimateName: estimate?.name,
       color: colors[index],
       ...tones[index]!,
-      dash: options.dash ?? false,
-      width: options.width,
-      radius: options.radius,
-      strength: options.strength,
-      paint: options.paint ?? [],
+      dash,
+      width,
+      radius,
+      strength,
+      paint,
       tints: undefined,
-      curve: options.curve ?? "straight",
-      stack: options.stack,
-      values,
+      curve,
+      stack,
+      ...own,
+      ...placed[index]!,
       ...spans[index]!,
       // The lower end of a range can be zero, which a scale of tens does not have. The range then goes on below the plot.
       ...(low !== undefined && { low: scale === undefined ? low.values : low.values.map((value) => (value === value ? orBelow(scale.place(value)) : NaN)) }),
-      extent,
-      unplaced,
-      unknown,
-      absent,
-      estimated,
       parts: partsOf(estimated, length),
       textAt: (position) => {
         const value = values[position]!
@@ -820,10 +785,11 @@ export const make = <A>(rows: ArrayLike<A>, options: Options<A>): Chart => {
   const unit = x.kind === "time" ? unitFor(isOfDates || zone === undefined ? places : xs.map(toLocal), step, x.every) : undefined
   const writeTime = unit === undefined || x.format !== undefined ? undefined : timeText(locale, unit, zone === undefined)
   // A row from 1 January to 1 February is January. One from 10:00 to 11:00 is both.
-  const lastOf = (end: number) => (unit === "day" || unit === "month" || unit === "year" ? end - 1 : end)
+  const isOfClock = unit === "ms" || unit === "second" || unit === "minute"
+  const lastOf = (end: number) => (unit === undefined || isOfClock ? end : end - 1)
   const isShown = (at: number) => (x.kind === "time" ? Math.abs(at) <= lastTime : Number.isFinite(at))
   // A day is there only once, also when an hour of it is there twice.
-  const noteOf = (at: number) => (unit === "ms" || unit === "second" || unit === "minute" ? zone?.note?.(at) ?? "" : "")
+  const noteOf = (at: number) => (isOfClock && zone?.note?.(at)) || ""
   const write = writeTime === undefined ? x.format?.write ?? numberText(locale, undefined, areYears(xs)) : (at: number) => `${writeTime(toLocal(at))} ${noteOf(at)}`.trimEnd()
   const rangeText = (from: number, to: number) =>
     // A period that has not ended, or that nobody knows the start of.

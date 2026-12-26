@@ -6,7 +6,8 @@ import * as UiSchema from "effect/ui/UiSchema"
 import type * as View from "effect/ui/View"
 import type { Chart } from "../Chart.ts"
 import type { brief as drawBrief } from "../Draw.ts"
-import type { Followed, Following } from "../Follow.ts"
+import type { Following } from "../Follow.ts"
+import type { Followed } from "../Followed.ts"
 import type { PlotModel } from "../Plot.ts"
 import type { Marked, Scene, Window } from "../Scene.ts"
 
@@ -15,7 +16,6 @@ export const WindowSchema = Schema.Struct({ from: Schema.Number, to: Schema.Numb
 /** What the element of a plot gives to the hands that zoom it. */
 export interface Ears {
   readonly node: HTMLElement
-  readonly page: (globalThis.Window & typeof globalThis) | null
   readonly is: () => Following
   readonly tell: (followed: Followed) => void
   /** Hears an event for as long as the plot is there. */
@@ -37,7 +37,6 @@ export interface Hands {
   readonly leave: () => boolean
   readonly escape: (event: KeyboardEvent) => boolean
   readonly frame: (box: DOMRect, across: number | undefined) => void
-  readonly stop: () => void
 }
 
 /** What a plot is, for what a hand did to it, and what can be done with it. `null` is all of x. */
@@ -46,7 +45,6 @@ export interface Zoomed<Step> {
   readonly scene: Scene
   readonly whole: Window
   readonly window: Window | null
-  readonly stay: Step
   readonly evolve: (more: Partial<PlotModel>) => Step
   readonly choose: (window: Window | null, more?: Partial<PlotModel>) => Step
 }
@@ -56,12 +54,10 @@ export interface Zoom {
   readonly hands: (ears: Ears) => Hands
   /** The keys that zoom, and how much more is in view after each. */
   readonly keys: Readonly<Record<string, number>>
-  /** A part of x that can be shown: inside all of it, and not finer than two rows. */
-  readonly fit: (chart: Chart, whole: Window, next: Window) => Window | null
   readonly pressed: (key: string, scene: Scene, whole: Window, around: number) => Window | null
   /** What has to be in view so that a row is. `undefined` when it is already. */
   readonly along: (scene: Scene, whole: Window, position: number) => Window | null | undefined
-  readonly heard: <Step>(followed: Followed, zoomed: Zoomed<Step>) => Step
+  readonly heard: <Step>(followed: Followed, zoomed: Zoomed<Step>) => Step | PlotModel
   readonly markedOf: (scene: Scene, marked: Window) => Marked
   /** What a drag has marked, and its words. */
   readonly marked: <M>(h: Html.H<M>, marked: Marked) => View.Input<M>
@@ -73,48 +69,46 @@ export const ZoomSchema: Schema.declare<Zoom> = Schema.declare((value): value is
 /** Whether a person can zoom: `zoom`, which brings all that it needs. */
 export const ZoomProp = Schema.optionalKey(Schema.UndefinedOr(Schema.Union([Schema.Literal(false), ZoomSchema])))
 
-/** What charts can have on x. Only charts with the same kind of x can be read and zoomed together. */
-export const KindSchema = Schema.Literals(["time", "number", "category"])
-
 /** What passes on a plot: it is there while a person points, drags or turns the wheel, and is gone with the plot. */
-const passing = {
+interface Passing {
   /** The place that is read. */
-  x: Schema.NullOr(Schema.Number),
+  readonly x: number | null
   /** Each plot that begins to read takes the next number, so that the last one to do something is known without a clock. */
-  turn: Schema.Number,
+  readonly turn: number
   /** The part that a drag has marked so far. */
-  drag: Schema.NullOr(WindowSchema),
+  readonly drag: Window | null
   /** The part in view while the wheel still turns. */
-  moving: Schema.NullOr(WindowSchema)
+  readonly moving: Window | null
 }
 
 /** What each plot of a group says about itself. */
-export const Report = Schema.Struct({
-  ...passing,
-  kind: KindSchema,
+export interface Report extends Passing {
+  /** Only charts with the same kind of x can be read and zoomed together. */
+  readonly kind: Chart["kind"]
   /** All of x that it has. */
-  whole: WindowSchema,
+  readonly whole: Window
   /** The highest turn that it has had, also when nobody reads any more. */
-  acted: Schema.Number
-})
-export type Report = typeof Report.Type
+  readonly acted: number
+}
 
-export const Shared = Schema.Struct({
-  ...passing,
+/** What the plots of a group are told. */
+export interface Shared extends Passing {
   /** The kind of x that the linked plots have, or `null` until one has said. */
-  kind: Schema.NullOr(KindSchema),
-  zoom: Schema.UndefinedOr(ZoomSchema),
+  readonly kind: Chart["kind"] | null
+  readonly zoom: Zoom | undefined
   /** Draws what a chart says while another one is read. It comes with the group, so that an app with no group does not carry it. */
-  brief: Schema.declare((value): value is typeof drawBrief => typeof value === "function"),
+  readonly brief: typeof drawBrief
   /** The part of x that a person or the app chose, or `null` for all of it. */
-  window: Schema.NullOr(WindowSchema),
+  readonly window: Window | null
   /** From the first place of any plot to the last. */
-  whole: Schema.NullOr(WindowSchema),
+  readonly whole: Window | null
   /** The turn of the plot that a person was at last, and how often all of x was shown again with a button of the group. */
-  acted: Schema.Number,
-  resets: Schema.Number
-})
-export type Shared = typeof Shared.Type
+  readonly acted: number
+  readonly resets: number
+}
+
+/** What passes between the parts of this library and never leaves the page. It has a type, and needs no Schema that describes it. */
+export const passed = <A>(): Schema.declare<A> => Schema.declare((value): value is A => typeof value === "object")
 
 export const GroupMessage = UiSchema.TaggedEnum({
   ChoseWindow: { window: Schema.NullOr(WindowSchema) },
@@ -127,8 +121,8 @@ export const groupName = "effect-charts/PlotGroup"
 /** By this a plot finds the group that it stands in. */
 export const GroupKey = Component.sharedKey({
   name: groupName,
-  schema: Shared,
+  schema: passed<Shared>(),
   message: GroupMessage,
   receives: ["ChoseWindow"],
-  reports: Report
+  reports: passed<Report>()
 })

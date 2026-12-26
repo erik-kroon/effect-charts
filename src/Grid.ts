@@ -14,7 +14,6 @@
  * colour, and what is below has another colour. A place whose value nobody knows is marked, so that it does not look like a low one.
  */
 import * as Equal from "effect/Equal"
-import * as Hash from "effect/Hash"
 import * as Schema from "effect/Schema"
 import type { Chart, Code, Mark, Notes, Time, X } from "./Chart.ts"
 import * as Charts from "./Chart.ts"
@@ -65,7 +64,7 @@ export class Grid {
   readonly #place: (value: number) => number
 
   constructor(fields: Fields, place: (value: number) => number) {
-    Object.assign(this, fields)
+    Object.assign(Equal.byReferenceUnsafe(this), fields)
     this.#place = place
   }
 
@@ -88,14 +87,6 @@ export class Grid {
 
   get isEmpty(): boolean {
     return this.chart.isEmpty
-  }
-
-  [Equal.symbol](that: Equal.Equal): boolean {
-    return this === that
-  }
-
-  [Hash.symbol](): number {
-    return Hash.string("effect-charts/Grid")
   }
 }
 

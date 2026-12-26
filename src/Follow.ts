@@ -3,46 +3,9 @@
  * each frame at most.
  */
 import * as Schema from "effect/Schema"
-import * as UiSchema from "effect/ui/UiSchema"
 import { Html } from "effect/ui/html"
+import type { Followed } from "./Followed.ts"
 import type { Ears, Hands, Zoom } from "./internal/look.ts"
-
-const onPage = { isRight: Schema.optionalKey(Schema.Boolean), above: Schema.optionalKey(Schema.Number) }
-
-/** `across` and `down` are from 0 to 1, from the top left corner of the element. */
-export const Followed = UiSchema.TaggedEnum({
-  /** `letters` is how large its letters are, against the usual 12 pixels. */
-  Resized: { width: Schema.Number, height: Schema.Number, letters: Schema.optionalKey(Schema.Number) },
-  /** It has no size when it comes into the page, as in a tab that is not shown. */
-  Unsized: {},
-  /** Whether it can be seen, or is nearly on the screen. Until this is told, it can. */
-  Seen: { isSeen: Schema.Boolean },
-  /**
-   * `isAgain` is a pointer that stands still while what is under it moves. `isRight` says that the element stands in the right half of
-   * the page, so that something wider than it has more room to the left. `above` is how many pixels of the screen are over the element,
-   * when that is little.
-   */
-  Moved: { across: Schema.Number, down: Schema.Number, isAgain: Schema.optionalKey(Schema.Boolean), ...onPage },
-  /** The focus came, or a key was pressed: where the element stands then. */
-  Placed: onPage,
-  Left: {},
-  /** A drag goes on. It may go to the left, so `from` can be more than `to`. */
-  Dragged: { from: Schema.Number, to: Schema.Number },
-  /** The drag has ended where it is. */
-  Dropped: {},
-  /** The drag has ended and is to be forgotten: Escape, or the browser took the pointer. */
-  GaveUp: {},
-  /** The wheel, or two fingers on a trackpad. `by` is how much more is in view, and `sideways` a part of what is in view. */
-  Wheeled: { across: Schema.Number, by: Schema.Number, sideways: Schema.Number },
-  /** The wheel has been still for a moment. */
-  Rested: {},
-  /** All of it is in view again, and only a part was before. */
-  Unzoomed: {},
-  PressedTwice: {},
-  /** A click or a tap, and not the end of a drag. */
-  Pressed: { across: Schema.Number, down: Schema.Number, isTouch: Schema.optionalKey(Schema.Boolean) }
-})
-export type Followed = typeof Followed.Type
 
 interface Watched {
   readonly size: (size: DOMRectReadOnly, letters: number) => void
@@ -90,13 +53,13 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
     const next = `${width} ${height} ${letters}`
     if (width === 0 || height === 0 || next === size) return
     size = next
-    tell(Followed.Resized({ width, height, ...(letters > 0 && letters !== 1 && { letters }) }))
+    tell({ _tag: "Resized", width, height, letters: letters || 1 })
   }
   let wasSeen = true
   const stopWatching = watch(node, {
     size: measure,
     sight: (isSeen) => {
-      if (isSeen !== wasSeen) tell(Followed.Seen({ isSeen }))
+      if (isSeen !== wasSeen) tell({ _tag: "Seen", isSeen })
       wasSeen = isSeen
     }
   })
@@ -115,7 +78,7 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
 
   const part = (x: number, from: number, wide: number) => (wide > 0 ? Math.min(1, Math.max(0, (x - from) / wide)) : 0)
 
-  const placeOf = ({ left, right, top }: DOMRect) => ({ ...(left + right > page!.innerWidth && { isRight: true }), ...(top < 400 && { above: Math.round(top / 20) * 20 }) })
+  const placeOf = ({ left, right, top }: DOMRect) => ({ isRight: left + right > page!.innerWidth, above: top < 400 ? Math.round(top / 20) * 20 : null })
 
   const onFrame = () => {
     frame = undefined
@@ -124,7 +87,7 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
     const across = at && part(at[0], box.left, box.width)
     hands?.frame(box, across)
     if (at === undefined) return
-    tell(Followed.Moved({ across: across!, down: part(at[1], box.top, box.height), ...(isAgain && { isAgain }), ...placeOf(box) }))
+    tell({ _tag: "Moved", across: across!, down: part(at[1], box.top, box.height), isAgain, ...placeOf(box) })
     at = undefined
     isAgain = false
   }
@@ -139,7 +102,7 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
   const leave = () => {
     at = over = undefined
     isHeld = false
-    tell(Followed.Left())
+    tell({ _tag: "Left" })
   }
 
   const on: Ears["on"] = (target, name, listener, options) => target?.addEventListener(name, listener as EventListener, { ...options, signal })
@@ -173,7 +136,7 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
     const isSame = over !== undefined && Math.abs(over[0] - event.clientX) <= 1 && Math.abs(over[1] - event.clientY) <= 1
     const [clientX, clientY] = isSame ? over! : [event.clientX, event.clientY]
     const box = node.getBoundingClientRect()
-    tell(Followed.Pressed({ across: part(clientX, box.left, box.width), down: part(clientY, box.top, box.height), ...(isHeld && { isTouch: true }) }))
+    tell({ _tag: "Pressed", across: part(clientX, box.left, box.width), down: part(clientY, box.top, box.height), isTouch: isHeld })
   })
   on(node, "pointercancel", (event) => {
     hands?.cancel(event)
@@ -187,7 +150,7 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
     if (isHeld && !node.contains(target as Node | null)) leave()
   })
   // Before the plot hears of them, so that what the keys read has its box where there is room.
-  for (const name of ["focus", "keydown"] as const) on(node, name, () => tell(Followed.Placed(placeOf(node.getBoundingClientRect()))), { capture: true })
+  for (const name of ["focus", "keydown"] as const) on(node, name, () => tell({ _tag: "Placed", ...placeOf(node.getBoundingClientRect()) }), { capture: true })
   on(page, "keydown", (event) => {
     // The box covers a part of the page, so there is a way to be rid of it with no move of the hand.
     if (event.key === "Escape" && hands?.escape(event) !== true && over !== undefined) leave()
@@ -196,14 +159,14 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
   return {
     /** Its size when it comes into the page. It is read for all that come at once before any of them is told, or each would lay out the page. */
     sized: (box: DOMRect, letters: number) => {
-      if (box.width === 0 || box.height === 0) tell(Followed.Unsized())
+      if (box.width === 0 || box.height === 0) tell({ _tag: "Unsized" })
       else measure(box, letters)
     },
-    unzoomed: () => tell(Followed.Unzoomed()),
+    unzoomed: () => tell({ _tag: "Unzoomed" }),
     /** What is under the pointer has moved, and the pointer has not. */
     again: () => {
       const { zoom } = is()
-      hands ??= zoom?.hands({ is, node, now, on, page, part, point, soon, tell })
+      hands ??= zoom?.hands({ is, node, now, on, part, point, soon, tell })
       // The browser may zoom the whole page with two fingers, where the chart does not take them.
       node.style.touchAction = zoom === undefined ? "pan-y pinch-zoom" : "pan-y"
       if (over === undefined || at !== undefined) return
@@ -214,7 +177,6 @@ const listen = (node: HTMLElement, is: () => Following, tell: (followed: Followe
     stop: () => {
       stopping.abort()
       stopWatching()
-      hands?.stop()
       if (frame !== undefined) page?.cancelAnimationFrame(frame)
     }
   }

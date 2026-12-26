@@ -55,8 +55,8 @@ export interface Around extends Draw.LegendOf<FigureMessage> {
 export type AroundPart = (h: Html.H<FigureMessage>, around: Around) => View.Input<FigureMessage> | ReadonlyArray<View.Input<FigureMessage>>
 
 const partOf = <A extends Still | Moving | AroundPart>() => Schema.declare((value): value is A => typeof value === "function")
-const StillPart = Schema.optionalKey(Schema.Union([Schema.Literal(false), partOf<Still>()]))
-const MovingPart = Schema.optionalKey(Schema.Union([Schema.Literal(false), partOf<Moving>()]))
+const partOrNone = <A extends Still | Moving>() => Schema.optionalKey(Schema.Union([Schema.Literal(false), partOf<A>()]))
+const [StillPart, MovingPart] = [partOrNone<Still>(), partOrNone<Moving>()]
 const RoundPart = Schema.Union([Schema.Boolean, partOf<AroundPart>()])
 
 /** Write a part once, outside of a view: a new function for each render draws it again. */
